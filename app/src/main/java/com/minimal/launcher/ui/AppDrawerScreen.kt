@@ -1,5 +1,7 @@
 package com.minimal.launcher.ui
 
+import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
@@ -18,6 +20,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -28,7 +31,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Close
@@ -58,7 +64,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -97,6 +105,7 @@ import com.minimal.launcher.ui.theme.SurfaceElevated
 import com.minimal.launcher.ui.theme.TextMuted
 import com.minimal.launcher.ui.theme.TextPrimary
 import com.minimal.launcher.ui.theme.TextSecondary
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.abs
 import kotlin.math.hypot
@@ -127,7 +136,11 @@ fun AppDrawerScreen(
     var appPendingCategoryMove by remember { mutableStateOf<InstalledApp?>(null) }
     var draggingAppForHome by remember { mutableStateOf<InstalledApp?>(null) }
     var dragOverHomeDropZone by remember { mutableStateOf(false) }
+    var activeScrubCategory by remember { mutableStateOf<AppCategory?>(null) }
+    var highlightedCategoryId by remember { mutableStateOf<String?>(null) }
     val listState = rememberLazyListState()
+    val drawerScope = rememberCoroutineScope()
+    val drawerContext = LocalContext.current
 
     val drawerCloseNestedScroll = remember {
         var accumulatedDown = 0f
@@ -266,7 +279,7 @@ fun AppDrawerScreen(
                         OutlinedTextField(
                             value = uiState.searchQuery,
                             onValueChange = onSearchQueryChange,
-                            placeholder = { Text("Search apps...", color = TextMuted) },
+                            placeholder = { Text("Search apps, folders, or web...", color = TextMuted) },
                             leadingIcon = {
                                 Icon(
                                     imageVector = Icons.Outlined.Search,
@@ -288,6 +301,28 @@ fun AppDrawerScreen(
                                 }
                             },
                             singleLine = true,
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                            keyboardActions = KeyboardActions(
+                                onSearch = {
+                                    val q = uiState.searchQuery.trim()
+                                    if (q.isNotEmpty()) {
+                                        val topApp = uiState.visibleApps.firstOrNull {
+                                            it.label.contains(q, ignoreCase = true)
+                                        }
+                                        if (topApp != null) {
+                                            onLaunchApp(topApp)
+                                        } else {
+                                            runCatching {
+                                                val intent = Intent(
+                                                    Intent.ACTION_VIEW,
+                                                    Uri.parse("https://www.google.com/search?q=${Uri.encode(q)}")
+                                                )
+                                                drawerContext.startActivity(intent)
+                                            }
+                                        }
+                                    }
+                                }
+                            ),
                             shape = RoundedCornerShape(12.dp),
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedContainerColor = SurfaceDark,
@@ -319,23 +354,66 @@ fun AppDrawerScreen(
                 val query = uiState.searchQuery.trim()
                 if (query.isNotEmpty()) {
                     val filteredApps = uiState.visibleApps.filter {
-                        it.label.contains(query, ignoreCase = true)
+                        it.label.contains(query, ignoreCase = true) ||
+                            it.packageName.contains(query, ignoreCase = true)
+                    }
+                    val matchingCategories = uiState.categories.filter { cat ->
+                        cat.name.contains(query, ignoreCase = true) &&
+                            uiState.appsForCategory(cat.id).isNotEmpty()
                     }
                     LazyColumn(
                         state = listState,
                         modifier = Modifier.weight(1f),
                         verticalArrangement = Arrangement.spacedBy(10.dp, listAlignment)
                     ) {
-                        if (filteredApps.isEmpty()) {
+                        if (matchingCategories.isNotEmpty()) {
                             item {
                                 Text(
-                                    text = "No apps matching \"$query\"",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = TextMuted,
-                                    modifier = Modifier.padding(16.dp)
+                                    text = "FOLDERS",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = TextMuted
                                 )
                             }
-                        } else {
+                            items(matchingCategories, key = { "search_cat_${it.id}" }) { cat ->
+                                Surface(
+                                    onClick = {
+                                        onSearchQueryChange("")
+                                        onToggleCategory(cat.id)
+                                    },
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = SurfaceDark.copy(alpha = 0.85f),
+                                    border = BorderStroke(1.dp, HairlineBorder)
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(
+                                            imageVector = CategoryIcons.iconFor(cat),
+                                            contentDescription = cat.name,
+                                            tint = AccentWhite,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(12.dp))
+                                        Text(
+                                            text = cat.name,
+                                            style = MaterialTheme.typography.bodyLarge,
+                                            color = TextPrimary,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Text(
+                                            text = "Open",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = TextMuted
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        if (filteredApps.isNotEmpty()) {
                             items(filteredApps.chunked(4)) { rowApps ->
                                 AppGridRow(
                                     apps = rowApps,
@@ -345,77 +423,227 @@ fun AppDrawerScreen(
                                     onLongClickApp = { selectedAppForMenu = it }
                                 )
                             }
-                        }
-                    }
-                } else {
-                    LazyColumn(
-                        state = listState,
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(16.dp, listAlignment)
-                    ) {
-                        if (uiState.uncategorizedApps.isNotEmpty()) {
-                            item(key = "uncategorized_header") {
-                                CategoryFolderCard(
-                                    title = "Uncategorized",
-                                    isExpanded = uiState.expandedCategoryId == UNCATEGORIZED_ID,
-                                    onToggle = { onToggleCategory(UNCATEGORIZED_ID) },
-                                    onAutoSort = onAutoSortUncategorized,
-                                    apps = uiState.uncategorizedApps,
-                                    showIcons = uiState.showAppIcons,
-                                    onLaunchApp = onLaunchApp,
-                                    onLongClickApp = { selectedAppForMenu = it }
+                        } else if (matchingCategories.isEmpty()) {
+                            item {
+                                Text(
+                                    text = "No apps matching \"$query\"",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = TextMuted,
+                                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp)
                                 )
                             }
                         }
 
-                        val sortedCategories = when (uiState.folderSortMode) {
-                            FolderSortMode.ALPHABETICAL -> uiState.categories.sortedWith(
-                                compareBy<AppCategory> { it.id == "other" }.thenBy { it.name.lowercase() }
-                            )
-                            FolderSortMode.MOST_APPS -> uiState.categories.sortedWith(
-                                compareBy<AppCategory> { it.id == "other" }
-                                    .thenByDescending { uiState.appsForCategory(it.id).size }
-                                    .thenBy { it.name.lowercase() }
+                        item {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = "WEB & STORE",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = TextMuted
                             )
                         }
-                        val nonEmptyCategories = sortedCategories.filter {
-                            uiState.appsForCategory(it.id).isNotEmpty()
-                        }
-                        val folderAlpha = 1f - (uiState.folderTransparencyPercent.coerceIn(0, 100) / 100f)
-                        val foldersPerRow = 3
-                        val matrixSize = 2
-                        items(nonEmptyCategories.chunked(foldersPerRow)) { rowCategories ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                for (i in 0 until foldersPerRow) {
-                                    val category = rowCategories.getOrNull(i)
-                                    if (category != null) {
-                                        val apps = uiState.appsForCategory(category.id)
-                                        LibraryCabinetCard(
-                                            title = category.name,
-                                            apps = apps,
-                                            matrixSize = matrixSize,
-                                            folderAlpha = folderAlpha,
-                                            modifier = Modifier.weight(1f),
-                                            onLaunchApp = onLaunchApp,
-                                            onLongClickApp = { selectedAppForMenu = it },
-                                            onDragToHomeStart = { app -> draggingAppForHome = app },
-                                            onDragToHomeMove = { totalDy -> dragOverHomeDropZone = totalDy > 140f },
-                                            onDragToHomeEnd = { app, dropped ->
-                                                draggingAppForHome = null
-                                                dragOverHomeDropZone = false
-                                                if (dropped) {
-                                                    onDragPinToHome(app.packageName)
-                                                }
-                                            },
-                                            onOpenFolder = { onToggleCategory(category.id) },
-                                            onLongClickFolder = { selectedFolderForMenu = category }
+                        item {
+                            Surface(
+                                onClick = {
+                                    runCatching {
+                                        drawerContext.startActivity(
+                                            Intent(
+                                                Intent.ACTION_VIEW,
+                                                Uri.parse("https://www.google.com/search?q=${Uri.encode(query)}")
+                                            )
                                         )
-                                    } else {
-                                        Spacer(modifier = Modifier.weight(1f))
                                     }
+                                },
+                                shape = RoundedCornerShape(12.dp),
+                                color = SurfaceDark.copy(alpha = 0.85f),
+                                border = BorderStroke(1.dp, HairlineBorder)
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Search,
+                                        contentDescription = null,
+                                        tint = AccentWhite,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(12.dp))
+                                    Text(
+                                        text = "Search Google for \"$query\"",
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        color = TextPrimary
+                                    )
+                                }
+                            }
+                        }
+                        item {
+                            Surface(
+                                onClick = {
+                                    runCatching {
+                                        drawerContext.startActivity(
+                                            Intent(
+                                                Intent.ACTION_VIEW,
+                                                Uri.parse("market://search?q=${Uri.encode(query)}")
+                                            )
+                                        )
+                                    }
+                                },
+                                shape = RoundedCornerShape(12.dp),
+                                color = SurfaceDark.copy(alpha = 0.85f),
+                                border = BorderStroke(1.dp, HairlineBorder)
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.FolderOpen,
+                                        contentDescription = null,
+                                        tint = TextSecondary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(12.dp))
+                                    Text(
+                                        text = "Search Play Store for \"$query\"",
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        color = TextPrimary
+                                    )
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    val sortedCategories = when (uiState.folderSortMode) {
+                        FolderSortMode.ALPHABETICAL -> uiState.categories.sortedWith(
+                            compareBy<AppCategory> { it.id == "other" }.thenBy { it.name.lowercase() }
+                        )
+                        FolderSortMode.MOST_APPS -> uiState.categories.sortedWith(
+                            compareBy<AppCategory> { it.id == "other" }
+                                .thenByDescending { uiState.appsForCategory(it.id).size }
+                                .thenBy { it.name.lowercase() }
+                        )
+                    }
+                    val nonEmptyCategories = sortedCategories.filter {
+                        uiState.appsForCategory(it.id).isNotEmpty()
+                    }
+                    val folderAlpha = 1f - (uiState.folderTransparencyPercent.coerceIn(0, 100) / 100f)
+                    val foldersPerRow = 3
+                    val matrixSize = 2
+                    val hasUncategorized = uiState.uncategorizedApps.isNotEmpty()
+
+                    Box(modifier = Modifier.weight(1f)) {
+                        Row(
+                            modifier = Modifier.fillMaxSize(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            LazyColumn(
+                                state = listState,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight(),
+                                verticalArrangement = Arrangement.spacedBy(16.dp, listAlignment)
+                            ) {
+                                if (hasUncategorized) {
+                                    item(key = "uncategorized_header") {
+                                        CategoryFolderCard(
+                                            title = "Uncategorized",
+                                            isExpanded = uiState.expandedCategoryId == UNCATEGORIZED_ID,
+                                            onToggle = { onToggleCategory(UNCATEGORIZED_ID) },
+                                            onAutoSort = onAutoSortUncategorized,
+                                            apps = uiState.uncategorizedApps,
+                                            showIcons = uiState.showAppIcons,
+                                            onLaunchApp = onLaunchApp,
+                                            onLongClickApp = { selectedAppForMenu = it }
+                                        )
+                                    }
+                                }
+
+                                items(nonEmptyCategories.chunked(foldersPerRow)) { rowCategories ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        for (i in 0 until foldersPerRow) {
+                                            val category = rowCategories.getOrNull(i)
+                                            if (category != null) {
+                                                val apps = uiState.appsForCategory(category.id)
+                                                LibraryCabinetCard(
+                                                    title = category.name,
+                                                    apps = apps,
+                                                    matrixSize = matrixSize,
+                                                    folderAlpha = folderAlpha,
+                                                    isHighlighted = highlightedCategoryId == category.id,
+                                                    modifier = Modifier.weight(1f),
+                                                    onLaunchApp = onLaunchApp,
+                                                    onLongClickApp = { selectedAppForMenu = it },
+                                                    onDragToHomeStart = { app -> draggingAppForHome = app },
+                                                    onDragToHomeMove = { totalDy -> dragOverHomeDropZone = totalDy > 140f },
+                                                    onDragToHomeEnd = { app, dropped ->
+                                                        draggingAppForHome = null
+                                                        dragOverHomeDropZone = false
+                                                        if (dropped) {
+                                                            onDragPinToHome(app.packageName)
+                                                        }
+                                                    },
+                                                    onOpenFolder = { onToggleCategory(category.id) },
+                                                    onLongClickFolder = { selectedFolderForMenu = category }
+                                                )
+                                            } else {
+                                                Spacer(modifier = Modifier.weight(1f))
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            if (nonEmptyCategories.size > 1) {
+                                CategoryFastSwitchRail(
+                                    categories = nonEmptyCategories,
+                                    activeCategoryId = activeScrubCategory?.id ?: highlightedCategoryId,
+                                    onJumpToCategory = { idx, category ->
+                                        activeScrubCategory = category
+                                        highlightedCategoryId = category.id
+                                        val rowItemIndex = (if (hasUncategorized) 1 else 0) + (idx / foldersPerRow)
+                                        drawerScope.launch {
+                                            listState.scrollToItem(rowItemIndex)
+                                        }
+                                    },
+                                    onScrubEnd = {
+                                        activeScrubCategory = null
+                                    }
+                                )
+                            }
+                        }
+
+                        activeScrubCategory?.let { scrubCat ->
+                            Surface(
+                                shape = CircleShape,
+                                color = AccentWhite,
+                                modifier = Modifier
+                                    .align(Alignment.CenterEnd)
+                                    .padding(end = 48.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = CategoryIcons.iconFor(scrubCat),
+                                        contentDescription = scrubCat.name,
+                                        tint = PureBlack,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = scrubCat.name,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = PureBlack
+                                    )
                                 }
                             }
                         }
@@ -689,6 +917,81 @@ fun AppDrawerScreen(
     }
 }
 
+@Composable
+private fun CategoryFastSwitchRail(
+    categories: List<AppCategory>,
+    activeCategoryId: String?,
+    onJumpToCategory: (Int, AppCategory) -> Unit,
+    onScrubEnd: () -> Unit
+) {
+    val haptic = LocalHapticFeedback.current
+    Surface(
+        shape = CircleShape,
+        color = SurfaceDark.copy(alpha = 0.72f),
+        border = BorderStroke(1.dp, HairlineBorder.copy(alpha = 0.6f)),
+        modifier = Modifier
+            .fillMaxHeight()
+            .padding(vertical = 4.dp)
+            .width(34.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .pointerInput(categories) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        var lastIndex = -1
+
+                        fun updateAt(y: Float) {
+                            if (categories.isEmpty() || size.height <= 0) return
+                            val idx = ((y / size.height.toFloat()) * categories.size)
+                                .toInt()
+                                .coerceIn(0, categories.lastIndex)
+                            if (idx != lastIndex) {
+                                lastIndex = idx
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onJumpToCategory(idx, categories[idx])
+                            }
+                        }
+
+                        updateAt(down.position.y)
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == down.id }
+                            if (change == null || !change.pressed) {
+                                onScrubEnd()
+                                break
+                            }
+                            change.consume()
+                            updateAt(change.position.y)
+                        }
+                    }
+                }
+                .padding(vertical = 6.dp),
+            verticalArrangement = Arrangement.SpaceEvenly,
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            categories.forEach { category ->
+                val active = category.id == activeCategoryId
+                Box(
+                    modifier = Modifier
+                        .size(26.dp)
+                        .clip(CircleShape)
+                        .background(if (active) AccentWhite else Color.Transparent),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = CategoryIcons.iconFor(category),
+                        contentDescription = category.name,
+                        tint = if (active) PureBlack else TextSecondary,
+                        modifier = Modifier.size(15.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun LibraryCabinetCard(
@@ -696,6 +999,7 @@ private fun LibraryCabinetCard(
     apps: List<InstalledApp>,
     matrixSize: Int,
     folderAlpha: Float,
+    isHighlighted: Boolean = false,
     modifier: Modifier = Modifier,
     onLaunchApp: (InstalledApp) -> Unit,
     onLongClickApp: (InstalledApp) -> Unit,
@@ -717,7 +1021,10 @@ private fun LibraryCabinetCard(
         Surface(
             shape = RoundedCornerShape(18.dp),
             color = SurfaceDark.copy(alpha = folderAlpha),
-            border = BorderStroke(1.dp, HairlineBorder.copy(alpha = (0.8f * folderAlpha).coerceIn(0.12f, 0.8f))),
+            border = BorderStroke(
+                width = if (isHighlighted) 1.5.dp else 1.dp,
+                color = if (isHighlighted) AccentWhite else HairlineBorder.copy(alpha = (0.8f * folderAlpha).coerceIn(0.12f, 0.8f))
+            ),
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(1f)

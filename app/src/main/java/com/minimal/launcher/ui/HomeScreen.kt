@@ -123,6 +123,7 @@ fun HomeScreen(
     var selectedWidgetForMenu by remember { mutableStateOf<HomeWidgetItem?>(null) }
     var editingWidgets by remember { mutableStateOf(false) }
     var arrangingApps by remember { mutableStateOf(false) }
+    var isDraggingHomeItem by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         while (true) {
@@ -151,40 +152,26 @@ fun HomeScreen(
     val pagerState = rememberPagerState(pageCount = { pageCount })
     val scope = rememberCoroutineScope()
 
-    // Unified screen-wide gesture handler on Initial pass so swipes, double-tap,
-    // and long-press work anywhere on the Home screen even over widgets/apps.
+    // Two-finger pinch on Initial pass + single-finger gestures on Final pass so dragging/long-pressing
+    // an icon or widget never conflicts with Home swipes or the empty-space menu.
     Box(
         modifier = Modifier
             .fillMaxSize()
             .pointerInput(
-                pageCount,
-                arrangingApps,
-                uiState.swipeUpAction,
-                uiState.swipeDownAction,
-                uiState.doubleTapAction,
                 uiState.pinchInAction,
                 uiState.pinchOutAction
             ) {
-                val thresholdPx = 68.dp.toPx()
                 val pinchThresholdPx = 48.dp.toPx()
-                val tapSlopPx = 18.dp.toPx()
-                var lastTapTime = 0L
-
                 awaitEachGesture {
-                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                    val downTime = System.currentTimeMillis()
-                    var totalDx = 0f
-                    var totalDy = 0f
-                    var swipeTriggered = false
+                    awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                     var pinchTriggered = false
-                    var movedBeyondTap = false
                     var initialPinchDist = -1f
 
                     while (true) {
                         val event = awaitPointerEvent(PointerEventPass.Initial)
                         val pressedChanges = event.changes.filter { it.pressed }
+                        if (pressedChanges.isEmpty()) break
 
-                        // Two-finger pinch detection anywhere on screen
                         if (pressedChanges.size >= 2 && !pinchTriggered) {
                             val p0 = pressedChanges[0].position
                             val p1 = pressedChanges[1].position
@@ -195,7 +182,6 @@ fun HomeScreen(
                                 val diff = dist - initialPinchDist
                                 if (diff < -pinchThresholdPx && dist < initialPinchDist * 0.78f) {
                                     pinchTriggered = true
-                                    swipeTriggered = true
                                     if (uiState.pinchInAction == GestureAction.EDIT_HOME) {
                                         arrangingApps = true
                                         editingWidgets = true
@@ -204,7 +190,6 @@ fun HomeScreen(
                                     }
                                 } else if (diff > pinchThresholdPx && dist > initialPinchDist * 1.25f) {
                                     pinchTriggered = true
-                                    swipeTriggered = true
                                     if (uiState.pinchOutAction == GestureAction.EDIT_HOME) {
                                         arrangingApps = true
                                         editingWidgets = true
@@ -213,14 +198,48 @@ fun HomeScreen(
                                     }
                                 }
                             }
+                        }
+                    }
+                }
+            }
+            .pointerInput(
+                pageCount,
+                arrangingApps,
+                uiState.swipeUpAction,
+                uiState.swipeDownAction,
+                uiState.doubleTapAction
+            ) {
+                val thresholdPx = 68.dp.toPx()
+                val tapSlopPx = 18.dp.toPx()
+                var lastTapTime = 0L
+
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Final)
+                    if (isDraggingHomeItem) return@awaitEachGesture
+                    val downTime = System.currentTimeMillis()
+                    var totalDx = 0f
+                    var totalDy = 0f
+                    var swipeTriggered = false
+                    var movedBeyondTap = false
+
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Final)
+                        val pressedChanges = event.changes.filter { it.pressed }
+                        if (isDraggingHomeItem || pressedChanges.size >= 2) {
+                            swipeTriggered = true
                             movedBeyondTap = true
+                            if (pressedChanges.isEmpty()) break
                             continue
                         }
 
                         val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        if (change.isConsumed) {
+                            swipeTriggered = true
+                            movedBeyondTap = true
+                        }
                         if (!change.pressed) {
                             val elapsed = System.currentTimeMillis() - downTime
-                            if (!movedBeyondTap && !swipeTriggered && !pinchTriggered) {
+                            if (!movedBeyondTap && !swipeTriggered && !isDraggingHomeItem && !change.isConsumed) {
                                 if (elapsed >= 520L && !arrangingApps) {
                                     showHomeMenuSheet = true
                                 } else if (elapsed < 300L) {
@@ -243,7 +262,7 @@ fun HomeScreen(
                             movedBeyondTap = true
                         }
 
-                        if (!swipeTriggered && !pinchTriggered && !arrangingApps && pressedChanges.size == 1) {
+                        if (!swipeTriggered && !arrangingApps && !isDraggingHomeItem && !change.isConsumed && pressedChanges.size == 1) {
                             if (abs(totalDy) > thresholdPx && abs(totalDy) > abs(totalDx) * 1.15f) {
                                 swipeTriggered = true
                                 if (totalDy < 0f) {
@@ -384,7 +403,7 @@ fun HomeScreen(
             // Multi-page Home content: Widgets and Home apps align to top, and any item can be dragged across pages.
             HorizontalPager(
                 state = pagerState,
-                userScrollEnabled = !arrangingApps && !editingWidgets,
+                userScrollEnabled = !arrangingApps && !editingWidgets && !isDraggingHomeItem,
                 modifier = Modifier.weight(1f)
             ) { pageIndex ->
                 val pageWidgets = uiState.homeWidgets.filter { it.pageIndex == pageIndex }
@@ -416,6 +435,7 @@ fun HomeScreen(
                                                     editing = editingWidgets,
                                                     canMovePage = pageCount > 1,
                                                     onLongClick = { selectedWidgetForMenu = widget },
+                                                    onDragActiveChange = { isDraggingHomeItem = it },
                                                     onMovePage = { delta ->
                                                         val target = (pageIndex + delta).coerceIn(0, pageCount - 1)
                                                         if (target != pageIndex) {
@@ -445,6 +465,7 @@ fun HomeScreen(
                                     editing = editingWidgets,
                                     canMovePage = pageCount > 1,
                                     onLongClick = { selectedWidgetForMenu = widget },
+                                    onDragActiveChange = { isDraggingHomeItem = it },
                                     onMovePage = { delta ->
                                         val target = (pageIndex + delta).coerceIn(0, pageCount - 1)
                                         if (target != pageIndex) {
@@ -481,6 +502,7 @@ fun HomeScreen(
                                                 arranging = arrangingApps,
                                                 onClick = { onLaunchApp(app) },
                                                 onLongClick = { selectedHomeAppForMenu = app },
+                                                onDragActiveChange = { isDraggingHomeItem = it },
                                                 onMoveStep = { delta ->
                                                     val globalIdx = uiState.pinnedPackages.indexOf(app.packageName)
                                                     val target = (globalIdx + delta).coerceIn(0, uiState.pinnedPackages.lastIndex)
@@ -526,6 +548,7 @@ fun HomeScreen(
                                                 arranging = arrangingApps,
                                                 onClick = { onLaunchApp(app) },
                                                 onLongClick = { selectedHomeAppForMenu = app },
+                                                onDragActiveChange = { isDraggingHomeItem = it },
                                                 onMoveStep = { delta ->
                                                     val globalIdx = uiState.pinnedPackages.indexOf(app.packageName)
                                                     val target = (globalIdx + delta).coerceIn(0, uiState.pinnedPackages.lastIndex)
@@ -1003,6 +1026,7 @@ private fun DraggableHomeListItem(
     arranging: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
+    onDragActiveChange: (Boolean) -> Unit = {},
     onMoveStep: (Int) -> Unit,
     onMovePage: (Int) -> Unit,
     canMovePage: Boolean,
@@ -1047,14 +1071,24 @@ private fun DraggableHomeListItem(
                     Modifier.pointerInput(app.packageName, canMovePage) {
                         detectTapLongPressOrDrag(
                             onTap = onClick,
-                            onLongPressArmed = { haptic.performHapticFeedback(HapticFeedbackType.LongPress) },
-                            onLongPressRelease = onLongClick,
+                            onLongPressArmed = {
+                                onDragActiveChange(true)
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            },
+                            onLongPressRelease = {
+                                onDragActiveChange(false)
+                                onLongClick()
+                            },
                             onDrag = { dx, dy ->
                                 dragX += dx
                                 dragY += dy
                             },
-                            onDragEnd = finishDrag,
+                            onDragEnd = {
+                                onDragActiveChange(false)
+                                finishDrag()
+                            },
                             onDragCancel = {
+                                onDragActiveChange(false)
                                 dragX = 0f
                                 dragY = 0f
                             }
@@ -1102,6 +1136,7 @@ private fun DraggableHomeGridItem(
     arranging: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
+    onDragActiveChange: (Boolean) -> Unit = {},
     onMoveStep: (Int) -> Unit,
     onMovePage: (Int) -> Unit,
     canMovePage: Boolean,
@@ -1146,14 +1181,24 @@ private fun DraggableHomeGridItem(
                     Modifier.pointerInput(app.packageName, canMovePage) {
                         detectTapLongPressOrDrag(
                             onTap = onClick,
-                            onLongPressArmed = { haptic.performHapticFeedback(HapticFeedbackType.LongPress) },
-                            onLongPressRelease = onLongClick,
+                            onLongPressArmed = {
+                                onDragActiveChange(true)
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            },
+                            onLongPressRelease = {
+                                onDragActiveChange(false)
+                                onLongClick()
+                            },
                             onDrag = { dx, dy ->
                                 dragX += dx
                                 dragY += dy
                             },
-                            onDragEnd = finishDrag,
+                            onDragEnd = {
+                                onDragActiveChange(false)
+                                finishDrag()
+                            },
                             onDragCancel = {
+                                onDragActiveChange(false)
                                 dragX = 0f
                                 dragY = 0f
                             }
@@ -1192,6 +1237,7 @@ private fun HomeWidgetCard(
     editing: Boolean,
     canMovePage: Boolean = false,
     onLongClick: () -> Unit = {},
+    onDragActiveChange: (Boolean) -> Unit = {},
     onMovePage: (Int) -> Unit = {},
     onRemove: () -> Unit
 ) {
@@ -1222,11 +1268,23 @@ private fun HomeWidgetCard(
                 detectTapLongPressOrDrag(
                     pass = PointerEventPass.Initial,
                     onTap = null,
-                    onLongPressArmed = { haptic.performHapticFeedback(HapticFeedbackType.LongPress) },
-                    onLongPressRelease = onLongClick,
+                    onLongPressArmed = {
+                        onDragActiveChange(true)
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    },
+                    onLongPressRelease = {
+                        onDragActiveChange(false)
+                        onLongClick()
+                    },
                     onDrag = { dx, _ -> dragX += dx },
-                    onDragEnd = finishWidgetDrag,
-                    onDragCancel = { dragX = 0f }
+                    onDragEnd = {
+                        onDragActiveChange(false)
+                        finishWidgetDrag()
+                    },
+                    onDragCancel = {
+                        onDragActiveChange(false)
+                        dragX = 0f
+                    }
                 )
             }
             .then(

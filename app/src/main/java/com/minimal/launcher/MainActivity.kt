@@ -314,6 +314,7 @@ class MainActivity : ComponentActivity() {
                                 onAddCategory = viewModel::addCategory,
                                 onRenameCategory = viewModel::renameCategory,
                                 onDeleteCategory = viewModel::deleteCategory,
+                                onAssignAppsToCategory = viewModel::assignAppsToCategory,
                                 onAutoSortUncategorized = viewModel::autoCategorizeRemaining,
                                 onAutoSortFolders = viewModel::autoSortFolders,
                                 onResetDefaultCategories = viewModel::resetCategoriesToDefault,

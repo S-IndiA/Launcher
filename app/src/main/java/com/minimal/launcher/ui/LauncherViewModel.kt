@@ -83,7 +83,7 @@ data class LauncherUiState(
     val useHomeSubgrid: Boolean = false,
     val allowHomeOverlap: Boolean = false,
     val autoAddNewAppsToHome: Boolean = true,
-    val currentVersionName: String = "0.0.19-beta",
+    val currentVersionName: String = "0.0.20-beta",
     val updateStatus: UpdateUiStatus = UpdateUiStatus.Idle,
     val isDefaultLauncher: Boolean = false,
     val searchQuery: String = "",
@@ -289,6 +289,34 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             state.copy(
                 assignments = updated,
                 hiddenPackages = state.hiddenPackages - packageName
+            )
+        }
+        persistCurrentState()
+    }
+
+    /**
+     * Batch-assigns the checked [selectedPackages] to [categoryId], and moves any apps
+     * that were previously in [categoryId] but unchecked to the "other" fallback category.
+     */
+    fun assignAppsToCategory(selectedPackages: Set<String>, categoryId: String) {
+        _uiState.update { state ->
+            val fallbackId = if (categoryId != "other" && state.categories.any { it.id == "other" }) {
+                "other"
+            } else {
+                state.categories.firstOrNull { it.id != categoryId }?.id
+            }
+            val updated = state.assignments.toMutableMap()
+            for ((pkg, assigned) in state.assignments) {
+                if (assigned == categoryId && pkg !in selectedPackages && fallbackId != null) {
+                    updated[pkg] = fallbackId
+                }
+            }
+            for (pkg in selectedPackages) {
+                updated[pkg] = categoryId
+            }
+            state.copy(
+                assignments = updated,
+                hiddenPackages = state.hiddenPackages - selectedPackages
             )
         }
         persistCurrentState()

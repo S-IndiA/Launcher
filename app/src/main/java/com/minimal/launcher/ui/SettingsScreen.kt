@@ -39,6 +39,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
@@ -120,6 +121,7 @@ fun SettingsScreen(
     onAddCategory: (String, String) -> Unit,
     onRenameCategory: (String, String) -> Unit,
     onDeleteCategory: (String) -> Unit,
+    onAssignAppsToCategory: (Set<String>, String) -> Unit,
     onAutoSortUncategorized: () -> Unit,
     onAutoSortFolders: () -> Unit,
     onResetDefaultCategories: () -> Unit,
@@ -130,6 +132,7 @@ fun SettingsScreen(
     var activeSubMenu by remember { mutableStateOf(SettingsSubMenu.ROOT) }
     var showAddCategory by remember { mutableStateOf(false) }
     var categoryToRename by remember { mutableStateOf<AppCategory?>(null) }
+    var categoryForManualSort by remember { mutableStateOf<AppCategory?>(null) }
     var showWallpaperPicker by remember { mutableStateOf(false) }
     var showDrawerBgPicker by remember { mutableStateOf(false) }
     var showHomeAppsPicker by remember { mutableStateOf(false) }
@@ -838,6 +841,7 @@ fun SettingsScreen(
                         }
                         items(sortedCategories, key = { it.id }) { category ->
                             Surface(
+                                onClick = { categoryForManualSort = category },
                                 shape = RoundedCornerShape(12.dp),
                                 color = SurfaceDark,
                                 border = BorderStroke(1.dp, HairlineBorder)
@@ -859,7 +863,7 @@ fun SettingsScreen(
                                         Text(text = category.name, style = MaterialTheme.typography.bodyLarge)
                                         val count = uiState.appsForCategory(category.id).size
                                         Text(
-                                            text = "$count app${if (count == 1) "" else "s"}",
+                                            text = "$count app${if (count == 1) "" else "s"} · Tap to sort apps",
                                             style = MaterialTheme.typography.labelMedium,
                                             color = TextMuted
                                         )
@@ -1161,6 +1165,18 @@ fun SettingsScreen(
             uiState = uiState,
             onTogglePin = onTogglePinApp,
             onDismiss = { showHomeAppsPicker = false }
+        )
+    }
+
+    categoryForManualSort?.let { category ->
+        ManualCategoryAppsDialog(
+            category = category,
+            uiState = uiState,
+            onDismiss = { categoryForManualSort = null },
+            onSave = { selectedPackages ->
+                onAssignAppsToCategory(selectedPackages, category.id)
+                categoryForManualSort = null
+            }
         )
     }
 
@@ -1505,6 +1521,137 @@ private fun DrawerBackgroundPickerDialog(
         confirmButton = {
             TextButton(onClick = onDismiss) {
                 Text("Close", color = TextSecondary)
+            }
+        }
+    )
+}
+
+@Composable
+private fun ManualCategoryAppsDialog(
+    category: AppCategory,
+    uiState: LauncherUiState,
+    onDismiss: () -> Unit,
+    onSave: (Set<String>) -> Unit
+) {
+    val initialSelected = remember(category.id, uiState.assignments) {
+        uiState.appsForCategory(category.id).map { it.packageName }.toSet()
+    }
+    var selectedPackages by remember(category.id) { mutableStateOf(initialSelected) }
+    var search by remember { mutableStateOf("") }
+
+    val categoryNamesById = remember(uiState.categories) {
+        uiState.categories.associate { it.id to it.name }
+    }
+    val filteredApps = remember(uiState.visibleApps, search) {
+        val q = search.trim()
+        if (q.isEmpty()) uiState.visibleApps
+        else uiState.visibleApps.filter { it.label.contains(q, ignoreCase = true) }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = SurfaceDark,
+        title = { Text("Sort Apps · ${category.name}") },
+        text = {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                OutlinedTextField(
+                    value = search,
+                    onValueChange = { search = it },
+                    placeholder = { Text("Filter apps...", color = TextMuted) },
+                    singleLine = true,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = AccentWhite,
+                        unfocusedBorderColor = HairlineBorder,
+                        focusedTextColor = TextPrimary,
+                        unfocusedTextColor = TextPrimary
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "${selectedPackages.size} selected",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = TextMuted
+                    )
+                    Row {
+                        TextButton(
+                            onClick = {
+                                selectedPackages = selectedPackages + filteredApps.map { it.packageName }
+                            }
+                        ) {
+                            Text("Select all", color = AccentWhite)
+                        }
+                        TextButton(
+                            onClick = {
+                                selectedPackages = selectedPackages - filteredApps.map { it.packageName }.toSet()
+                            }
+                        ) {
+                            Text("Clear", color = TextMuted)
+                        }
+                    }
+                }
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(340.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    items(filteredApps, key = { it.packageName }) { app ->
+                        val checked = app.packageName in selectedPackages
+                        val currentFolder = categoryNamesById[uiState.assignments[app.packageName]] ?: "Uncategorized"
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    selectedPackages = if (checked) {
+                                        selectedPackages - app.packageName
+                                    } else {
+                                        selectedPackages + app.packageName
+                                    }
+                                }
+                                .padding(vertical = 6.dp, horizontal = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Checkbox(
+                                checked = checked,
+                                onCheckedChange = { isChecked ->
+                                    selectedPackages = if (isChecked) {
+                                        selectedPackages + app.packageName
+                                    } else {
+                                        selectedPackages - app.packageName
+                                    }
+                                }
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            AppIconImage(
+                                drawable = app.icon,
+                                contentDescription = app.label,
+                                size = 28.dp,
+                                cacheKey = app.packageName
+                            )
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(text = app.label, style = MaterialTheme.typography.bodyLarge, maxLines = 1)
+                                Text(text = currentFolder, style = MaterialTheme.typography.labelMedium, color = TextMuted, maxLines = 1)
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onSave(selectedPackages) }) {
+                Text("Save (${selectedPackages.size})", color = AccentWhite)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel", color = TextMuted)
             }
         }
     )
