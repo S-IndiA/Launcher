@@ -35,6 +35,10 @@ class LauncherStorage(context: Context) {
         val swipeRight = GestureAction.fromId(prefs.getString(KEY_SWIPE_RIGHT, null), GestureAction.NONE)
         val homePageCount = prefs.getInt(KEY_HOME_PAGE_COUNT, 1).coerceAtLeast(1)
         val homeWidgets = parseHomeWidgets(prefs.getString(KEY_HOME_WIDGETS, null))
+        val showHomeApps = prefs.getBoolean(KEY_SHOW_HOME_APPS, true)
+        val useHomeSubgrid = prefs.getBoolean(KEY_USE_HOME_SUBGRID, false)
+        val allowHomeOverlap = prefs.getBoolean(KEY_ALLOW_HOME_OVERLAP, false)
+        val autoAddNewAppsToHome = prefs.getBoolean(KEY_AUTO_ADD_NEW_APPS_HOME, true)
 
         val categories = parseCategories(prefs.getString(KEY_CATEGORIES, null))
             .ifEmpty { DefaultCategories.initial }
@@ -67,7 +71,11 @@ class LauncherStorage(context: Context) {
             swipeLeftAction = swipeLeft,
             swipeRightAction = swipeRight,
             homePageCount = homePageCount,
-            homeWidgets = homeWidgets
+            homeWidgets = homeWidgets,
+            showHomeApps = showHomeApps,
+            useHomeSubgrid = useHomeSubgrid,
+            allowHomeOverlap = allowHomeOverlap,
+            autoAddNewAppsToHome = autoAddNewAppsToHome
         )
     }
 
@@ -93,6 +101,10 @@ class LauncherStorage(context: Context) {
             .putString(KEY_SWIPE_RIGHT, state.swipeRightAction.id)
             .putInt(KEY_HOME_PAGE_COUNT, state.homePageCount.coerceAtLeast(1))
             .putString(KEY_HOME_WIDGETS, serializeHomeWidgets(state.homeWidgets))
+            .putBoolean(KEY_SHOW_HOME_APPS, state.showHomeApps)
+            .putBoolean(KEY_USE_HOME_SUBGRID, state.useHomeSubgrid)
+            .putBoolean(KEY_ALLOW_HOME_OVERLAP, state.allowHomeOverlap)
+            .putBoolean(KEY_AUTO_ADD_NEW_APPS_HOME, state.autoAddNewAppsToHome)
             .putString(KEY_CATEGORIES, serializeCategories(state.categories))
             .putString(KEY_ASSIGNMENTS, serializeStringMap(state.assignments))
             .putString(KEY_PINNED, serializeStringList(state.pinnedPackages))
@@ -220,6 +232,13 @@ class LauncherStorage(context: Context) {
         prefs.edit().putString(KEY_LAST_NOTIFIED_VERSION, version).apply()
     }
 
+    fun getKnownInstalledPackages(): Set<String> =
+        parseStringList(prefs.getString(KEY_KNOWN_PACKAGES, null)).toSet()
+
+    fun setKnownInstalledPackages(packages: Set<String>) {
+        prefs.edit().putString(KEY_KNOWN_PACKAGES, serializeStringList(packages.toList())).apply()
+    }
+
     companion object {
         private const val PREFS_NAME = "minimal_category_launcher"
         private const val KEY_SETUP_COMPLETED = "setup_completed"
@@ -242,7 +261,12 @@ class LauncherStorage(context: Context) {
         private const val KEY_SWIPE_RIGHT = "gesture_swipe_right"
         private const val KEY_HOME_PAGE_COUNT = "home_page_count"
         private const val KEY_HOME_WIDGETS = "home_widgets"
+        private const val KEY_SHOW_HOME_APPS = "show_home_apps"
+        private const val KEY_USE_HOME_SUBGRID = "use_home_subgrid"
+        private const val KEY_ALLOW_HOME_OVERLAP = "allow_home_overlap"
+        private const val KEY_AUTO_ADD_NEW_APPS_HOME = "auto_add_new_apps_home"
         private const val KEY_LAST_NOTIFIED_VERSION = "last_notified_version"
+        private const val KEY_KNOWN_PACKAGES = "known_installed_packages"
         private const val KEY_CATEGORIES = "categories"
         private const val KEY_ASSIGNMENTS = "assignments"
         private const val KEY_PINNED = "pinned_packages"

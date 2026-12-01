@@ -111,5 +111,9 @@ data class LauncherStateData(
     val swipeLeftAction: GestureAction = GestureAction.NONE,
     val swipeRightAction: GestureAction = GestureAction.NONE,
     val homePageCount: Int = 1,
-    val homeWidgets: List<HomeWidgetItem> = emptyList()
+    val homeWidgets: List<HomeWidgetItem> = emptyList(),
+    val showHomeApps: Boolean = true,
+    val useHomeSubgrid: Boolean = false,
+    val allowHomeOverlap: Boolean = false,
+    val autoAddNewAppsToHome: Boolean = true
 )

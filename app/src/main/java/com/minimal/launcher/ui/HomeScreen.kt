@@ -62,6 +62,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -309,13 +310,38 @@ fun HomeScreen(
                 modifier = Modifier.weight(1f)
             ) { pageIndex ->
                 val pageWidgets = uiState.homeWidgets.filter { it.pageIndex == pageIndex }
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.Bottom
-                ) {
-                    if (pageWidgets.isNotEmpty()) {
+                val shouldShowApps = pageIndex == 0 && uiState.showHomeApps && mainApps.isNotEmpty()
+
+                val widgetsBlock: @Composable () -> Unit = {
+                    if (uiState.useHomeSubgrid) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            pageWidgets.chunked(2).forEach { rowWidgets ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    for (i in 0 until 2) {
+                                        val widget = rowWidgets.getOrNull(i)
+                                        if (widget != null) {
+                                            Box(modifier = Modifier.weight(1f)) {
+                                                HomeWidgetCard(
+                                                    widget = widget,
+                                                    appWidgetHost = appWidgetHost,
+                                                    editing = editingWidgets,
+                                                    onRemove = { onRemoveWidget(widget.appWidgetId) }
+                                                )
+                                            }
+                                        } else {
+                                            Spacer(modifier = Modifier.weight(1f))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    } else {
                         Column(
                             modifier = Modifier.fillMaxWidth(),
                             verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -329,10 +355,59 @@ fun HomeScreen(
                                 )
                             }
                         }
-                        Spacer(modifier = Modifier.height(14.dp))
                     }
+                }
 
-                    if (pageIndex == 0 && mainApps.isNotEmpty()) {
+                val appsBlock: @Composable () -> Unit = {
+                    if (uiState.useHomeSubgrid) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            mainApps.chunked(4).forEach { rowApps ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    for (i in 0 until 4) {
+                                        val app = rowApps.getOrNull(i)
+                                        if (app != null) {
+                                            Column(
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .combinedClickable(
+                                                        onClick = { onLaunchApp(app) },
+                                                        onLongClick = { onUnpinApp(app.packageName) }
+                                                    )
+                                                    .padding(vertical = 8.dp, horizontal = 4.dp),
+                                                horizontalAlignment = Alignment.CenterHorizontally
+                                            ) {
+                                                if (uiState.showAppIcons) {
+                                                    AppIconImage(
+                                                        drawable = app.icon,
+                                                        contentDescription = app.label,
+                                                        size = 42.dp,
+                                                        cacheKey = app.packageName
+                                                    )
+                                                    Spacer(modifier = Modifier.height(6.dp))
+                                                }
+                                                Text(
+                                                    text = app.label,
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    color = TextPrimary,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    textAlign = TextAlign.Center
+                                                )
+                                            }
+                                        } else {
+                                            Spacer(modifier = Modifier.weight(1f))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    } else {
                         Column(
                             modifier = Modifier.fillMaxWidth(),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -380,18 +455,70 @@ fun HomeScreen(
                                 }
                             }
                         }
-                    } else if (pageIndex > 0 && pageWidgets.isEmpty()) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 32.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = "Long-press anywhere to add widgets",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = TextMuted
-                            )
+                    }
+                }
+
+                if (uiState.allowHomeOverlap) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        if (pageWidgets.isNotEmpty()) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .align(Alignment.BottomCenter)
+                            ) {
+                                widgetsBlock()
+                            }
+                        }
+                        if (shouldShowApps) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .align(Alignment.BottomCenter)
+                            ) {
+                                appsBlock()
+                            }
+                        } else if (pageIndex > 0 && pageWidgets.isEmpty()) {
+                            Box(
+                                modifier = Modifier.fillMaxSize(),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "Long-press anywhere to add widgets",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = TextMuted
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.Bottom
+                    ) {
+                        if (pageWidgets.isNotEmpty()) {
+                            widgetsBlock()
+                            if (shouldShowApps) {
+                                Spacer(modifier = Modifier.height(14.dp))
+                            }
+                        }
+
+                        if (shouldShowApps) {
+                            appsBlock()
+                        } else if (pageIndex > 0 && pageWidgets.isEmpty()) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 32.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "Long-press anywhere to add widgets",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = TextMuted
+                                )
+                            }
                         }
                     }
                 }

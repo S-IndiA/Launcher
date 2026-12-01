@@ -293,6 +293,10 @@ class MainActivity : ComponentActivity() {
                                     startActivity(WallpaperStorage.createSystemWallpaperPickerIntent())
                                 },
                                 onTogglePinApp = viewModel::togglePin,
+                                onToggleShowHomeApps = viewModel::setShowHomeApps,
+                                onToggleUseHomeSubgrid = viewModel::setUseHomeSubgrid,
+                                onToggleAllowHomeOverlap = viewModel::setAllowHomeOverlap,
+                                onToggleAutoAddNewApps = viewModel::setAutoAddNewAppsToHome,
                                 onSetGestureAction = viewModel::setGestureAction,
                                 onToggleAutoCheckUpdates = viewModel::setAutoCheckUpdates,
                                 onCheckForUpdates = { viewModel.checkForUpdates(manual = true) },

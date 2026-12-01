@@ -75,6 +75,7 @@ import com.minimal.launcher.ui.theme.TextSecondary
 private enum class SettingsSubMenu(val title: String) {
     ROOT("Launcher Settings"),
     DISPLAY("Display & Layout"),
+    HOME_SCREEN("Home Screen"),
     CATEGORIES("Category Settings"),
     GESTURES("Gestures"),
     HIDDEN_APPS("Hidden Apps"),
@@ -99,6 +100,10 @@ fun SettingsScreen(
     onPickCustomWallpaperImage: () -> Unit,
     onOpenSystemWallpaperPicker: () -> Unit,
     onTogglePinApp: (String) -> Unit,
+    onToggleShowHomeApps: (Boolean) -> Unit,
+    onToggleUseHomeSubgrid: (Boolean) -> Unit,
+    onToggleAllowHomeOverlap: (Boolean) -> Unit,
+    onToggleAutoAddNewApps: (Boolean) -> Unit,
     onSetGestureAction: (String, GestureAction) -> Unit,
     onToggleAutoCheckUpdates: (Boolean) -> Unit,
     onCheckForUpdates: () -> Unit,
@@ -216,9 +221,9 @@ fun SettingsScreen(
                         item {
                             SubMenuCard(
                                 icon = Icons.Outlined.Apps,
-                                title = "Home Apps",
-                                subtitle = "${uiState.pinnedApps.size.coerceAtMost(20)} / 20 apps on Home screen",
-                                onClick = { showHomeAppsPicker = true }
+                                title = "Home Screen",
+                                subtitle = "${uiState.pinnedApps.size.coerceAtMost(20)} / 20 apps · Subgrid, overlap, auto-add",
+                                onClick = { activeSubMenu = SettingsSubMenu.HOME_SCREEN }
                             )
                         }
                         item {
@@ -377,6 +382,70 @@ fun SettingsScreen(
                                     Text(text = "Change", style = MaterialTheme.typography.labelMedium, color = AccentWhite)
                                 }
                             }
+                        }
+                    }
+                }
+
+                SettingsSubMenu.HOME_SCREEN -> {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        item {
+                            Surface(
+                                onClick = { showHomeAppsPicker = true },
+                                shape = RoundedCornerShape(12.dp),
+                                color = SurfaceDark,
+                                border = BorderStroke(1.dp, HairlineBorder)
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(text = "Choose main Home apps", style = MaterialTheme.typography.bodyLarge)
+                                        Text(
+                                            text = "${uiState.pinnedApps.size.coerceAtMost(20)} / 20 apps selected",
+                                            style = MaterialTheme.typography.bodyMedium
+                                        )
+                                    }
+                                    Text(text = "Edit", style = MaterialTheme.typography.labelMedium, color = AccentWhite)
+                                }
+                            }
+                        }
+                        item {
+                            SettingToggleCard(
+                                title = "Show apps on Home page",
+                                subtitle = "Turn off to hide the main apps list/grid on Home",
+                                checked = uiState.showHomeApps,
+                                onCheckedChange = onToggleShowHomeApps
+                            )
+                        }
+                        item {
+                            SettingToggleCard(
+                                title = "Subgrid layout (icons & widgets)",
+                                subtitle = "Display Home apps & widgets in a compact icon subgrid",
+                                checked = uiState.useHomeSubgrid,
+                                onCheckedChange = onToggleUseHomeSubgrid
+                            )
+                        }
+                        item {
+                            SettingToggleCard(
+                                title = "Allow overlapping apps & widgets",
+                                subtitle = "Layer Home apps and widgets over each other",
+                                checked = uiState.allowHomeOverlap,
+                                onCheckedChange = onToggleAllowHomeOverlap
+                            )
+                        }
+                        item {
+                            SettingToggleCard(
+                                title = "Auto-add new apps to Home",
+                                subtitle = "Automatically place newly downloaded apps on Home",
+                                checked = uiState.autoAddNewAppsToHome,
+                                onCheckedChange = onToggleAutoAddNewApps
+                            )
                         }
                     }
                 }

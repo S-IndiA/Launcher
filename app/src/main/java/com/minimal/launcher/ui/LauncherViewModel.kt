@@ -71,7 +71,11 @@ data class LauncherUiState(
     val swipeRightAction: GestureAction = GestureAction.NONE,
     val homePageCount: Int = 1,
     val homeWidgets: List<HomeWidgetItem> = emptyList(),
-    val currentVersionName: String = "0.0.12-beta",
+    val showHomeApps: Boolean = true,
+    val useHomeSubgrid: Boolean = false,
+    val allowHomeOverlap: Boolean = false,
+    val autoAddNewAppsToHome: Boolean = true,
+    val currentVersionName: String = "0.0.13-beta",
     val updateStatus: UpdateUiStatus = UpdateUiStatus.Idle,
     val isDefaultLauncher: Boolean = false,
     val searchQuery: String = "",
@@ -132,6 +136,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             val apps = withContext(Dispatchers.IO) {
                 applyThirdPartyIcons(rawApps, saved.thirdPartyIconPackPackage)
             }
+            val known = withContext(Dispatchers.IO) { storage.getKnownInstalledPackages() }
+            if (known.isEmpty() && rawApps.isNotEmpty()) {
+                withContext(Dispatchers.IO) {
+                    storage.setKnownInstalledPackages(rawApps.map { it.packageName }.toSet())
+                }
+            }
             val isDefault = repository.isDefaultLauncher()
 
             _uiState.update {
@@ -163,6 +173,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     swipeRightAction = saved.swipeRightAction,
                     homePageCount = saved.homePageCount,
                     homeWidgets = saved.homeWidgets,
+                    showHomeApps = saved.showHomeApps,
+                    useHomeSubgrid = saved.useHomeSubgrid,
+                    allowHomeOverlap = saved.allowHomeOverlap,
+                    autoAddNewAppsToHome = saved.autoAddNewAppsToHome,
                     currentVersionName = updater.currentVersionName(),
                     isDefaultLauncher = isDefault
                 )
@@ -182,13 +196,37 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             val apps = withContext(Dispatchers.IO) {
                 applyThirdPartyIcons(rawApps, packPkg)
             }
+            val known = withContext(Dispatchers.IO) { storage.getKnownInstalledPackages() }
+            val currentPackages = rawApps.map { it.packageName }.toSet()
+            val newlyInstalled = if (known.isNotEmpty()) {
+                currentPackages - known
+            } else {
+                emptySet()
+            }
+            if (newlyInstalled.isNotEmpty() || known.isEmpty()) {
+                withContext(Dispatchers.IO) {
+                    storage.setKnownInstalledPackages(currentPackages)
+                }
+            }
+
             val isDefault = repository.isDefaultLauncher()
-            _uiState.update {
-                it.copy(
+            var shouldPersist = false
+            _uiState.update { state ->
+                val updatedPinned = if (state.autoAddNewAppsToHome && newlyInstalled.isNotEmpty()) {
+                    shouldPersist = true
+                    (state.pinnedPackages + newlyInstalled.filter { it !in state.pinnedPackages }).take(20)
+                } else {
+                    state.pinnedPackages
+                }
+                state.copy(
                     installedApps = apps,
                     installedIconPacks = packs,
+                    pinnedPackages = updatedPinned,
                     isDefaultLauncher = isDefault
                 )
+            }
+            if (shouldPersist) {
+                persistCurrentState()
             }
         }
     }
@@ -493,6 +531,26 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         persistCurrentState()
     }
 
+    fun setShowHomeApps(show: Boolean) {
+        _uiState.update { it.copy(showHomeApps = show) }
+        persistCurrentState()
+    }
+
+    fun setUseHomeSubgrid(enabled: Boolean) {
+        _uiState.update { it.copy(useHomeSubgrid = enabled) }
+        persistCurrentState()
+    }
+
+    fun setAllowHomeOverlap(enabled: Boolean) {
+        _uiState.update { it.copy(allowHomeOverlap = enabled) }
+        persistCurrentState()
+    }
+
+    fun setAutoAddNewAppsToHome(enabled: Boolean) {
+        _uiState.update { it.copy(autoAddNewAppsToHome = enabled) }
+        persistCurrentState()
+    }
+
     fun setGestureAction(slot: String, action: GestureAction) {
         _uiState.update { state ->
             when (slot) {
@@ -625,7 +683,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             swipeLeftAction = s.swipeLeftAction,
             swipeRightAction = s.swipeRightAction,
             homePageCount = s.homePageCount,
-            homeWidgets = s.homeWidgets
+            homeWidgets = s.homeWidgets,
+            showHomeApps = s.showHomeApps,
+            useHomeSubgrid = s.useHomeSubgrid,
+            allowHomeOverlap = s.allowHomeOverlap,
+            autoAddNewAppsToHome = s.autoAddNewAppsToHome
         )
         viewModelScope.launch(Dispatchers.IO) {
             storage.save(data)
