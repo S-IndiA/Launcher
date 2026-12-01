@@ -180,6 +180,7 @@ class MainActivity : ComponentActivity() {
                                 onBack = { currentRoute = previousRouteBeforeSettings },
                                 onToggleShowIcons = viewModel::setShowAppIcons,
                                 onToggleAutoLaunchSingle = viewModel::setAutoLaunchSingleResult,
+                                onToggleBottomAlignedApps = viewModel::setBottomAlignedApps,
                                 onAddCategory = viewModel::addCategory,
                                 onRenameCategory = viewModel::renameCategory,
                                 onDeleteCategory = viewModel::deleteCategory,

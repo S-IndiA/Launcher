@@ -33,5 +33,6 @@ data class LauncherStateData(
     val pinnedPackages: List<String>,
     val hiddenPackages: Set<String>,
     val showAppIcons: Boolean,
-    val autoLaunchSingleResult: Boolean
+    val autoLaunchSingleResult: Boolean,
+    val bottomAlignedApps: Boolean = false
 )

@@ -162,7 +162,10 @@ fun HomeScreen(
             // Middle: Pinned Essentials or Quick Category Folders
             LazyColumn(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                verticalArrangement = Arrangement.spacedBy(
+                    space = 8.dp,
+                    alignment = if (uiState.bottomAlignedApps) Alignment.Bottom else Alignment.Top
+                )
             ) {
                 if (uiState.pinnedApps.isNotEmpty()) {
                     item {

@@ -18,6 +18,7 @@ class LauncherStorage(context: Context) {
         val setupCompleted = prefs.getBoolean(KEY_SETUP_COMPLETED, false)
         val showAppIcons = prefs.getBoolean(KEY_SHOW_APP_ICONS, true)
         val autoLaunchSingle = prefs.getBoolean(KEY_AUTO_LAUNCH_SINGLE, false)
+        val bottomAlignedApps = prefs.getBoolean(KEY_BOTTOM_ALIGNED_APPS, false)
 
         val categories = parseCategories(prefs.getString(KEY_CATEGORIES, null))
             .ifEmpty { DefaultCategories.initial }
@@ -33,7 +34,8 @@ class LauncherStorage(context: Context) {
             pinnedPackages = pinned,
             hiddenPackages = hidden,
             showAppIcons = showAppIcons,
-            autoLaunchSingleResult = autoLaunchSingle
+            autoLaunchSingleResult = autoLaunchSingle,
+            bottomAlignedApps = bottomAlignedApps
         )
     }
 
@@ -42,6 +44,7 @@ class LauncherStorage(context: Context) {
             .putBoolean(KEY_SETUP_COMPLETED, state.setupCompleted)
             .putBoolean(KEY_SHOW_APP_ICONS, state.showAppIcons)
             .putBoolean(KEY_AUTO_LAUNCH_SINGLE, state.autoLaunchSingleResult)
+            .putBoolean(KEY_BOTTOM_ALIGNED_APPS, state.bottomAlignedApps)
             .putString(KEY_CATEGORIES, serializeCategories(state.categories))
             .putString(KEY_ASSIGNMENTS, serializeStringMap(state.assignments))
             .putString(KEY_PINNED, serializeStringList(state.pinnedPackages))
@@ -136,6 +139,7 @@ class LauncherStorage(context: Context) {
         private const val KEY_SETUP_COMPLETED = "setup_completed"
         private const val KEY_SHOW_APP_ICONS = "show_app_icons"
         private const val KEY_AUTO_LAUNCH_SINGLE = "auto_launch_single"
+        private const val KEY_BOTTOM_ALIGNED_APPS = "bottom_aligned_apps"
         private const val KEY_CATEGORIES = "categories"
         private const val KEY_ASSIGNMENTS = "assignments"
         private const val KEY_PINNED = "pinned_packages"

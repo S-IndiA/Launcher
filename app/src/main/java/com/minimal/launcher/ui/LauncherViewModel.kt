@@ -29,6 +29,7 @@ data class LauncherUiState(
     val hiddenPackages: Set<String> = emptySet(),
     val showAppIcons: Boolean = true,
     val autoLaunchSingleResult: Boolean = false,
+    val bottomAlignedApps: Boolean = false,
     val isDefaultLauncher: Boolean = false,
     val searchQuery: String = "",
     val expandedCategoryId: String? = null
@@ -95,6 +96,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     hiddenPackages = saved.hiddenPackages,
                     showAppIcons = saved.showAppIcons,
                     autoLaunchSingleResult = saved.autoLaunchSingleResult,
+                    bottomAlignedApps = saved.bottomAlignedApps,
                     isDefaultLauncher = isDefault
                 )
             }
@@ -246,6 +248,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         persistCurrentState()
     }
 
+    fun setBottomAlignedApps(enabled: Boolean) {
+        _uiState.update { it.copy(bottomAlignedApps = enabled) }
+        persistCurrentState()
+    }
+
     fun completeSetup() {
         _uiState.update { it.copy(setupCompleted = true) }
         persistCurrentState()
@@ -279,7 +286,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             pinnedPackages = s.pinnedPackages,
             hiddenPackages = s.hiddenPackages,
             showAppIcons = s.showAppIcons,
-            autoLaunchSingleResult = s.autoLaunchSingleResult
+            autoLaunchSingleResult = s.autoLaunchSingleResult,
+            bottomAlignedApps = s.bottomAlignedApps
         )
         viewModelScope.launch(Dispatchers.IO) {
             storage.save(data)

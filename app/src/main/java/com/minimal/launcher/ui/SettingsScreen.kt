@@ -53,6 +53,7 @@ fun SettingsScreen(
     onBack: () -> Unit,
     onToggleShowIcons: (Boolean) -> Unit,
     onToggleAutoLaunchSingle: (Boolean) -> Unit,
+    onToggleBottomAlignedApps: (Boolean) -> Unit,
     onAddCategory: (String, String) -> Unit,
     onRenameCategory: (String, String) -> Unit,
     onDeleteCategory: (String) -> Unit,
@@ -121,6 +122,15 @@ fun SettingsScreen(
                         subtitle = "Opens app immediately when search narrows to 1 result",
                         checked = uiState.autoLaunchSingleResult,
                         onCheckedChange = onToggleAutoLaunchSingle
+                    )
+                }
+
+                item {
+                    SettingToggleCard(
+                        title = "Align apps closer to bottom",
+                        subtitle = "Places apps, folders, and search within easy thumb reach",
+                        checked = uiState.bottomAlignedApps,
+                        onCheckedChange = onToggleBottomAlignedApps
                     )
                 }
 
