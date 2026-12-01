@@ -23,10 +23,12 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -43,6 +45,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import com.minimal.launcher.data.AppCategory
 import com.minimal.launcher.data.GestureAction
+import com.minimal.launcher.ui.components.AppIconImage
 import com.minimal.launcher.ui.components.LauncherWallpaper
 import com.minimal.launcher.ui.components.WallpaperBackground
 import com.minimal.launcher.ui.theme.AccentWhite
@@ -62,6 +65,9 @@ fun SettingsScreen(
     onToggleBottomAlignedApps: (Boolean) -> Unit,
     onToggleGridLayout: (Boolean) -> Unit,
     onSelectWallpaper: (String) -> Unit,
+    onPickCustomWallpaperImage: () -> Unit,
+    onOpenSystemWallpaperPicker: () -> Unit,
+    onTogglePinApp: (String) -> Unit,
     onSetGestureAction: (String, GestureAction) -> Unit,
     onToggleAutoCheckUpdates: (Boolean) -> Unit,
     onCheckForUpdates: () -> Unit,
@@ -76,6 +82,7 @@ fun SettingsScreen(
     var showAddCategory by remember { mutableStateOf(false) }
     var categoryToRename by remember { mutableStateOf<AppCategory?>(null) }
     var showWallpaperPicker by remember { mutableStateOf(false) }
+    var showHomeAppsPicker by remember { mutableStateOf(false) }
     var gestureSlotToEdit by remember { mutableStateOf<Pair<String, String>?>(null) }
 
     val hiddenApps = remember(uiState.installedApps, uiState.hiddenPackages) {
@@ -181,7 +188,10 @@ fun SettingsScreen(
                                     .size(width = 38.dp, height = 50.dp)
                                     .clip(RoundedCornerShape(6.dp))
                             ) {
-                                WallpaperBackground(wallpaper = currentWallpaper)
+                                WallpaperBackground(
+                                    wallpaper = currentWallpaper,
+                                    revision = uiState.wallpaperRevision
+                                )
                             }
                             Spacer(modifier = Modifier.width(14.dp))
                             Column(modifier = Modifier.weight(1f)) {
@@ -189,6 +199,35 @@ fun SettingsScreen(
                                 Text(text = currentWallpaper.subtitle, style = MaterialTheme.typography.bodyMedium)
                             }
                             Text(text = "Change", style = MaterialTheme.typography.labelMedium, color = AccentWhite)
+                        }
+                    }
+                }
+
+                item {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    SectionHeader("HOME APPS (${uiState.pinnedApps.size.coerceAtMost(10)} / 10)")
+                }
+
+                item {
+                    Surface(
+                        onClick = { showHomeAppsPicker = true },
+                        shape = RoundedCornerShape(12.dp),
+                        color = SurfaceDark,
+                        border = BorderStroke(1.dp, HairlineBorder)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp)
+                        ) {
+                            Text(
+                                text = "Choose main Home apps",
+                                style = MaterialTheme.typography.bodyLarge
+                            )
+                            Text(
+                                text = "Select 5–10 everyday apps for your Home screen",
+                                style = MaterialTheme.typography.bodyMedium
+                            )
                         }
                     }
                 }
@@ -483,11 +522,29 @@ fun SettingsScreen(
     if (showWallpaperPicker) {
         WallpaperPickerDialog(
             selectedId = uiState.wallpaperId,
+            wallpaperRevision = uiState.wallpaperRevision,
             onDismiss = { showWallpaperPicker = false },
             onSelect = { id ->
-                onSelectWallpaper(id)
+                if (id == LauncherWallpaper.CUSTOM_IMAGE.id) {
+                    showWallpaperPicker = false
+                    onPickCustomWallpaperImage()
+                } else {
+                    onSelectWallpaper(id)
+                    showWallpaperPicker = false
+                }
+            },
+            onOpenSystemWallpaperPicker = {
                 showWallpaperPicker = false
+                onOpenSystemWallpaperPicker()
             }
+        )
+    }
+
+    if (showHomeAppsPicker) {
+        HomeAppsPickerDialog(
+            uiState = uiState,
+            onTogglePin = onTogglePinApp,
+            onDismiss = { showHomeAppsPicker = false }
         )
     }
 
@@ -547,8 +604,10 @@ private fun GestureRow(
 @Composable
 private fun WallpaperPickerDialog(
     selectedId: String,
+    wallpaperRevision: Int,
     onDismiss: () -> Unit,
-    onSelect: (String) -> Unit
+    onSelect: (String) -> Unit,
+    onOpenSystemWallpaperPicker: () -> Unit
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -578,7 +637,10 @@ private fun WallpaperPickerDialog(
                                     .size(width = 34.dp, height = 46.dp)
                                     .clip(RoundedCornerShape(6.dp))
                             ) {
-                                WallpaperBackground(wallpaper = wp)
+                                WallpaperBackground(
+                                    wallpaper = wp,
+                                    revision = wallpaperRevision
+                                )
                             }
                             Spacer(modifier = Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
@@ -588,11 +650,72 @@ private fun WallpaperPickerDialog(
                         }
                     }
                 }
+                item {
+                    OutlinedButton(
+                        onClick = onOpenSystemWallpaperPicker,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, HairlineBorder)
+                    ) {
+                        Text("Change Device Wallpaper")
+                    }
+                }
             }
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
                 Text("Close", color = TextSecondary)
+            }
+        }
+    )
+}
+
+@Composable
+private fun HomeAppsPickerDialog(
+    uiState: LauncherUiState,
+    onTogglePin: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val selectedCount = uiState.pinnedPackages.size
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = SurfaceDark,
+        title = { Text("Main Home Apps ($selectedCount / 10)") },
+        text = {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                items(uiState.visibleApps, key = { it.packageName }) { app ->
+                    val isSelected = app.packageName in uiState.pinnedPackages
+                    val canToggle = isSelected || selectedCount < 10
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(enabled = canToggle) { onTogglePin(app.packageName) }
+                            .padding(vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        AppIconImage(
+                            drawable = app.icon,
+                            contentDescription = app.label,
+                            size = 28.dp,
+                            cacheKey = app.packageName
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(
+                            text = app.label,
+                            style = MaterialTheme.typography.bodyLarge,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Checkbox(
+                            checked = isSelected,
+                            onCheckedChange = { if (canToggle) onTogglePin(app.packageName) }
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Done", color = AccentWhite)
             }
         }
     )

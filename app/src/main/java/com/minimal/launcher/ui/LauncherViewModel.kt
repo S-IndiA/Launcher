@@ -49,13 +49,14 @@ data class LauncherUiState(
     val bottomAlignedApps: Boolean = false,
     val autoCheckUpdates: Boolean = true,
     val useGridLayout: Boolean = false,
-    val wallpaperId: String = "midnight_horizon",
+    val wallpaperId: String = "system",
+    val wallpaperRevision: Int = 0,
     val swipeUpAction: GestureAction = GestureAction.OPEN_DRAWER,
     val swipeDownAction: GestureAction = GestureAction.OPEN_NOTIFICATIONS,
     val doubleTapAction: GestureAction = GestureAction.OPEN_SEARCH,
     val swipeLeftAction: GestureAction = GestureAction.NONE,
     val swipeRightAction: GestureAction = GestureAction.NONE,
-    val currentVersionName: String = "0.0.3-beta",
+    val currentVersionName: String = "0.0.4-beta",
     val updateStatus: UpdateUiStatus = UpdateUiStatus.Idle,
     val isDefaultLauncher: Boolean = false,
     val searchQuery: String = "",
@@ -301,6 +302,16 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     fun setWallpaperId(wallpaperId: String) {
         _uiState.update { it.copy(wallpaperId = wallpaperId) }
+        persistCurrentState()
+    }
+
+    fun bumpWallpaperRevision() {
+        _uiState.update {
+            it.copy(
+                wallpaperId = "custom_image",
+                wallpaperRevision = it.wallpaperRevision + 1
+            )
+        }
         persistCurrentState()
     }
 

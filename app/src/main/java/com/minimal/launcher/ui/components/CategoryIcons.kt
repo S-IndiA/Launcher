@@ -12,7 +12,13 @@ import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Layers
-import androidx.compose.material.icons.outlined.Public
+import androidx.compose.material.icons.outlined.MenuBook
+import androidx.compose.material.icons.outlined.MusicNote
+import androidx.compose.material.icons.outlined.Newspaper
+import androidx.compose.material.icons.outlined.PeopleOutline
+import androidx.compose.material.icons.outlined.PhotoCamera
+import androidx.compose.material.icons.outlined.PlayCircleOutline
+import androidx.compose.material.icons.outlined.Restaurant
 import androidx.compose.material.icons.outlined.ShoppingBag
 import androidx.compose.material.icons.outlined.SportsEsports
 import androidx.compose.material.icons.outlined.StarOutline
@@ -35,13 +41,19 @@ object CategoryIcons {
 
     fun iconFor(category: AppCategory): ImageVector {
         return when (category.id) {
+            "communication" -> Icons.Outlined.ChatBubbleOutline
+            "social" -> Icons.Outlined.PeopleOutline
             "banking" -> Icons.Outlined.AccountBalance
             "shopping" -> Icons.Outlined.ShoppingBag
-            "communication" -> Icons.Outlined.ChatBubbleOutline
-            "social" -> Icons.Outlined.Public
             "productivity" -> Icons.Outlined.CheckCircleOutline
+            "audio_music" -> Icons.Outlined.MusicNote
+            "video_players" -> Icons.Outlined.PlayCircleOutline
+            "photography" -> Icons.Outlined.PhotoCamera
             "travel" -> Icons.Outlined.Explore
+            "food" -> Icons.Outlined.Restaurant
             "health" -> Icons.Outlined.FavoriteBorder
+            "news" -> Icons.Outlined.Newspaper
+            "education" -> Icons.Outlined.MenuBook
             "entertainment" -> Icons.Outlined.SportsEsports
             "utilities" -> Icons.Outlined.Build
             else -> {

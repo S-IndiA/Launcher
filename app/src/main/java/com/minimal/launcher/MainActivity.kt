@@ -33,6 +33,7 @@ import com.minimal.launcher.ui.HomeScreen
 import com.minimal.launcher.ui.LauncherViewModel
 import com.minimal.launcher.ui.SettingsScreen
 import com.minimal.launcher.ui.SetupScreen
+import com.minimal.launcher.ui.components.WallpaperStorage
 import com.minimal.launcher.ui.theme.AccentWhite
 import com.minimal.launcher.ui.theme.MinimalLauncherTheme
 import com.minimal.launcher.ui.theme.PureBlack
@@ -52,6 +53,14 @@ class MainActivity : ComponentActivity() {
         ActivityResultContracts.StartActivityForResult()
     ) {
         viewModel.refreshApps()
+    }
+
+    private val customWallpaperPicker = registerForActivityResult(
+        ActivityResultContracts.GetContent()
+    ) { uri ->
+        if (uri != null && WallpaperStorage.saveFromUri(this, uri)) {
+            viewModel.bumpWallpaperRevision()
+        }
     }
 
     private val packageReceiver = object : BroadcastReceiver() {
@@ -118,9 +127,14 @@ class MainActivity : ComponentActivity() {
                         SetupScreen(
                             uiState = uiState,
                             onSelectWallpaper = viewModel::setWallpaperId,
+                            onPickCustomWallpaperImage = { customWallpaperPicker.launch("image/*") },
+                            onOpenSystemWallpaperPicker = {
+                                startActivity(WallpaperStorage.createSystemWallpaperPickerIntent())
+                            },
                             onAddCategory = viewModel::addCategory,
                             onDeleteCategory = viewModel::deleteCategory,
                             onAutoCategorizeAll = viewModel::autoCategorizeRemaining,
+                            onTogglePinApp = viewModel::togglePin,
                             onSetDefaultLauncher = {
                                 defaultLauncherPicker.launch(viewModel.createSetDefaultLauncherIntent())
                             },
@@ -147,13 +161,8 @@ class MainActivity : ComponentActivity() {
                             LauncherRoute.HOME -> HomeScreen(
                                 uiState = uiState,
                                 onOpenDrawer = { currentRoute = LauncherRoute.DRAWER },
-                                onOpenCategoryInDrawer = { categoryId ->
-                                    if (uiState.expandedCategoryId != categoryId) {
-                                        viewModel.toggleCategoryExpanded(categoryId)
-                                    }
-                                    currentRoute = LauncherRoute.DRAWER
-                                },
                                 onOpenSettings = openSettings,
+                                onEditMainApps = openSettings,
                                 onLaunchApp = handleAppLaunch,
                                 onUnpinApp = viewModel::togglePin,
                                 onGesture = { action ->
@@ -198,6 +207,11 @@ class MainActivity : ComponentActivity() {
                                 onToggleBottomAlignedApps = viewModel::setBottomAlignedApps,
                                 onToggleGridLayout = viewModel::setUseGridLayout,
                                 onSelectWallpaper = viewModel::setWallpaperId,
+                                onPickCustomWallpaperImage = { customWallpaperPicker.launch("image/*") },
+                                onOpenSystemWallpaperPicker = {
+                                    startActivity(WallpaperStorage.createSystemWallpaperPickerIntent())
+                                },
+                                onTogglePinApp = viewModel::togglePin,
                                 onSetGestureAction = viewModel::setGestureAction,
                                 onToggleAutoCheckUpdates = viewModel::setAutoCheckUpdates,
                                 onCheckForUpdates = { viewModel.checkForUpdates(manual = true) },

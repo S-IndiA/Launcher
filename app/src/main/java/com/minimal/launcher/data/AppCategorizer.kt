@@ -1,6 +1,7 @@
 package com.minimal.launcher.data
 
 import android.content.pm.ApplicationInfo
+import android.os.Build
 
 /**
  * Suggests a core-nature category ID for an app based on package/name heuristics
@@ -18,8 +19,11 @@ object AppCategorizer {
         "shopping" to listOf(
             "shop", "store", "mart", "cart", "amazon", "flipkart", "myntra", "ajio",
             "meesho", "ebay", "etsy", "shopify", "walmart", "target", "bestbuy",
-            "blinkit", "zepto", "instamart", "bigbasket", "swiggy", "zomato",
-            "doordash", "ubereats", "instacart", "ikea", "nykaa"
+            "blinkit", "zepto", "instamart", "bigbasket", "ikea", "nykaa"
+        ),
+        "food" to listOf(
+            "swiggy", "zomato", "doordash", "ubereats", "instacart", "starbucks",
+            "mcdonalds", "dominos", "food", "restaurant", "recipe", "grubhub"
         ),
         "communication" to listOf(
             "whatsapp", "telegram", "signal", "viber", "line", "wechat", "discord",
@@ -42,21 +46,36 @@ object AppCategorizer {
             "ticktick", "todoist", "trello", "asana", "jira", "linear", "chatgpt",
             "claude", "gemini", "copilot", "scanner", "pdf", "office", "word", "excel"
         ),
+        "audio_music" to listOf(
+            "spotify", "apple.android.music", "soundcloud", "ytmusic", "music",
+            "podcast", "audible", "shazam", "radio", "deezer", "tidal"
+        ),
+        "video_players" to listOf(
+            "youtube", "netflix", "primevideo", "hotstar", "disney", "hulu",
+            "twitch", "vlc", "mxplayer", "vimeo", "crunchyroll"
+        ),
+        "photography" to listOf(
+            "camera", "gallery", "photos", "lightroom", "snapseed", "vsco", "canva"
+        ),
+        "news" to listOf(
+            "news", "weather", "bbc", "cnn", "nytimes", "inshorts", "flipboard", "medium"
+        ),
+        "education" to listOf(
+            "kindle", "duolingo", "coursera", "udemy", "khan", "goodreads", "wattpad", "dictionary"
+        ),
         "social" to listOf(
             "instagram", "facebook", "katana", "twitter", "x.com", "threads",
-            "reddit", "tiktok", "musically", "snapchat", "pinterest", "linkedin",
-            "youtube", "spotify", "apple.android.music", "soundcloud", "twitch",
-            "netflix", "primevideo", "hotstar", "disney", "hulu", "podcast"
+            "reddit", "tiktok", "musically", "snapchat", "pinterest", "linkedin"
         ),
         "entertainment" to listOf(
             "game", "play.games", "steam", "epic", "roblox", "minecraft", "pubg",
-            "chess", "sudoku", "kindle", "audible", "wattpad", "goodreads", "comic"
+            "chess", "sudoku"
         ),
         "utilities" to listOf(
-            "settings", "calculator", "clock", "alarm", "camera", "gallery", "photos",
-            "files", "filemanager", "compass", "weather", "flashlight", "authenticator",
-            "bitwarden", "1password", "lastpass", "keepass", "vpn", "terminal", "browser",
-            "chrome", "firefox", "brave", "edge", "duckduckgo", "foldr", "launcher"
+            "settings", "calculator", "clock", "alarm", "files", "filemanager",
+            "compass", "flashlight", "authenticator", "bitwarden", "1password",
+            "lastpass", "keepass", "vpn", "terminal", "browser", "chrome",
+            "firefox", "brave", "edge", "duckduckgo", "foldr", "launcher"
         )
     )
 
@@ -76,14 +95,20 @@ object AppCategorizer {
 
         val fallbackId = when (androidCategory) {
             ApplicationInfo.CATEGORY_GAME -> "entertainment"
-            ApplicationInfo.CATEGORY_AUDIO,
-            ApplicationInfo.CATEGORY_VIDEO,
-            ApplicationInfo.CATEGORY_IMAGE,
-            ApplicationInfo.CATEGORY_SOCIAL,
-            ApplicationInfo.CATEGORY_NEWS -> "social"
+            ApplicationInfo.CATEGORY_AUDIO -> "audio_music"
+            ApplicationInfo.CATEGORY_VIDEO -> "video_players"
+            ApplicationInfo.CATEGORY_IMAGE -> "photography"
+            ApplicationInfo.CATEGORY_SOCIAL -> "social"
+            ApplicationInfo.CATEGORY_NEWS -> "news"
             ApplicationInfo.CATEGORY_MAPS -> "travel"
             ApplicationInfo.CATEGORY_PRODUCTIVITY -> "productivity"
-            else -> null
+            else -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                androidCategory == ApplicationInfo.CATEGORY_ACCESSIBILITY
+            ) {
+                "utilities"
+            } else {
+                null
+            }
         }
 
         return if (fallbackId != null && fallbackId in availableCategoryIds) fallbackId else null

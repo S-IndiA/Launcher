@@ -24,6 +24,7 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -44,6 +45,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.minimal.launcher.ui.components.AppIconImage
+import com.minimal.launcher.ui.components.CategoryIcons
 import com.minimal.launcher.ui.components.LauncherWallpaper
 import com.minimal.launcher.ui.components.WallpaperBackground
 import com.minimal.launcher.ui.theme.AccentWhite
@@ -58,9 +61,12 @@ import com.minimal.launcher.ui.theme.TextSecondary
 fun SetupScreen(
     uiState: LauncherUiState,
     onSelectWallpaper: (String) -> Unit,
+    onPickCustomWallpaperImage: () -> Unit,
+    onOpenSystemWallpaperPicker: () -> Unit,
     onAddCategory: (String, String) -> Unit,
     onDeleteCategory: (String) -> Unit,
     onAutoCategorizeAll: () -> Unit,
+    onTogglePinApp: (String) -> Unit,
     onSetDefaultLauncher: () -> Unit,
     onFinishSetup: () -> Unit
 ) {
@@ -79,7 +85,10 @@ fun SetupScreen(
             )
             1 -> WallpaperStep(
                 selectedWallpaperId = uiState.wallpaperId,
+                wallpaperRevision = uiState.wallpaperRevision,
                 onSelectWallpaper = onSelectWallpaper,
+                onPickCustomWallpaperImage = onPickCustomWallpaperImage,
+                onOpenSystemWallpaperPicker = onOpenSystemWallpaperPicker,
                 onBack = { step = 0 },
                 onNext = { step = 2 }
             )
@@ -92,6 +101,12 @@ fun SetupScreen(
                     onAutoCategorizeAll()
                     step = 3
                 }
+            )
+            3 -> MainAppsStep(
+                uiState = uiState,
+                onTogglePinApp = onTogglePinApp,
+                onBack = { step = 2 },
+                onNext = { step = 4 }
             )
             else -> ReadyStep(
                 uiState = uiState,
@@ -154,7 +169,10 @@ private fun WelcomeStep(
 @Composable
 private fun WallpaperStep(
     selectedWallpaperId: String,
+    wallpaperRevision: Int,
     onSelectWallpaper: (String) -> Unit,
+    onPickCustomWallpaperImage: () -> Unit,
+    onOpenSystemWallpaperPicker: () -> Unit,
     onBack: () -> Unit,
     onNext: () -> Unit
 ) {
@@ -164,7 +182,7 @@ private fun WallpaperStep(
             .padding(horizontal = 24.dp, vertical = 20.dp)
     ) {
         Text(
-            text = "STEP 1 OF 3",
+            text = "STEP 1 OF 4",
             style = MaterialTheme.typography.labelMedium,
             color = TextMuted
         )
@@ -175,7 +193,7 @@ private fun WallpaperStep(
         )
         Spacer(modifier = Modifier.height(6.dp))
         Text(
-            text = "Pick a built-in minimalist canvas or use your device's system wallpaper.",
+            text = "Use your Android wallpaper, pick any image from your phone, or keep pure black.",
             style = MaterialTheme.typography.bodyMedium
         )
         Spacer(modifier = Modifier.height(16.dp))
@@ -195,7 +213,13 @@ private fun WallpaperStep(
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { onSelectWallpaper(wallpaper.id) }
+                        .clickable {
+                            if (wallpaper == LauncherWallpaper.CUSTOM_IMAGE) {
+                                onPickCustomWallpaperImage()
+                            } else {
+                                onSelectWallpaper(wallpaper.id)
+                            }
+                        }
                 ) {
                     Row(
                         modifier = Modifier
@@ -208,7 +232,10 @@ private fun WallpaperStep(
                                 .size(width = 52.dp, height = 68.dp)
                                 .clip(RoundedCornerShape(8.dp))
                         ) {
-                            WallpaperBackground(wallpaper = wallpaper)
+                            WallpaperBackground(
+                                wallpaper = wallpaper,
+                                revision = wallpaperRevision
+                            )
                         }
                         Spacer(modifier = Modifier.width(14.dp))
                         Column(modifier = Modifier.weight(1f)) {
@@ -230,6 +257,19 @@ private fun WallpaperStep(
                             )
                         }
                     }
+                }
+            }
+
+            item {
+                OutlinedButton(
+                    onClick = onOpenSystemWallpaperPicker,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 4.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, HairlineBorder)
+                ) {
+                    Text("Change Device Wallpaper")
                 }
             }
         }
@@ -283,7 +323,7 @@ private fun CategoriesStep(
             .padding(horizontal = 24.dp, vertical = 20.dp)
     ) {
         Text(
-            text = "STEP 2 OF 3",
+            text = "STEP 2 OF 4",
             style = MaterialTheme.typography.labelMedium,
             color = TextMuted
         )
@@ -315,6 +355,13 @@ private fun CategoriesStep(
                             .padding(horizontal = 16.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        Icon(
+                            imageVector = CategoryIcons.iconFor(category),
+                            contentDescription = category.name,
+                            tint = TextSecondary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = category.name,
@@ -407,6 +454,115 @@ private fun CategoriesStep(
 }
 
 @Composable
+private fun MainAppsStep(
+    uiState: LauncherUiState,
+    onTogglePinApp: (String) -> Unit,
+    onBack: () -> Unit,
+    onNext: () -> Unit
+) {
+    val selectedCount = uiState.pinnedPackages.size
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 24.dp, vertical = 20.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "STEP 3 OF 4",
+                style = MaterialTheme.typography.labelMedium,
+                color = TextMuted
+            )
+            Text(
+                text = "$selectedCount / 10 selected",
+                style = MaterialTheme.typography.labelMedium,
+                color = TextSecondary
+            )
+        }
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text = "Pick your main apps",
+            style = MaterialTheme.typography.headlineMedium
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text = "Choose 5–10 apps you use every day for your Home screen.",
+            style = MaterialTheme.typography.bodyMedium
+        )
+        Spacer(modifier = Modifier.height(14.dp))
+
+        LazyColumn(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            items(uiState.visibleApps, key = { it.packageName }) { app ->
+                val isSelected = app.packageName in uiState.pinnedPackages
+                val canToggle = isSelected || selectedCount < 10
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(enabled = canToggle) { onTogglePinApp(app.packageName) }
+                        .padding(vertical = 6.dp, horizontal = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    AppIconImage(
+                        drawable = app.icon,
+                        contentDescription = app.label,
+                        size = 32.dp,
+                        cacheKey = app.packageName
+                    )
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Text(
+                        text = app.label,
+                        style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Checkbox(
+                        checked = isSelected,
+                        onCheckedChange = { if (canToggle) onTogglePinApp(app.packageName) }
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            OutlinedButton(
+                onClick = onBack,
+                modifier = Modifier
+                    .weight(1f)
+                    .height(50.dp),
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, HairlineBorder)
+            ) {
+                Text("Back")
+            }
+            Button(
+                onClick = onNext,
+                modifier = Modifier
+                    .weight(2f)
+                    .height(50.dp),
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = AccentWhite,
+                    contentColor = PureBlack
+                )
+            ) {
+                Text("Continue", fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+}
+
+@Composable
 private fun ReadyStep(
     uiState: LauncherUiState,
     onSetDefaultLauncher: () -> Unit,
@@ -426,7 +582,7 @@ private fun ReadyStep(
             )
             Spacer(modifier = Modifier.width(8.dp))
             Text(
-                text = "STEP 3 OF 3 · READY",
+                text = "STEP 4 OF 4 · READY",
                 style = MaterialTheme.typography.labelMedium,
                 color = TextMuted
             )
