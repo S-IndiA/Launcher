@@ -57,6 +57,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import com.minimal.launcher.data.AppCategory
 import com.minimal.launcher.data.DrawerBackgroundMode
+import com.minimal.launcher.data.FolderSortMode
 import com.minimal.launcher.data.GestureAction
 import com.minimal.launcher.data.IconPackMode
 import com.minimal.launcher.data.ThirdPartyIconPack
@@ -90,6 +91,8 @@ fun SettingsScreen(
     onToggleShowIcons: (Boolean) -> Unit,
     onToggleBottomAlignedApps: (Boolean) -> Unit,
     onDrawerTransparencyChange: (Int) -> Unit,
+    onFolderTransparencyChange: (Int) -> Unit,
+    onSelectFolderSortMode: (FolderSortMode) -> Unit,
     onSelectDrawerBackgroundMode: (DrawerBackgroundMode) -> Unit,
     onSelectIconPack: (IconPackMode) -> Unit,
     onIconPackToneChange: (Int) -> Unit,
@@ -117,6 +120,7 @@ fun SettingsScreen(
     onRenameCategory: (String, String) -> Unit,
     onDeleteCategory: (String) -> Unit,
     onAutoSortUncategorized: () -> Unit,
+    onAutoSortFolders: () -> Unit,
     onResetDefaultCategories: () -> Unit,
     onUnhideApp: (String) -> Unit,
     onRerunSetup: () -> Unit,
@@ -228,7 +232,7 @@ fun SettingsScreen(
                             SubMenuCard(
                                 icon = Icons.Outlined.Palette,
                                 title = "App Drawer",
-                                subtitle = "Auto-sized folders · $currentIconPackLabel · ${uiState.drawerTransparencyPercent}%",
+                                subtitle = "2×2 folders · $currentIconPackLabel · ${uiState.drawerTransparencyPercent}%",
                                 onClick = { activeSubMenu = SettingsSubMenu.APP_DRAWER }
                             )
                         }
@@ -411,6 +415,49 @@ fun SettingsScreen(
                         }
                         item {
                             Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = SurfaceDark,
+                                border = BorderStroke(1.dp, HairlineBorder)
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "Folder background transparency",
+                                            style = MaterialTheme.typography.bodyLarge
+                                        )
+                                        Text(
+                                            text = "${uiState.folderTransparencyPercent}%",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = AccentWhite
+                                        )
+                                    }
+                                    Text(
+                                        text = "0% solid background · 100% transparent",
+                                        style = MaterialTheme.typography.bodyMedium
+                                    )
+                                    Slider(
+                                        value = uiState.folderTransparencyPercent.toFloat(),
+                                        onValueChange = { onFolderTransparencyChange(it.toInt()) },
+                                        valueRange = 0f..100f,
+                                        colors = SliderDefaults.colors(
+                                            thumbColor = AccentWhite,
+                                            activeTrackColor = AccentWhite,
+                                            inactiveTrackColor = HairlineBorder
+                                        )
+                                    )
+                                }
+                            }
+                        }
+                        item {
+                            Surface(
                                 onClick = { showDrawerBgPicker = true },
                                 shape = RoundedCornerShape(12.dp),
                                 color = SurfaceDark,
@@ -546,6 +593,66 @@ fun SettingsScreen(
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         item { SectionHeader("ACTIONS") }
+                        item {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = SurfaceDark,
+                                border = BorderStroke(1.dp, HairlineBorder)
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text("Folder sort order", style = MaterialTheme.typography.bodyLarge)
+                                        Text(
+                                            text = "Order folders in the App Drawer",
+                                            style = MaterialTheme.typography.bodyMedium
+                                        )
+                                    }
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        FolderSortMode.entries.forEach { mode ->
+                                            val selected = uiState.folderSortMode == mode
+                                            Surface(
+                                                onClick = { onSelectFolderSortMode(mode) },
+                                                shape = RoundedCornerShape(8.dp),
+                                                color = if (selected) AccentWhite else PureBlack,
+                                                border = BorderStroke(1.dp, HairlineBorder)
+                                            ) {
+                                                Text(
+                                                    text = mode.title,
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    color = if (selected) PureBlack else TextPrimary,
+                                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        item {
+                            Surface(
+                                onClick = onAutoSortFolders,
+                                shape = RoundedCornerShape(12.dp),
+                                color = SurfaceDark,
+                                border = BorderStroke(1.dp, HairlineBorder)
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(14.dp)
+                                ) {
+                                    Text("Auto-sort all folders", style = MaterialTheme.typography.bodyLarge)
+                                    Text(
+                                        text = "Re-categorize all apps into their best matching folders",
+                                        style = MaterialTheme.typography.bodyMedium
+                                    )
+                                }
+                            }
+                        }
                         item {
                             Surface(
                                 onClick = onAutoSortUncategorized,

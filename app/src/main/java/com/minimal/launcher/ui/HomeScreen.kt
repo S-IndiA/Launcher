@@ -635,7 +635,7 @@ fun HomeScreen(
                 Spacer(modifier = Modifier.height(12.dp))
                 val dockApps = uiState.dockApps
                 Surface(
-                    shape = RoundedCornerShape(18.dp),
+                    shape = CircleShape,
                     color = Color.Black.copy(alpha = 0.45f),
                     border = BorderStroke(1.dp, HairlineBorder.copy(alpha = 0.8f)),
                     modifier = Modifier.fillMaxWidth()
@@ -645,7 +645,7 @@ fun HomeScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable(onClick = onAutoFillDock)
-                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                                .padding(horizontal = 20.dp, vertical = 14.dp),
                             horizontalArrangement = Arrangement.Center,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -664,12 +664,12 @@ fun HomeScreen(
                         }
                     } else {
                         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                            val maxDockIconDp = ((maxWidth.value - 64f) / 5f).coerceIn(25f, 52f)
+                            val maxDockIconDp = ((maxWidth.value - 72f) / 5f).coerceIn(25f, 52f)
                             val clampedDockSize = uiState.dockIconSizeDp.toFloat().coerceIn(25f, maxDockIconDp).dp
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    .padding(horizontal = 18.dp, vertical = 10.dp),
                                 horizontalArrangement = Arrangement.SpaceEvenly,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {

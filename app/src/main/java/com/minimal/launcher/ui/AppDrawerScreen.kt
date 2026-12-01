@@ -80,6 +80,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.minimal.launcher.data.AppCategory
 import com.minimal.launcher.data.DrawerBackgroundMode
+import com.minimal.launcher.data.FolderSortMode
 import com.minimal.launcher.data.InstalledApp
 import com.minimal.launcher.ui.components.AppIconImage
 import com.minimal.launcher.ui.components.CategoryIcons
@@ -358,27 +359,36 @@ fun AppDrawerScreen(
                             }
                         }
 
-                        val sortedCategories = uiState.categories.sortedWith(
-                            compareBy<AppCategory> { it.id == "other" }.thenBy { it.name.lowercase() }
-                        )
+                        val sortedCategories = when (uiState.folderSortMode) {
+                            FolderSortMode.ALPHABETICAL -> uiState.categories.sortedWith(
+                                compareBy<AppCategory> { it.id == "other" }.thenBy { it.name.lowercase() }
+                            )
+                            FolderSortMode.MOST_APPS -> uiState.categories.sortedWith(
+                                compareBy<AppCategory> { it.id == "other" }
+                                    .thenByDescending { uiState.appsForCategory(it.id).size }
+                                    .thenBy { it.name.lowercase() }
+                            )
+                        }
                         val nonEmptyCategories = sortedCategories.filter {
                             uiState.appsForCategory(it.id).isNotEmpty()
                         }
-                        // Coexist 2x2 (<= 8 apps) and 3x3 (9+ apps) square folders in a clean 2-column grid
-                        items(nonEmptyCategories.chunked(2)) { rowCategories ->
+                        val folderAlpha = 1f - (uiState.folderTransparencyPercent.coerceIn(0, 100) / 100f)
+                        val foldersPerRow = 3
+                        val matrixSize = 2
+                        items(nonEmptyCategories.chunked(foldersPerRow)) { rowCategories ->
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(14.dp)
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                for (i in 0 until 2) {
+                                for (i in 0 until foldersPerRow) {
                                     val category = rowCategories.getOrNull(i)
                                     if (category != null) {
                                         val apps = uiState.appsForCategory(category.id)
-                                        val dynamicMatrixSize = if (apps.size >= 9) 3 else 2
                                         LibraryCabinetCard(
                                             title = category.name,
                                             apps = apps,
-                                            matrixSize = dynamicMatrixSize,
+                                            matrixSize = matrixSize,
+                                            folderAlpha = folderAlpha,
                                             modifier = Modifier.weight(1f),
                                             onLaunchApp = onLaunchApp,
                                             onLongClickApp = { selectedAppForMenu = it },
@@ -564,6 +574,7 @@ private fun LibraryCabinetCard(
     title: String,
     apps: List<InstalledApp>,
     matrixSize: Int,
+    folderAlpha: Float,
     modifier: Modifier = Modifier,
     onLaunchApp: (InstalledApp) -> Unit,
     onLongClickApp: (InstalledApp) -> Unit,
@@ -582,9 +593,10 @@ private fun LibraryCabinetCard(
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Surface(
+            onClick = onOpenFolder,
             shape = RoundedCornerShape(18.dp),
-            color = SurfaceDark.copy(alpha = 0.78f),
-            border = BorderStroke(1.dp, HairlineBorder.copy(alpha = 0.8f)),
+            color = SurfaceDark.copy(alpha = folderAlpha),
+            border = BorderStroke(1.dp, HairlineBorder.copy(alpha = (0.8f * folderAlpha).coerceIn(0.12f, 0.8f))),
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(1f)
@@ -610,8 +622,8 @@ private fun LibraryCabinetCard(
                                 Surface(
                                     onClick = onOpenFolder,
                                     shape = RoundedCornerShape(10.dp),
-                                    color = SurfaceElevated.copy(alpha = 0.7f),
-                                    border = BorderStroke(0.75.dp, HairlineBorder),
+                                    color = SurfaceElevated.copy(alpha = (0.7f * folderAlpha).coerceIn(0.15f, 0.7f)),
+                                    border = BorderStroke(0.75.dp, HairlineBorder.copy(alpha = (0.8f * folderAlpha).coerceIn(0.15f, 0.8f))),
                                     modifier = Modifier
                                         .weight(1f)
                                         .aspectRatio(1f)

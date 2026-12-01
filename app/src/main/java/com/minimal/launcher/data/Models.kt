@@ -77,6 +77,19 @@ enum class GestureAction(val id: String, val label: String) {
 }
 
 /**
+ * Folder ordering options in the App Drawer.
+ */
+enum class FolderSortMode(val id: String, val title: String) {
+    ALPHABETICAL("alphabetical", "A–Z"),
+    MOST_APPS("most_apps", "Most apps");
+
+    companion object {
+        fun fromId(id: String?): FolderSortMode =
+            entries.firstOrNull { it.id == id } ?: ALPHABETICAL
+    }
+}
+
+/**
  * Represents an AppWidget placed on a specific Home screen page.
  */
 data class HomeWidgetItem(
@@ -99,6 +112,8 @@ data class LauncherStateData(
     val autoCheckUpdates: Boolean = true,
     val folderMatrixSize: Int = 2,
     val drawerTransparencyPercent: Int = 20,
+    val folderTransparencyPercent: Int = 22,
+    val folderSortMode: FolderSortMode = FolderSortMode.ALPHABETICAL,
     val drawerBackgroundMode: DrawerBackgroundMode = DrawerBackgroundMode.DARK,
     val iconPackMode: IconPackMode = IconPackMode.DEFAULT,
     val iconPackTonePercent: Int = 8,

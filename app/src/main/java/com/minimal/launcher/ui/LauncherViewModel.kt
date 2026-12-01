@@ -10,6 +10,7 @@ import com.minimal.launcher.data.AppRepository
 import com.minimal.launcher.data.AppUpdater
 import com.minimal.launcher.data.DefaultCategories
 import com.minimal.launcher.data.DrawerBackgroundMode
+import com.minimal.launcher.data.FolderSortMode
 import com.minimal.launcher.data.GestureAction
 import com.minimal.launcher.data.HomeWidgetItem
 import com.minimal.launcher.data.IconPackManager
@@ -56,6 +57,8 @@ data class LauncherUiState(
     val autoCheckUpdates: Boolean = true,
     val folderMatrixSize: Int = 2,
     val drawerTransparencyPercent: Int = 20,
+    val folderTransparencyPercent: Int = 22,
+    val folderSortMode: FolderSortMode = FolderSortMode.ALPHABETICAL,
     val drawerBackgroundMode: DrawerBackgroundMode = DrawerBackgroundMode.DARK,
     val iconPackMode: IconPackMode = IconPackMode.DEFAULT,
     val iconPackTonePercent: Int = 8,
@@ -80,7 +83,7 @@ data class LauncherUiState(
     val useHomeSubgrid: Boolean = false,
     val allowHomeOverlap: Boolean = false,
     val autoAddNewAppsToHome: Boolean = true,
-    val currentVersionName: String = "0.0.16-beta",
+    val currentVersionName: String = "0.0.17-beta",
     val updateStatus: UpdateUiStatus = UpdateUiStatus.Idle,
     val isDefaultLauncher: Boolean = false,
     val searchQuery: String = "",
@@ -173,6 +176,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     autoCheckUpdates = saved.autoCheckUpdates,
                     folderMatrixSize = saved.folderMatrixSize,
                     drawerTransparencyPercent = saved.drawerTransparencyPercent,
+                    folderTransparencyPercent = saved.folderTransparencyPercent,
+                    folderSortMode = saved.folderSortMode,
                     drawerBackgroundMode = saved.drawerBackgroundMode,
                     iconPackMode = saved.iconPackMode,
                     iconPackTonePercent = saved.iconPackTonePercent,
@@ -310,6 +315,31 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         persistCurrentState()
     }
 
+    /**
+     * Auto-sorts all visible apps into matching folders (updating uncategorized and Other apps,
+     * and keeping folders sorted according to the active sort mode).
+     */
+    fun autoSortFolders() {
+        _uiState.update { state ->
+            val availableIds = state.categories.map { it.id }.toSet()
+            val otherFallbackId = if ("other" in availableIds) "other" else state.categories.lastOrNull()?.id
+            val updated = state.assignments.toMutableMap()
+            for (app in state.visibleApps) {
+                val suggested = AppCategorizer.suggestCategoryId(
+                    packageName = app.packageName,
+                    label = app.label,
+                    androidCategory = app.androidCategory,
+                    availableCategoryIds = availableIds
+                ) ?: otherFallbackId
+                if (suggested != null) {
+                    updated[app.packageName] = suggested
+                }
+            }
+            state.copy(assignments = updated)
+        }
+        persistCurrentState()
+    }
+
     fun addCategory(name: String, description: String = "") {
         val cleanName = name.trim()
         if (cleanName.isEmpty()) return
@@ -402,6 +432,16 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     fun setDrawerTransparencyPercent(percent: Int) {
         _uiState.update { it.copy(drawerTransparencyPercent = percent.coerceIn(0, 100)) }
+        persistCurrentState()
+    }
+
+    fun setFolderTransparencyPercent(percent: Int) {
+        _uiState.update { it.copy(folderTransparencyPercent = percent.coerceIn(0, 100)) }
+        persistCurrentState()
+    }
+
+    fun setFolderSortMode(mode: FolderSortMode) {
+        _uiState.update { it.copy(folderSortMode = mode) }
         persistCurrentState()
     }
 
@@ -752,6 +792,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             autoCheckUpdates = s.autoCheckUpdates,
             folderMatrixSize = s.folderMatrixSize,
             drawerTransparencyPercent = s.drawerTransparencyPercent,
+            folderTransparencyPercent = s.folderTransparencyPercent,
+            folderSortMode = s.folderSortMode,
             drawerBackgroundMode = s.drawerBackgroundMode,
             iconPackMode = s.iconPackMode,
             iconPackTonePercent = s.iconPackTonePercent,

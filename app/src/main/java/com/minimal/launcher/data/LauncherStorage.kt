@@ -19,8 +19,10 @@ class LauncherStorage(context: Context) {
         val showAppIcons = prefs.getBoolean(KEY_SHOW_APP_ICONS, true)
         val bottomAlignedApps = prefs.getBoolean(KEY_BOTTOM_ALIGNED_APPS, false)
         val autoCheckUpdates = prefs.getBoolean(KEY_AUTO_CHECK_UPDATES, true)
-        val folderMatrixSize = prefs.getInt(KEY_FOLDER_MATRIX_SIZE, 2).let { if (it == 3) 3 else 2 }
+        val folderMatrixSize = 2
         val drawerTransparencyPercent = prefs.getInt(KEY_DRAWER_TRANSPARENCY, 20).coerceIn(0, 100)
+        val folderTransparencyPercent = prefs.getInt(KEY_FOLDER_TRANSPARENCY, 22).coerceIn(0, 100)
+        val folderSortMode = FolderSortMode.fromId(prefs.getString(KEY_FOLDER_SORT_MODE, null))
         val drawerBackgroundMode = DrawerBackgroundMode.fromId(prefs.getString(KEY_DRAWER_BG_MODE, null))
         val iconPackMode = IconPackMode.fromId(prefs.getString(KEY_ICON_PACK_MODE, null))
         val iconPackTonePercent = prefs.getInt(KEY_ICON_PACK_TONE, 8).coerceIn(0, 100)
@@ -64,6 +66,8 @@ class LauncherStorage(context: Context) {
             autoCheckUpdates = autoCheckUpdates,
             folderMatrixSize = folderMatrixSize,
             drawerTransparencyPercent = drawerTransparencyPercent,
+            folderTransparencyPercent = folderTransparencyPercent,
+            folderSortMode = folderSortMode,
             drawerBackgroundMode = drawerBackgroundMode,
             iconPackMode = iconPackMode,
             iconPackTonePercent = iconPackTonePercent,
@@ -97,6 +101,8 @@ class LauncherStorage(context: Context) {
             .putBoolean(KEY_AUTO_CHECK_UPDATES, state.autoCheckUpdates)
             .putInt(KEY_FOLDER_MATRIX_SIZE, state.folderMatrixSize)
             .putInt(KEY_DRAWER_TRANSPARENCY, state.drawerTransparencyPercent.coerceIn(0, 100))
+            .putInt(KEY_FOLDER_TRANSPARENCY, state.folderTransparencyPercent.coerceIn(0, 100))
+            .putString(KEY_FOLDER_SORT_MODE, state.folderSortMode.id)
             .putString(KEY_DRAWER_BG_MODE, state.drawerBackgroundMode.id)
             .putString(KEY_ICON_PACK_MODE, state.iconPackMode.id)
             .putInt(KEY_ICON_PACK_TONE, state.iconPackTonePercent.coerceIn(0, 100))
@@ -283,6 +289,8 @@ class LauncherStorage(context: Context) {
         private const val KEY_BOTTOM_ALIGNED_APPS = "bottom_aligned_apps"
         private const val KEY_AUTO_CHECK_UPDATES = "auto_check_updates"
         private const val KEY_DRAWER_TRANSPARENCY = "drawer_transparency_percent"
+        private const val KEY_FOLDER_TRANSPARENCY = "folder_transparency_percent"
+        private const val KEY_FOLDER_SORT_MODE = "folder_sort_mode"
         private const val KEY_DRAWER_BG_MODE = "drawer_background_mode"
         private const val KEY_ICON_PACK_MODE = "icon_pack_mode"
         private const val KEY_ICON_PACK_TONE = "icon_pack_tone_percent"
