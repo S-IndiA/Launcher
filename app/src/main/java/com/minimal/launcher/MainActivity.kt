@@ -265,9 +265,13 @@ class MainActivity : ComponentActivity() {
                                 onAutoSortUncategorized = viewModel::autoCategorizeRemaining,
                                 onAutoSortFolders = viewModel::autoSortFolders,
                                 onRenameCategory = viewModel::renameCategory,
+                                onMoveAppsToFolder = viewModel::moveAppsToFolder,
+                                onRemoveAppsFromFolder = viewModel::removeAppsFromFolder,
+                                onCreateFolderWithApps = viewModel::createFolderWithApps,
                                 onLaunchApp = handleAppLaunch,
                                 onAssignCategory = viewModel::assignAppToCategory,
                                 onTogglePin = viewModel::togglePin,
+                                onPinAppsToHome = viewModel::pinAppsToHome,
                                 onDragPinToHome = { pkg ->
                                     if (pkg !in uiState.pinnedPackages) {
                                         viewModel.togglePin(pkg)

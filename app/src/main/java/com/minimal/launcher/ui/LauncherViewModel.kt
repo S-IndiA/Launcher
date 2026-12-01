@@ -87,7 +87,7 @@ data class LauncherUiState(
     val homeFreeMode: Boolean = false,
     val homeAppPositions: Map<String, HomeAppPosition> = emptyMap(),
     val useDrawerFolders: Boolean = false,
-    val currentVersionName: String = "0.0.21-beta",
+    val currentVersionName: String = "0.0.22-beta",
     val updateStatus: UpdateUiStatus = UpdateUiStatus.Idle,
     val isDefaultLauncher: Boolean = false,
     val searchQuery: String = "",
@@ -103,6 +103,15 @@ data class LauncherUiState(
                 val assigned = assignments[app.packageName]
                 assigned == null || assigned !in validCategoryIds
             }
+        }
+
+    val looseApps: List<InstalledApp>
+        get() {
+            val folderIds = categories.filter { it.id != "other" }.map { it.id }.toSet()
+            return visibleApps.filter { app ->
+                val assigned = assignments[app.packageName]
+                assigned == null || assigned !in folderIds
+            }.sortedBy { it.label.lowercase() }
         }
 
     val pinnedApps: List<InstalledApp>
@@ -302,20 +311,15 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     /**
-     * Batch-assigns the checked [selectedPackages] to [categoryId], and moves any apps
-     * that were previously in [categoryId] but unchecked to the "other" fallback category.
+     * Batch-assigns the checked [selectedPackages] to [categoryId], and removes any apps
+     * that were previously in [categoryId] but unchecked so they remain free/loose.
      */
     fun assignAppsToCategory(selectedPackages: Set<String>, categoryId: String) {
         _uiState.update { state ->
-            val fallbackId = if (categoryId != "other" && state.categories.any { it.id == "other" }) {
-                "other"
-            } else {
-                state.categories.firstOrNull { it.id != categoryId }?.id
-            }
             val updated = state.assignments.toMutableMap()
             for ((pkg, assigned) in state.assignments) {
-                if (assigned == categoryId && pkg !in selectedPackages && fallbackId != null) {
-                    updated[pkg] = fallbackId
+                if (assigned == categoryId && pkg !in selectedPackages) {
+                    updated.remove(pkg)
                 }
             }
             for (pkg in selectedPackages) {
@@ -329,10 +333,80 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         persistCurrentState()
     }
 
+    /**
+     * Moves one or more apps into [categoryId].
+     */
+    fun moveAppsToFolder(packageNames: Set<String>, categoryId: String) {
+        if (packageNames.isEmpty()) return
+        _uiState.update { state ->
+            val updated = state.assignments.toMutableMap()
+            for (pkg in packageNames) {
+                updated[pkg] = categoryId
+            }
+            state.copy(
+                assignments = updated,
+                hiddenPackages = state.hiddenPackages - packageNames
+            )
+        }
+        persistCurrentState()
+    }
+
+    /**
+     * Removes one or more apps from any folder so they stay freely below folders in Dynamic Folders mode.
+     */
+    fun removeAppsFromFolder(packageNames: Set<String>) {
+        if (packageNames.isEmpty()) return
+        _uiState.update { state ->
+            val updated = state.assignments.toMutableMap()
+            for (pkg in packageNames) {
+                updated.remove(pkg)
+            }
+            state.copy(assignments = updated)
+        }
+        persistCurrentState()
+    }
+
+    /**
+     * Creates a new folder named [name], moves [packageNames] into it, and enables Dynamic Folders mode.
+     */
+    fun createFolderWithApps(name: String, packageNames: Set<String>) {
+        val cleanName = name.trim()
+        if (cleanName.isEmpty() || packageNames.isEmpty()) return
+        val newCategory = AppCategory(
+            id = "custom_${UUID.randomUUID().toString().take(8)}",
+            name = cleanName,
+            description = "Custom folder"
+        )
+        _uiState.update { state ->
+            val sortedCategories = (state.categories + newCategory).sortedWith(
+                compareBy<AppCategory> { it.id == "other" }.thenBy { it.name.lowercase() }
+            )
+            val updatedAssignments = state.assignments.toMutableMap()
+            for (pkg in packageNames) {
+                updatedAssignments[pkg] = newCategory.id
+            }
+            state.copy(
+                categories = sortedCategories,
+                assignments = updatedAssignments,
+                useDrawerFolders = true,
+                hiddenPackages = state.hiddenPackages - packageNames
+            )
+        }
+        persistCurrentState()
+    }
+
+    fun pinAppsToHome(packageNames: Set<String>) {
+        if (packageNames.isEmpty()) return
+        _uiState.update { state ->
+            val nextPinned = (state.pinnedPackages + packageNames.filter { it !in state.pinnedPackages }).take(20)
+            state.copy(pinnedPackages = nextPinned)
+        }
+        persistCurrentState()
+    }
+
     fun autoCategorizeRemaining() {
         _uiState.update { state ->
-            val availableIds = state.categories.map { it.id }.toSet()
-            val otherFallbackId = if ("other" in availableIds) "other" else state.categories.lastOrNull()?.id
+            val availableIds = state.categories.filter { it.id != "other" }.map { it.id }.toSet()
             val updated = state.assignments.toMutableMap()
             for (app in state.uncategorizedApps) {
                 val suggested = AppCategorizer.suggestCategoryId(
@@ -340,7 +414,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     label = app.label,
                     androidCategory = app.androidCategory,
                     availableCategoryIds = availableIds
-                ) ?: otherFallbackId
+                )
                 if (suggested != null) {
                     updated[app.packageName] = suggested
                 }
@@ -351,13 +425,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     /**
-     * Auto-sorts all visible apps into matching folders (updating uncategorized and Other apps,
-     * and keeping folders sorted according to the active sort mode).
+     * Auto-sorts visible apps into matching folders; unmatched apps remain unassigned (loose)
+     * below all folders rather than inside an "Other" folder.
      */
     fun autoSortFolders() {
         _uiState.update { state ->
-            val availableIds = state.categories.map { it.id }.toSet()
-            val otherFallbackId = if ("other" in availableIds) "other" else state.categories.lastOrNull()?.id
+            val availableIds = state.categories.filter { it.id != "other" }.map { it.id }.toSet()
             val updated = state.assignments.toMutableMap()
             for (app in state.visibleApps) {
                 val suggested = AppCategorizer.suggestCategoryId(
@@ -365,9 +438,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     label = app.label,
                     androidCategory = app.androidCategory,
                     availableCategoryIds = availableIds
-                ) ?: otherFallbackId
+                )
                 if (suggested != null) {
                     updated[app.packageName] = suggested
+                } else if (updated[app.packageName] == "other") {
+                    updated.remove(app.packageName)
                 }
             }
             state.copy(assignments = updated)
@@ -666,8 +741,13 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun setUseDrawerFolders(enabled: Boolean) {
+        val needsAutoSort = enabled && _uiState.value.assignments.values.none { it != "other" }
         _uiState.update { it.copy(useDrawerFolders = enabled) }
-        persistCurrentState()
+        if (needsAutoSort) {
+            autoSortFolders()
+        } else {
+            persistCurrentState()
+        }
     }
 
     fun setHomeAppPosition(packageName: String, xFraction: Float, yFraction: Float) {

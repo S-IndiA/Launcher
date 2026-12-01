@@ -237,7 +237,7 @@ fun SettingsScreen(
                             SubMenuCard(
                                 icon = Icons.Outlined.Palette,
                                 title = "App Drawer",
-                                subtitle = "Drawer ${uiState.drawerTransparencyPercent}% · Folders ${uiState.folderTransparencyPercent}%",
+                                subtitle = "${if (uiState.useDrawerFolders) "Dynamic Folders" else "Normal"} · Drawer ${uiState.drawerTransparencyPercent}% · Folders ${uiState.folderTransparencyPercent}%",
                                 onClick = { activeSubMenu = SettingsSubMenu.APP_DRAWER }
                             )
                         }
@@ -376,12 +376,50 @@ fun SettingsScreen(
                             )
                         }
                         item {
-                            SettingToggleCard(
-                                title = "Use category folders",
-                                subtitle = "Group apps into folders (off = normal alphabetical grid)",
-                                checked = uiState.useDrawerFolders,
-                                onCheckedChange = onToggleUseDrawerFolders
-                            )
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = SurfaceDark,
+                                border = BorderStroke(1.dp, HairlineBorder)
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 14.dp)
+                                ) {
+                                    Text(text = "App drawer mode", style = MaterialTheme.typography.bodyLarge)
+                                    Text(
+                                        text = if (uiState.useDrawerFolders) {
+                                            "Mode 2: Dynamic folders on top, remaining apps freely below"
+                                        } else {
+                                            "Mode 1 (Default): Normal alphabetical grid, no folders"
+                                        },
+                                        style = MaterialTheme.typography.bodyMedium
+                                    )
+                                    Spacer(modifier = Modifier.height(10.dp))
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        listOf(false to "Normal", true to "Dynamic Folders").forEach { (isFolders, label) ->
+                                            val selected = uiState.useDrawerFolders == isFolders
+                                            Surface(
+                                                onClick = { onToggleUseDrawerFolders(isFolders) },
+                                                shape = RoundedCornerShape(8.dp),
+                                                color = if (selected) AccentWhite else PureBlack,
+                                                border = BorderStroke(1.dp, HairlineBorder),
+                                                modifier = Modifier.weight(1f)
+                                            ) {
+                                                Text(
+                                                    text = label,
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    color = if (selected) PureBlack else TextPrimary,
+                                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
                         item {
                             SettingToggleCard(
