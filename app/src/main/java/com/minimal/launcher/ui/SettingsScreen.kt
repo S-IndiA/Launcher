@@ -92,6 +92,8 @@ fun SettingsScreen(
     onDrawerTransparencyChange: (Int) -> Unit,
     onSelectDrawerBackgroundMode: (DrawerBackgroundMode) -> Unit,
     onSelectIconPack: (IconPackMode) -> Unit,
+    onIconPackToneChange: (Int) -> Unit,
+    onIconPackMaterialYouChange: (Boolean) -> Unit,
     onSelectThirdPartyIconPack: (String) -> Unit,
     onSelectWallpaper: (String) -> Unit,
     onPickCustomWallpaperImage: () -> Unit,
@@ -761,13 +763,18 @@ fun SettingsScreen(
     if (showIconPackPicker) {
         IconPackPickerDialog(
             selectedBuiltIn = uiState.iconPackMode,
+            tonePercent = uiState.iconPackTonePercent,
+            useMaterialYou = uiState.iconPackUseMaterialYou,
             selectedThirdPartyPkg = uiState.thirdPartyIconPackPackage,
             installedPacks = uiState.installedIconPacks,
+            previewApps = uiState.visibleApps.take(4),
             onDismiss = { showIconPackPicker = false },
             onSelectBuiltIn = { mode ->
                 onSelectIconPack(mode)
-                showIconPackPicker = false
+                if (mode == IconPackMode.DEFAULT) showIconPackPicker = false
             },
+            onToneChange = onIconPackToneChange,
+            onMaterialYouChange = onIconPackMaterialYouChange,
             onSelectThirdParty = { pkg ->
                 onSelectThirdPartyIconPack(pkg)
                 showIconPackPicker = false
@@ -1032,10 +1039,15 @@ private fun DrawerBackgroundPickerDialog(
 @Composable
 private fun IconPackPickerDialog(
     selectedBuiltIn: IconPackMode,
+    tonePercent: Int,
+    useMaterialYou: Boolean,
     selectedThirdPartyPkg: String?,
     installedPacks: List<ThirdPartyIconPack>,
+    previewApps: List<com.minimal.launcher.data.InstalledApp>,
     onDismiss: () -> Unit,
     onSelectBuiltIn: (IconPackMode) -> Unit,
+    onToneChange: (Int) -> Unit,
+    onMaterialYouChange: (Boolean) -> Unit,
     onSelectThirdParty: (String) -> Unit
 ) {
     AlertDialog(
@@ -1044,7 +1056,80 @@ private fun IconPackPickerDialog(
         title = { Text("Icon Pack") },
         text = {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                item { SectionHeader("BUILT-IN") }
+                if (previewApps.isNotEmpty()) {
+                    item {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 4.dp),
+                            horizontalArrangement = Arrangement.SpaceEvenly
+                        ) {
+                            previewApps.forEach { app ->
+                                AppIconImage(
+                                    drawable = app.icon,
+                                    contentDescription = app.label,
+                                    size = 38.dp,
+                                    cacheKey = "preview_${app.packageName}"
+                                )
+                            }
+                        }
+                    }
+                }
+
+                item { SectionHeader("CUSTOMIZE MINIMAL PACK") }
+
+                item {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = PureBlack,
+                        border = BorderStroke(1.dp, HairlineBorder)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 10.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("Tone (Black ↔ White)", style = MaterialTheme.typography.bodyLarge)
+                                Text("$tonePercent%", style = MaterialTheme.typography.labelMedium, color = AccentWhite)
+                            }
+                            Slider(
+                                value = tonePercent.toFloat(),
+                                onValueChange = { onToneChange(it.toInt()) },
+                                valueRange = 0f..100f,
+                                colors = SliderDefaults.colors(
+                                    thumbColor = AccentWhite,
+                                    activeTrackColor = AccentWhite,
+                                    inactiveTrackColor = HairlineBorder
+                                )
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("Material You color", style = MaterialTheme.typography.bodyLarge)
+                                    Text("Tint icons from wallpaper", style = MaterialTheme.typography.labelMedium, color = TextMuted)
+                                }
+                                Switch(
+                                    checked = useMaterialYou,
+                                    onCheckedChange = onMaterialYouChange
+                                )
+                            }
+                        }
+                    }
+                }
+
+                item {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    SectionHeader("PRESETS")
+                }
+
                 items(IconPackMode.entries, key = { it.id }) { mode ->
                     val isSelected = selectedThirdPartyPkg == null && mode == selectedBuiltIn
                     Surface(
@@ -1059,7 +1144,7 @@ private fun IconPackPickerDialog(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 12.dp)
+                                .padding(horizontal = 14.dp, vertical = 10.dp)
                         ) {
                             Text(text = mode.title, style = MaterialTheme.typography.bodyLarge)
                             Text(text = mode.subtitle, style = MaterialTheme.typography.labelMedium, color = TextMuted)
@@ -1068,7 +1153,7 @@ private fun IconPackPickerDialog(
                 }
 
                 item {
-                    Spacer(modifier = Modifier.height(6.dp))
+                    Spacer(modifier = Modifier.height(4.dp))
                     SectionHeader("THIRD-PARTY ICON PACKS")
                 }
 
@@ -1119,7 +1204,7 @@ private fun IconPackPickerDialog(
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text("Close", color = TextSecondary)
+                Text("Done", color = AccentWhite)
             }
         }
     )

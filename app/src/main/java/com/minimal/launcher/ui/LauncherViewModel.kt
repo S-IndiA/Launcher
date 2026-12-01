@@ -57,6 +57,8 @@ data class LauncherUiState(
     val drawerTransparencyPercent: Int = 20,
     val drawerBackgroundMode: DrawerBackgroundMode = DrawerBackgroundMode.DARK,
     val iconPackMode: IconPackMode = IconPackMode.DEFAULT,
+    val iconPackTonePercent: Int = 8,
+    val iconPackUseMaterialYou: Boolean = false,
     val thirdPartyIconPackPackage: String? = null,
     val installedIconPacks: List<ThirdPartyIconPack> = emptyList(),
     val wallpaperId: String = "system",
@@ -66,7 +68,7 @@ data class LauncherUiState(
     val doubleTapAction: GestureAction = GestureAction.OPEN_SEARCH,
     val swipeLeftAction: GestureAction = GestureAction.NONE,
     val swipeRightAction: GestureAction = GestureAction.NONE,
-    val currentVersionName: String = "0.0.9-beta",
+    val currentVersionName: String = "0.0.10-beta",
     val updateStatus: UpdateUiStatus = UpdateUiStatus.Idle,
     val isDefaultLauncher: Boolean = false,
     val searchQuery: String = "",
@@ -146,6 +148,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     drawerTransparencyPercent = saved.drawerTransparencyPercent,
                     drawerBackgroundMode = saved.drawerBackgroundMode,
                     iconPackMode = saved.iconPackMode,
+                    iconPackTonePercent = saved.iconPackTonePercent,
+                    iconPackUseMaterialYou = saved.iconPackUseMaterialYou,
                     thirdPartyIconPackPackage = saved.thirdPartyIconPackPackage,
                     installedIconPacks = packs,
                     wallpaperId = saved.wallpaperId,
@@ -367,8 +371,44 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun setIconPackMode(mode: IconPackMode) {
         val hadThirdParty = _uiState.value.thirdPartyIconPackPackage != null
         _uiState.update {
+            val nextTone = when (mode) {
+                IconPackMode.WHITE_ON_BLACK -> 5
+                IconPackMode.BLACK_ON_WHITE -> 96
+                else -> it.iconPackTonePercent
+            }
             it.copy(
                 iconPackMode = mode,
+                iconPackTonePercent = nextTone,
+                thirdPartyIconPackPackage = null
+            )
+        }
+        persistCurrentState()
+        if (hadThirdParty) {
+            refreshApps()
+        }
+    }
+
+    fun setIconPackTonePercent(percent: Int) {
+        val hadThirdParty = _uiState.value.thirdPartyIconPackPackage != null
+        _uiState.update {
+            it.copy(
+                iconPackMode = IconPackMode.MINIMAL_CUSTOM,
+                iconPackTonePercent = percent.coerceIn(0, 100),
+                thirdPartyIconPackPackage = null
+            )
+        }
+        persistCurrentState()
+        if (hadThirdParty) {
+            refreshApps()
+        }
+    }
+
+    fun setIconPackUseMaterialYou(enabled: Boolean) {
+        val hadThirdParty = _uiState.value.thirdPartyIconPackPackage != null
+        _uiState.update {
+            it.copy(
+                iconPackMode = IconPackMode.MINIMAL_CUSTOM,
+                iconPackUseMaterialYou = enabled,
                 thirdPartyIconPackPackage = null
             )
         }
@@ -520,6 +560,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             drawerTransparencyPercent = s.drawerTransparencyPercent,
             drawerBackgroundMode = s.drawerBackgroundMode,
             iconPackMode = s.iconPackMode,
+            iconPackTonePercent = s.iconPackTonePercent,
+            iconPackUseMaterialYou = s.iconPackUseMaterialYou,
             thirdPartyIconPackPackage = s.thirdPartyIconPackPackage,
             wallpaperId = s.wallpaperId,
             swipeUpAction = s.swipeUpAction,

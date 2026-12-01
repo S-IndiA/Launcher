@@ -50,6 +50,7 @@ enum class IconPackMode(
     val subtitle: String
 ) {
     DEFAULT("default", "System Icons", "Original app icons"),
+    MINIMAL_CUSTOM("minimal_custom", "Minimal Custom", "Customizable Material You & monochrome range"),
     WHITE_ON_BLACK("white_on_black", "Noir (White on Black)", "Clean white glyphs on matte black"),
     BLACK_ON_WHITE("black_on_white", "Ivory (Black on White)", "Crisp black glyphs on pure white");
 
@@ -92,6 +93,8 @@ data class LauncherStateData(
     val drawerTransparencyPercent: Int = 20,
     val drawerBackgroundMode: DrawerBackgroundMode = DrawerBackgroundMode.DARK,
     val iconPackMode: IconPackMode = IconPackMode.DEFAULT,
+    val iconPackTonePercent: Int = 8,
+    val iconPackUseMaterialYou: Boolean = false,
     val thirdPartyIconPackPackage: String? = null,
     val wallpaperId: String = "system",
     val swipeUpAction: GestureAction = GestureAction.OPEN_DRAWER,

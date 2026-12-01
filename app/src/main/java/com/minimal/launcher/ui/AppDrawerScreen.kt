@@ -520,12 +520,15 @@ private fun CategoryFolderCard(
     onLaunchApp: (InstalledApp) -> Unit,
     onLongClickApp: (InstalledApp) -> Unit
 ) {
+    val primaryApps = remember(apps) { apps.take(3) }
+    val overflowApps = remember(apps) { apps.drop(3) }
+
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable(onClick = onToggle)
-                .padding(horizontal = 6.dp, vertical = 12.dp),
+                .clickable(enabled = overflowApps.isNotEmpty(), onClick = onToggle)
+                .padding(horizontal = 6.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (icon != null) {
@@ -553,42 +556,89 @@ private fun CategoryFolderCard(
                 style = MaterialTheme.typography.labelMedium,
                 color = TextMuted
             )
-            Spacer(modifier = Modifier.width(8.dp))
-            Icon(
-                imageVector = if (isExpanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
-                contentDescription = if (isExpanded) "Collapse" else "Expand",
-                tint = TextSecondary,
-                modifier = Modifier.size(20.dp)
-            )
         }
 
-        AnimatedVisibility(visible = isExpanded) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 6.dp, end = 6.dp, bottom = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(if (useGridLayout) 10.dp else 0.dp)
-            ) {
-                if (useGridLayout) {
-                    apps.chunked(4).forEach { rowApps ->
-                        AppGridRow(
-                            apps = rowApps,
-                            showIcons = showIcons,
-                            onLaunchApp = onLaunchApp,
-                            onLongClickApp = onLongClickApp
-                        )
-                    }
-                } else {
-                    apps.forEach { app ->
-                        AppDrawerRow(
-                            app = app,
-                            showIcon = showIcons,
-                            subtitle = if (app.packageName == selfPackageName) "Launcher Settings" else null,
-                            onClick = { onLaunchApp(app) },
-                            onLongClick = { onLongClickApp(app) }
-                        )
+        // First 3 apps are always visible and directly interactable (library cabinet shelf)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 6.dp, end = 6.dp, bottom = if (overflowApps.isEmpty()) 8.dp else 4.dp),
+            verticalArrangement = Arrangement.spacedBy(if (useGridLayout) 10.dp else 0.dp)
+        ) {
+            if (useGridLayout) {
+                primaryApps.chunked(4).forEach { rowApps ->
+                    AppGridRow(
+                        apps = rowApps,
+                        showIcons = showIcons,
+                        onLaunchApp = onLaunchApp,
+                        onLongClickApp = onLongClickApp
+                    )
+                }
+            } else {
+                primaryApps.forEach { app ->
+                    AppDrawerRow(
+                        app = app,
+                        showIcon = showIcons,
+                        subtitle = if (app.packageName == selfPackageName) "Launcher Settings" else null,
+                        onClick = { onLaunchApp(app) },
+                        onLongClick = { onLongClickApp(app) }
+                    )
+                }
+            }
+        }
+
+        // Remaining apps stay collapsed in the cabinet until expanded
+        if (overflowApps.isNotEmpty()) {
+            AnimatedVisibility(visible = isExpanded) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 6.dp, end = 6.dp, bottom = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(if (useGridLayout) 10.dp else 0.dp)
+                ) {
+                    if (useGridLayout) {
+                        overflowApps.chunked(4).forEach { rowApps ->
+                            AppGridRow(
+                                apps = rowApps,
+                                showIcons = showIcons,
+                                onLaunchApp = onLaunchApp,
+                                onLongClickApp = onLongClickApp
+                            )
+                        }
+                    } else {
+                        overflowApps.forEach { app ->
+                            AppDrawerRow(
+                                app = app,
+                                showIcon = showIcons,
+                                subtitle = if (app.packageName == selfPackageName) "Launcher Settings" else null,
+                                onClick = { onLaunchApp(app) },
+                                onLongClick = { onLongClickApp(app) }
+                            )
+                        }
                     }
                 }
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onToggle)
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
+            ) {
+                Text(
+                    text = if (isExpanded) "Show less" else "Show ${overflowApps.size} more",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = TextSecondary
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+                Icon(
+                    imageVector = if (isExpanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                    contentDescription = if (isExpanded) "Collapse" else "Expand",
+                    tint = TextSecondary,
+                    modifier = Modifier.size(16.dp)
+                )
             }
         }
 

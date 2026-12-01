@@ -24,6 +24,8 @@ class LauncherStorage(context: Context) {
         val drawerTransparencyPercent = prefs.getInt(KEY_DRAWER_TRANSPARENCY, 20).coerceIn(0, 100)
         val drawerBackgroundMode = DrawerBackgroundMode.fromId(prefs.getString(KEY_DRAWER_BG_MODE, null))
         val iconPackMode = IconPackMode.fromId(prefs.getString(KEY_ICON_PACK_MODE, null))
+        val iconPackTonePercent = prefs.getInt(KEY_ICON_PACK_TONE, 8).coerceIn(0, 100)
+        val iconPackUseMaterialYou = prefs.getBoolean(KEY_ICON_PACK_MATERIAL_YOU, false)
         val thirdPartyIconPack = prefs.getString(KEY_THIRD_PARTY_ICON_PACK, null)?.takeIf { it.isNotBlank() }
         val wallpaperId = prefs.getString(KEY_WALLPAPER_ID, "system") ?: "system"
         val swipeUp = GestureAction.fromId(prefs.getString(KEY_SWIPE_UP, null), GestureAction.OPEN_DRAWER)
@@ -53,6 +55,8 @@ class LauncherStorage(context: Context) {
             drawerTransparencyPercent = drawerTransparencyPercent,
             drawerBackgroundMode = drawerBackgroundMode,
             iconPackMode = iconPackMode,
+            iconPackTonePercent = iconPackTonePercent,
+            iconPackUseMaterialYou = iconPackUseMaterialYou,
             thirdPartyIconPackPackage = thirdPartyIconPack,
             wallpaperId = wallpaperId,
             swipeUpAction = swipeUp,
@@ -74,6 +78,8 @@ class LauncherStorage(context: Context) {
             .putInt(KEY_DRAWER_TRANSPARENCY, state.drawerTransparencyPercent.coerceIn(0, 100))
             .putString(KEY_DRAWER_BG_MODE, state.drawerBackgroundMode.id)
             .putString(KEY_ICON_PACK_MODE, state.iconPackMode.id)
+            .putInt(KEY_ICON_PACK_TONE, state.iconPackTonePercent.coerceIn(0, 100))
+            .putBoolean(KEY_ICON_PACK_MATERIAL_YOU, state.iconPackUseMaterialYou)
             .putString(KEY_THIRD_PARTY_ICON_PACK, state.thirdPartyIconPackPackage ?: "")
             .putString(KEY_WALLPAPER_ID, state.wallpaperId)
             .putString(KEY_SWIPE_UP, state.swipeUpAction.id)
@@ -181,6 +187,8 @@ class LauncherStorage(context: Context) {
         private const val KEY_DRAWER_TRANSPARENCY = "drawer_transparency_percent"
         private const val KEY_DRAWER_BG_MODE = "drawer_background_mode"
         private const val KEY_ICON_PACK_MODE = "icon_pack_mode"
+        private const val KEY_ICON_PACK_TONE = "icon_pack_tone_percent"
+        private const val KEY_ICON_PACK_MATERIAL_YOU = "icon_pack_material_you"
         private const val KEY_THIRD_PARTY_ICON_PACK = "third_party_icon_pack"
         private const val KEY_WALLPAPER_ID = "wallpaper_id"
         private const val KEY_SWIPE_UP = "gesture_swipe_up"

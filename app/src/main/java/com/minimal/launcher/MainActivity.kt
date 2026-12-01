@@ -34,7 +34,8 @@ import com.minimal.launcher.ui.HomeScreen
 import com.minimal.launcher.ui.LauncherViewModel
 import com.minimal.launcher.ui.SettingsScreen
 import com.minimal.launcher.ui.SetupScreen
-import com.minimal.launcher.ui.components.LocalIconPackMode
+import com.minimal.launcher.ui.components.IconPackStyle
+import com.minimal.launcher.ui.components.LocalIconPackStyle
 import com.minimal.launcher.ui.components.WallpaperStorage
 import com.minimal.launcher.ui.theme.AccentWhite
 import com.minimal.launcher.ui.theme.MinimalLauncherTheme
@@ -94,7 +95,13 @@ class MainActivity : ComponentActivity() {
                 var previousRouteBeforeSettings by remember { mutableStateOf(LauncherRoute.HOME) }
                 val homePressCount by homePressCounter
 
-                CompositionLocalProvider(LocalIconPackMode provides uiState.iconPackMode) {
+                CompositionLocalProvider(
+                    LocalIconPackStyle provides IconPackStyle(
+                        mode = uiState.iconPackMode,
+                        tonePercent = uiState.iconPackTonePercent,
+                        useMaterialYou = uiState.iconPackUseMaterialYou
+                    )
+                ) {
 
                 LaunchedEffect(homePressCount) {
                     if (homePressCount > 0) {
@@ -213,6 +220,8 @@ class MainActivity : ComponentActivity() {
                                 onDrawerTransparencyChange = viewModel::setDrawerTransparencyPercent,
                                 onSelectDrawerBackgroundMode = viewModel::setDrawerBackgroundMode,
                                 onSelectIconPack = viewModel::setIconPackMode,
+                                onIconPackToneChange = viewModel::setIconPackTonePercent,
+                                onIconPackMaterialYouChange = viewModel::setIconPackUseMaterialYou,
                                 onSelectThirdPartyIconPack = viewModel::setThirdPartyIconPack,
                                 onSelectWallpaper = viewModel::setWallpaperId,
                                 onPickCustomWallpaperImage = { customWallpaperPicker.launch("image/*") },
