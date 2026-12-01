@@ -28,9 +28,11 @@ import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Gesture
 import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.outlined.Wallpaper
+import androidx.compose.material.icons.outlined.Widgets
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
@@ -74,6 +76,11 @@ import com.minimal.launcher.ui.theme.TextMuted
 import com.minimal.launcher.ui.theme.TextPrimary
 import com.minimal.launcher.ui.theme.TextSecondary
 
+enum class SettingsSection {
+    ROOT,
+    HOME_SCREEN
+}
+
 private enum class SettingsSubMenu(val title: String) {
     ROOT("Launcher Settings"),
     HOME_SCREEN("Home Screen"),
@@ -89,7 +96,9 @@ private enum class SettingsSubMenu(val title: String) {
 @Composable
 fun SettingsScreen(
     uiState: LauncherUiState,
+    initialSection: SettingsSection = SettingsSection.ROOT,
     onBack: () -> Unit,
+    onAddWidgetToHome: () -> Unit = {},
     onToggleShowIcons: (Boolean) -> Unit,
     onToggleUseDrawerFolders: (Boolean) -> Unit,
     onToggleBottomAlignedApps: (Boolean) -> Unit,
@@ -133,7 +142,14 @@ fun SettingsScreen(
     onFactoryReset: () -> Unit = {},
     onSetDefaultLauncher: () -> Unit
 ) {
-    var activeSubMenu by remember { mutableStateOf(SettingsSubMenu.ROOT) }
+    var activeSubMenu by remember(initialSection) {
+        mutableStateOf(
+            if (initialSection == SettingsSection.HOME_SCREEN) SettingsSubMenu.HOME_SCREEN else SettingsSubMenu.ROOT
+        )
+    }
+    var returnDirectlyFromHomeSettings by remember(initialSection) {
+        mutableStateOf(initialSection == SettingsSection.HOME_SCREEN)
+    }
     var showAddCategory by remember { mutableStateOf(false) }
     var categoryToRename by remember { mutableStateOf<AppCategory?>(null) }
     var categoryForManualSort by remember { mutableStateOf<AppCategory?>(null) }
@@ -158,7 +174,10 @@ fun SettingsScreen(
         }
     }
 
-    BackHandler(enabled = activeSubMenu != SettingsSubMenu.ROOT) {
+    val exitToRoot = activeSubMenu != SettingsSubMenu.ROOT &&
+        !(activeSubMenu == SettingsSubMenu.HOME_SCREEN && returnDirectlyFromHomeSettings)
+
+    BackHandler(enabled = exitToRoot) {
         activeSubMenu = SettingsSubMenu.ROOT
     }
 
@@ -179,7 +198,7 @@ fun SettingsScreen(
             ) {
                 IconButton(
                     onClick = {
-                        if (activeSubMenu == SettingsSubMenu.ROOT) {
+                        if (!exitToRoot) {
                             onBack()
                         } else {
                             activeSubMenu = SettingsSubMenu.ROOT
@@ -734,10 +753,27 @@ fun SettingsScreen(
                 }
 
                 SettingsSubMenu.HOME_SCREEN -> {
+                    val currentWallpaper = LauncherWallpaper.fromId(uiState.wallpaperId)
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
+                        item {
+                            SubMenuCard(
+                                icon = Icons.Outlined.Wallpaper,
+                                title = "Wallpaper",
+                                subtitle = currentWallpaper.title,
+                                onClick = { showWallpaperPicker = true }
+                            )
+                        }
+                        item {
+                            SubMenuCard(
+                                icon = Icons.Outlined.Widgets,
+                                title = "Add widget to Home",
+                                subtitle = "Place & resize widgets anywhere on the Home grid",
+                                onClick = onAddWidgetToHome
+                            )
+                        }
                         item {
                             Surface(
                                 onClick = { showHomeAppsPicker = true },
@@ -773,7 +809,7 @@ fun SettingsScreen(
                         item {
                             SettingToggleCard(
                                 title = "Grid-wise free placement mode",
-                                subtitle = "Place & arrange Home apps and folders freely in any grid slot",
+                                subtitle = "Place & arrange Home apps, folders & widgets in any grid slot",
                                 checked = uiState.homeFreeMode,
                                 onCheckedChange = onToggleHomeFreeMode
                             )
@@ -808,6 +844,17 @@ fun SettingsScreen(
                                 subtitle = "Display up to 5 quick apps at the bottom of Home",
                                 checked = uiState.showDock,
                                 onCheckedChange = onToggleShowDock
+                            )
+                        }
+                        item {
+                            SubMenuCard(
+                                icon = Icons.Outlined.Settings,
+                                title = "All Launcher Settings",
+                                subtitle = "Dock, App Drawer, Icon Pack, Gestures & System",
+                                onClick = {
+                                    returnDirectlyFromHomeSettings = false
+                                    activeSubMenu = SettingsSubMenu.ROOT
+                                }
                             )
                         }
                     }

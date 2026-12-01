@@ -39,6 +39,7 @@ import com.minimal.launcher.ui.AppDrawerScreen
 import com.minimal.launcher.ui.HomeScreen
 import com.minimal.launcher.ui.LauncherViewModel
 import com.minimal.launcher.ui.SettingsScreen
+import com.minimal.launcher.ui.SettingsSection
 import com.minimal.launcher.ui.SetupScreen
 import com.minimal.launcher.ui.components.IconPackStyle
 import com.minimal.launcher.ui.components.LocalIconPackStyle
@@ -71,11 +72,13 @@ class MainActivity : ComponentActivity() {
         val info = pendingWidgetInfo
         if (result.resultCode == RESULT_OK && id != AppWidgetManager.INVALID_APPWIDGET_ID) {
             configureOrAttachWidget(id, info, pendingWidgetPage)
-        } else if (id != AppWidgetManager.INVALID_APPWIDGET_ID) {
-            appWidgetHost.deleteAppWidgetId(id)
+        } else {
+            if (id != AppWidgetManager.INVALID_APPWIDGET_ID) {
+                appWidgetHost.deleteAppWidgetId(id)
+            }
+            pendingWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID
+            pendingWidgetInfo = null
         }
-        pendingWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID
-        pendingWidgetInfo = null
     }
 
     private val configureWidgetLauncher = registerForActivityResult(
@@ -83,7 +86,8 @@ class MainActivity : ComponentActivity() {
     ) { result ->
         val id = pendingWidgetId
         if (result.resultCode == RESULT_OK && id != AppWidgetManager.INVALID_APPWIDGET_ID) {
-            viewModel.addHomeWidget(id, pendingWidgetPage)
+            val (colSpan, rowSpan) = inferWidgetGridSpan(pendingWidgetInfo)
+            viewModel.addHomeWidget(id, pendingWidgetPage, colSpan, rowSpan)
         } else if (id != AppWidgetManager.INVALID_APPWIDGET_ID) {
             appWidgetHost.deleteAppWidgetId(id)
         }
@@ -135,6 +139,8 @@ class MainActivity : ComponentActivity() {
                 val uiState by viewModel.uiState.collectAsState()
                 var currentRoute by remember { mutableStateOf(LauncherRoute.HOME) }
                 var previousRouteBeforeSettings by remember { mutableStateOf(LauncherRoute.HOME) }
+                var settingsInitialSection by remember { mutableStateOf(SettingsSection.ROOT) }
+                var activeHomePageIndex by remember { mutableIntStateOf(0) }
                 var widgetPickerTargetPage by remember { mutableStateOf<Int?>(null) }
                 val homePressCount by homePressCounter
 
@@ -154,6 +160,15 @@ class MainActivity : ComponentActivity() {
                 }
 
                 val openSettings: () -> Unit = {
+                    settingsInitialSection = SettingsSection.ROOT
+                    if (currentRoute != LauncherRoute.SETTINGS) {
+                        previousRouteBeforeSettings = currentRoute
+                        currentRoute = LauncherRoute.SETTINGS
+                    }
+                }
+
+                val openHomeSettings: () -> Unit = {
+                    settingsInitialSection = SettingsSection.HOME_SCREEN
                     if (currentRoute != LauncherRoute.SETTINGS) {
                         previousRouteBeforeSettings = currentRoute
                         currentRoute = LauncherRoute.SETTINGS
@@ -214,15 +229,21 @@ class MainActivity : ComponentActivity() {
                         when (currentRoute) {
                             LauncherRoute.HOME -> HomeScreen(
                                 uiState = uiState,
+                                selfPackageName = packageName,
                                 appWidgetHost = appWidgetHost,
                                 onOpenDrawer = { currentRoute = LauncherRoute.DRAWER },
                                 onOpenSettings = openSettings,
+                                onOpenHomeSettings = openHomeSettings,
+                                onPageChanged = { activeHomePageIndex = it },
                                 onLaunchApp = handleAppLaunch,
                                 onUnpinApp = viewModel::togglePin,
                                 onUnpinApps = viewModel::unpinApps,
                                 onOpenAppInfo = viewModel::openAppInfo,
+                                onUninstallApp = viewModel::requestUninstall,
                                 onMoveHomeApp = viewModel::movePinnedApp,
                                 onMoveHomeAppToPage = viewModel::moveHomeAppToPage,
+                                onMoveHomeAppsToPage = viewModel::moveHomeAppsToPage,
+                                onMoveHomeAppsBatch = viewModel::moveHomeAppsBatch,
                                 onSetHomeAppPosition = viewModel::setHomeAppPosition,
                                 onToggleHomeFreeMode = viewModel::setHomeFreeMode,
                                 onCreateHomeFolder = viewModel::createHomeFolderWithApps,
@@ -234,6 +255,7 @@ class MainActivity : ComponentActivity() {
                                 onToggleDockApp = viewModel::toggleDockApp,
                                 onToggleShowDock = viewModel::setShowDock,
                                 onMoveWidgetToPage = viewModel::moveHomeWidgetToPage,
+                                onMoveHomeWidgetGrid = viewModel::moveHomeWidgetGrid,
                                 onAutoFillDock = viewModel::autoFillCommonDockApps,
                                 onAddWidgetForPage = { page -> widgetPickerTargetPage = page },
                                 onRemoveWidget = { id ->
@@ -295,7 +317,13 @@ class MainActivity : ComponentActivity() {
 
                             LauncherRoute.SETTINGS -> SettingsScreen(
                                 uiState = uiState,
+                                initialSection = settingsInitialSection,
                                 onBack = { currentRoute = previousRouteBeforeSettings },
+                                onAddWidgetToHome = {
+                                    val page = activeHomePageIndex.coerceIn(0, (uiState.homePageCount - 1).coerceAtLeast(0))
+                                    currentRoute = LauncherRoute.HOME
+                                    widgetPickerTargetPage = page
+                                },
                                 onToggleShowIcons = viewModel::setShowAppIcons,
                                 onToggleUseDrawerFolders = viewModel::setUseDrawerFolders,
                                 onToggleBottomAlignedApps = viewModel::setBottomAlignedApps,
@@ -399,9 +427,26 @@ class MainActivity : ComponentActivity() {
             } catch (_: Exception) {
             }
         }
-        viewModel.addHomeWidget(widgetId, pageIndex)
+        val (colSpan, rowSpan) = inferWidgetGridSpan(info)
+        viewModel.addHomeWidget(widgetId, pageIndex, colSpan, rowSpan)
         pendingWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID
         pendingWidgetInfo = null
+    }
+
+    private fun inferWidgetGridSpan(info: AppWidgetProviderInfo?): Pair<Int, Int> {
+        if (info == null) return 4 to 2
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            info.targetCellWidth > 0 &&
+            info.targetCellHeight > 0
+        ) {
+            return info.targetCellWidth.coerceIn(1, 4) to info.targetCellHeight.coerceIn(1, 5)
+        }
+        val density = resources.displayMetrics.density.coerceAtLeast(1f)
+        val widthDp = (info.minWidth / density).toInt().coerceAtLeast(1)
+        val heightDp = (info.minHeight / density).toInt().coerceAtLeast(1)
+        val cols = ((widthDp + 30) / 70).coerceIn(1, 4)
+        val rows = ((heightDp + 30) / 70).coerceIn(1, 5)
+        return cols to rows
     }
 
     override fun onStart() {

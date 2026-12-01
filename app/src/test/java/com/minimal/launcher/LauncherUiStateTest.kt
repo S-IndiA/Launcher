@@ -3,9 +3,14 @@ package com.minimal.launcher.ui
 import android.content.pm.ApplicationInfo
 import com.minimal.launcher.data.AppCategory
 import com.minimal.launcher.data.DefaultCategories
+import com.minimal.launcher.data.HomeAppPosition
+import com.minimal.launcher.data.HomeFolderItem
+import com.minimal.launcher.data.HomeWidgetItem
 import com.minimal.launcher.data.InstalledApp
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LauncherUiStateTest {
@@ -74,5 +79,133 @@ class LauncherUiStateTest {
             categories = baseState.categories.filterNot { it.id == "productivity" }
         )
         assertNull(withoutProductivity.suggestCategoryFor(newApp))
+    }
+
+    @Test
+    fun `moveHomeAppsOnGridState moves multiple apps together cleanly across pages`() {
+        val state = LauncherUiState(
+            isLoading = false,
+            setupCompleted = true,
+            pinnedPackages = listOf("pkg.a", "pkg.b", "pkg.c", "pkg.d"),
+            homePageCount = 2,
+            homeAppPositions = mapOf(
+                "pkg.a" to HomeAppPosition(gridColToFraction(0), gridRowToFraction(0)),
+                "pkg.b" to HomeAppPosition(gridColToFraction(1), gridRowToFraction(0)),
+                "pkg.c" to HomeAppPosition(gridColToFraction(2), gridRowToFraction(0)),
+                "pkg.d" to HomeAppPosition(gridColToFraction(2), gridRowToFraction(1))
+            ),
+            homeAppPages = mapOf("pkg.d" to 1)
+        )
+
+        val updated = moveHomeAppsOnGridState(
+            state = state,
+            orderedPackages = listOf("pkg.a", "pkg.b", "pkg.c"),
+            targetPage = 1,
+            targetCol = 2,
+            targetRow = 1,
+            sourcePage = 0,
+            sourceCol = 0,
+            sourceRow = 0
+        )
+
+        assertEquals(1, updated.homeAppPages["pkg.a"])
+        assertEquals(1, updated.homeAppPages["pkg.b"])
+        assertEquals(1, updated.homeAppPages["pkg.c"])
+        assertEquals(1, updated.homeAppPages["pkg.d"])
+
+        // Lead app lands at drop cell (2, 1), siblings fill consecutive free slots, pkg.d nudges without collision.
+        val posA = updated.homeAppPositions["pkg.a"]!!
+        val posB = updated.homeAppPositions["pkg.b"]!!
+        val posC = updated.homeAppPositions["pkg.c"]!!
+        val posD = updated.homeAppPositions["pkg.d"]!!
+        val cells = setOf(
+            fractionToGridCol(posA.xFraction) to fractionToGridRow(posA.yFraction),
+            fractionToGridCol(posB.xFraction) to fractionToGridRow(posB.yFraction),
+            fractionToGridCol(posC.xFraction) to fractionToGridRow(posC.yFraction),
+            fractionToGridCol(posD.xFraction) to fractionToGridRow(posD.yFraction)
+        )
+        assertEquals(2 to 1, fractionToGridCol(posA.xFraction) to fractionToGridRow(posA.yFraction))
+        assertEquals(4, cells.size)
+    }
+
+    @Test
+    fun `moveHomeAppsOnGridState detaches moved folder apps and overflows full pages`() {
+        val fullPageApps = (0 until 19).map { "pkg.full.$it" }
+        val positions = fullPageApps.mapIndexed { idx, pkg ->
+            pkg to HomeAppPosition(
+                gridColToFraction(idx % HOME_GRID_COLS),
+                gridRowToFraction(idx / HOME_GRID_COLS)
+            )
+        }.toMap()
+        val state = LauncherUiState(
+            isLoading = false,
+            setupCompleted = true,
+            pinnedPackages = fullPageApps + listOf("pkg.x", "pkg.y"),
+            homeFolders = listOf(
+                HomeFolderItem(id = "f1", name = "Folder", pageIndex = 0, packages = listOf("pkg.x", "pkg.y"))
+            ),
+            homeAppPositions = positions,
+            homePageCount = 1
+        )
+
+        val updated = moveHomeAppsOnGridState(
+            state = state,
+            orderedPackages = listOf("pkg.x", "pkg.y"),
+            targetPage = 0,
+            targetCol = 3,
+            targetRow = 4,
+            sourcePage = 0,
+            sourceCol = 0,
+            sourceRow = 0
+        )
+
+        assertTrue(updated.homeFolders.isEmpty())
+        assertEquals(2, updated.homePageCount)
+        assertEquals(1, updated.homeAppPages["pkg.y"])
+    }
+
+    @Test
+    fun `widget grid placement avoids apps and resizes cleanly`() {
+        val state = LauncherUiState(
+            isLoading = false,
+            setupCompleted = true,
+            pinnedPackages = listOf("pkg.a", "pkg.b"),
+            homeAppPositions = mapOf(
+                "pkg.a" to HomeAppPosition(gridColToFraction(0), gridRowToFraction(0)),
+                "pkg.b" to HomeAppPosition(gridColToFraction(1), gridRowToFraction(2))
+            ),
+            allowHomeOverlap = false
+        )
+
+        val withWidget = addHomeWidgetToGridState(
+            state = state,
+            appWidgetId = 42,
+            pageIndex = 0,
+            colSpan = 2,
+            rowSpan = 2
+        )
+        val widget = withWidget.homeWidgets.single()
+        val wCells = widgetCellsFor(widget)
+        assertFalse((0 to 0) in wCells)
+
+        val resized = moveHomeWidgetOnGridState(
+            state = withWidget,
+            appWidgetId = 42,
+            targetPage = 0,
+            targetCol = 0,
+            targetRow = 0,
+            targetColSpan = 3,
+            targetRowSpan = 2
+        )
+        val resizedWidget = resized.homeWidgets.single()
+        assertEquals(0, resizedWidget.col)
+        assertEquals(0, resizedWidget.row)
+        assertEquals(3, resizedWidget.colSpan)
+        assertEquals(2, resizedWidget.rowSpan)
+
+        // pkg.a was pushed out of (0,0) so it does not sit under the resized widget.
+        val posA = resized.homeAppPositions["pkg.a"]!!
+        val cellA = fractionToGridCol(posA.xFraction) to fractionToGridRow(posA.yFraction)
+        assertFalse(cellA in widgetCellsFor(resizedWidget))
     }
 }

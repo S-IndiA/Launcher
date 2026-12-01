@@ -256,13 +256,33 @@ class LauncherStorage(context: Context) {
         if (raw.isNullOrBlank()) return emptyList()
         return try {
             val array = JSONArray(raw)
+            val fallbackRowByPage = mutableMapOf<Int, Int>()
             buildList(array.length()) {
                 for (i in 0 until array.length()) {
                     val obj = array.getJSONObject(i)
                     val id = obj.optInt("id", -1)
                     val page = obj.optInt("page", 0).coerceAtLeast(0)
                     if (id >= 0) {
-                        add(HomeWidgetItem(appWidgetId = id, pageIndex = page))
+                        val col = obj.optInt("col", 0).coerceIn(0, 3)
+                        val row = if (obj.has("row")) {
+                            obj.optInt("row", 0).coerceIn(0, 4)
+                        } else {
+                            val next = fallbackRowByPage[page] ?: 0
+                            fallbackRowByPage[page] = (next + 2).coerceAtMost(4)
+                            next
+                        }
+                        val colSpan = obj.optInt("colSpan", 4).coerceIn(1, 4 - col)
+                        val rowSpan = obj.optInt("rowSpan", 2).coerceIn(1, 5 - row)
+                        add(
+                            HomeWidgetItem(
+                                appWidgetId = id,
+                                pageIndex = page,
+                                col = col,
+                                row = row,
+                                colSpan = colSpan,
+                                rowSpan = rowSpan
+                            )
+                        )
                     }
                 }
             }
@@ -278,6 +298,10 @@ class LauncherStorage(context: Context) {
                 JSONObject().apply {
                     put("id", item.appWidgetId)
                     put("page", item.pageIndex)
+                    put("col", item.col)
+                    put("row", item.row)
+                    put("colSpan", item.colSpan)
+                    put("rowSpan", item.rowSpan)
                 }
             )
         }

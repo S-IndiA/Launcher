@@ -113,7 +113,11 @@ data class HomeFolderItem(
  */
 data class HomeWidgetItem(
     val appWidgetId: Int,
-    val pageIndex: Int
+    val pageIndex: Int,
+    val col: Int = 0,
+    val row: Int = 0,
+    val colSpan: Int = 4,
+    val rowSpan: Int = 2
 )
 
 /**

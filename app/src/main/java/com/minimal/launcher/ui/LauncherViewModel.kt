@@ -89,7 +89,7 @@ data class LauncherUiState(
     val homeAppPositions: Map<String, HomeAppPosition> = emptyMap(),
     val homeFolders: List<HomeFolderItem> = emptyList(),
     val useDrawerFolders: Boolean = false,
-    val currentVersionName: String = "0.0.24-beta",
+    val currentVersionName: String = "0.0.25-beta",
     val updateStatus: UpdateUiStatus = UpdateUiStatus.Idle,
     val isDefaultLauncher: Boolean = false,
     val searchQuery: String = "",
@@ -699,13 +699,20 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         return removedWidgetIds
     }
 
-    fun addHomeWidget(appWidgetId: Int, pageIndex: Int) {
+    fun addHomeWidget(
+        appWidgetId: Int,
+        pageIndex: Int,
+        colSpan: Int = 4,
+        rowSpan: Int = 2
+    ) {
         _uiState.update { state ->
-            val updated = state.homeWidgets + HomeWidgetItem(
+            addHomeWidgetToGridState(
+                state = state,
                 appWidgetId = appWidgetId,
-                pageIndex = pageIndex.coerceIn(0, (state.homePageCount - 1).coerceAtLeast(0))
+                pageIndex = pageIndex,
+                colSpan = colSpan,
+                rowSpan = rowSpan
             )
-            state.copy(homeWidgets = updated)
         }
         persistCurrentState()
     }
@@ -953,23 +960,79 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun moveHomeAppToPage(packageName: String, targetPage: Int) {
+        moveHomeAppsToPage(setOf(packageName), targetPage)
+    }
+
+    fun moveHomeAppsToPage(packageNames: Set<String>, targetPage: Int) {
+        if (packageNames.isEmpty()) return
         _uiState.update { state ->
             val clamped = targetPage.coerceIn(0, (state.homePageCount - 1).coerceAtLeast(0))
             val updatedPages = state.homeAppPages.toMutableMap().apply {
-                put(packageName, clamped)
+                packageNames.forEach { put(it, clamped) }
             }
             state.copy(homeAppPages = updatedPages)
         }
         persistCurrentState()
     }
 
+    fun moveHomeAppsBatch(
+        orderedPackages: List<String>,
+        targetPage: Int,
+        targetCol: Int,
+        targetRow: Int,
+        sourcePage: Int,
+        sourceCol: Int,
+        sourceRow: Int
+    ) {
+        if (orderedPackages.isEmpty()) return
+        _uiState.update { state ->
+            moveHomeAppsOnGridState(
+                state = state,
+                orderedPackages = orderedPackages,
+                targetPage = targetPage,
+                targetCol = targetCol,
+                targetRow = targetRow,
+                sourcePage = sourcePage,
+                sourceCol = sourceCol,
+                sourceRow = sourceRow
+            )
+        }
+        persistCurrentState()
+    }
+
     fun moveHomeWidgetToPage(appWidgetId: Int, targetPage: Int) {
         _uiState.update { state ->
+            val widget = state.homeWidgets.firstOrNull { it.appWidgetId == appWidgetId } ?: return@update state
             val clamped = targetPage.coerceIn(0, (state.homePageCount - 1).coerceAtLeast(0))
-            val updatedWidgets = state.homeWidgets.map { item ->
-                if (item.appWidgetId == appWidgetId) item.copy(pageIndex = clamped) else item
-            }
-            state.copy(homeWidgets = updatedWidgets)
+            moveHomeWidgetOnGridState(
+                state = state,
+                appWidgetId = appWidgetId,
+                targetPage = clamped,
+                targetCol = widget.col,
+                targetRow = widget.row
+            )
+        }
+        persistCurrentState()
+    }
+
+    fun moveHomeWidgetGrid(
+        appWidgetId: Int,
+        targetPage: Int,
+        targetCol: Int,
+        targetRow: Int,
+        targetColSpan: Int? = null,
+        targetRowSpan: Int? = null
+    ) {
+        _uiState.update { state ->
+            moveHomeWidgetOnGridState(
+                state = state,
+                appWidgetId = appWidgetId,
+                targetPage = targetPage,
+                targetCol = targetCol,
+                targetRow = targetRow,
+                targetColSpan = targetColSpan,
+                targetRowSpan = targetRowSpan
+            )
         }
         persistCurrentState()
     }
