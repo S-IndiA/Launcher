@@ -4,6 +4,13 @@ A minimalist, category-first Android launcher designed to eliminate app-drawer c
 
 > **Note:** This is an AI-generated launcher built around the creator's personal workflow and needs.
 
+## Quick Download (Android APK)
+
+1. Go to [**Releases**](https://github.com/S-IndiA/Launcher/releases/latest) (or the latest run under [**Actions**](https://github.com/S-IndiA/Launcher/actions) → `Foldr-Launcher-APK`).
+2. Download **`Foldr-Launcher.apk`** on your Android phone.
+3. Open the downloaded file and allow installation from your browser/files app if prompted.
+4. Launch **Foldr Launcher** to walk through the quick category setup and optionally set it as your default Home app.
+
 ## Core Philosophy
 
 - **Minimalist Home Screen:** A quiet clock/date header, optional pinned essentials, and direct access to your folders—no widgets, badges, or visual noise.
