@@ -66,7 +66,6 @@ fun SetupScreen(
     onAddCategory: (String, String) -> Unit,
     onDeleteCategory: (String) -> Unit,
     onAutoCategorizeAll: () -> Unit,
-    onTogglePinApp: (String) -> Unit,
     onSetDefaultLauncher: () -> Unit,
     onFinishSetup: () -> Unit
 ) {
@@ -101,12 +100,6 @@ fun SetupScreen(
                     onAutoCategorizeAll()
                     step = 3
                 }
-            )
-            3 -> MainAppsStep(
-                uiState = uiState,
-                onTogglePinApp = onTogglePinApp,
-                onBack = { step = 2 },
-                onNext = { step = 4 }
             )
             else -> ReadyStep(
                 uiState = uiState,
@@ -182,7 +175,7 @@ private fun WallpaperStep(
             .padding(horizontal = 24.dp, vertical = 20.dp)
     ) {
         Text(
-            text = "STEP 1 OF 4",
+            text = "STEP 1 OF 3",
             style = MaterialTheme.typography.labelMedium,
             color = TextMuted
         )
@@ -333,7 +326,7 @@ private fun CategoriesStep(
             .padding(horizontal = 24.dp, vertical = 20.dp)
     ) {
         Text(
-            text = "STEP 2 OF 4",
+            text = "STEP 2 OF 3",
             style = MaterialTheme.typography.labelMedium,
             color = TextMuted
         )
@@ -464,125 +457,6 @@ private fun CategoriesStep(
 }
 
 @Composable
-private fun MainAppsStep(
-    uiState: LauncherUiState,
-    onTogglePinApp: (String) -> Unit,
-    onBack: () -> Unit,
-    onNext: () -> Unit
-) {
-    val selectedCount = uiState.pinnedPackages.size
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 24.dp, vertical = 20.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = "STEP 3 OF 4",
-                style = MaterialTheme.typography.labelMedium,
-                color = TextMuted
-            )
-            Text(
-                text = "$selectedCount / 20 selected",
-                style = MaterialTheme.typography.labelMedium,
-                color = TextSecondary
-            )
-        }
-        Spacer(modifier = Modifier.height(6.dp))
-        Text(
-            text = "Pick your main apps",
-            style = MaterialTheme.typography.headlineMedium
-        )
-        Spacer(modifier = Modifier.height(6.dp))
-        Text(
-            text = "Optional: choose up to 20 apps you use most for your Home screen, or skip to keep it empty.",
-            style = MaterialTheme.typography.bodyMedium
-        )
-        Spacer(modifier = Modifier.height(14.dp))
-
-        LazyColumn(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            items(uiState.visibleApps, key = { it.packageName }) { app ->
-                val isSelected = app.packageName in uiState.pinnedPackages
-                val canToggle = isSelected || selectedCount < 20
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable(enabled = canToggle) { onTogglePinApp(app.packageName) }
-                        .padding(vertical = 6.dp, horizontal = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    AppIconImage(
-                        drawable = app.icon,
-                        contentDescription = app.label,
-                        size = 32.dp,
-                        cacheKey = app.packageName
-                    )
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Text(
-                        text = app.label,
-                        style = MaterialTheme.typography.bodyLarge,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Checkbox(
-                        checked = isSelected,
-                        onCheckedChange = { if (canToggle) onTogglePinApp(app.packageName) }
-                    )
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(14.dp))
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            OutlinedButton(
-                onClick = onBack,
-                modifier = Modifier
-                    .weight(1f)
-                    .height(50.dp),
-                shape = RoundedCornerShape(12.dp),
-                border = BorderStroke(1.dp, HairlineBorder)
-            ) {
-                Text("Back")
-            }
-            OutlinedButton(
-                onClick = onNext,
-                modifier = Modifier
-                    .weight(1f)
-                    .height(50.dp),
-                shape = RoundedCornerShape(12.dp),
-                border = BorderStroke(1.dp, HairlineBorder)
-            ) {
-                Text("Skip")
-            }
-            Button(
-                onClick = onNext,
-                modifier = Modifier
-                    .weight(1.4f)
-                    .height(50.dp),
-                shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = AccentWhite,
-                    contentColor = PureBlack
-                )
-            ) {
-                Text("Continue", fontWeight = FontWeight.SemiBold)
-            }
-        }
-    }
-}
-
-@Composable
 private fun ReadyStep(
     uiState: LauncherUiState,
     onSetDefaultLauncher: () -> Unit,
@@ -602,7 +476,7 @@ private fun ReadyStep(
             )
             Spacer(modifier = Modifier.width(8.dp))
             Text(
-                text = "STEP 4 OF 4 · READY",
+                text = "STEP 3 OF 3 · READY",
                 style = MaterialTheme.typography.labelMedium,
                 color = TextMuted
             )

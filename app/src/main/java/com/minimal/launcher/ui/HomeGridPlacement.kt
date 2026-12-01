@@ -69,14 +69,8 @@ fun resolveHomePageGrid(
     val folderCells = mutableMapOf<String, Pair<Int, Int>>()
     val appCells = mutableMapOf<String, Pair<Int, Int>>()
 
-    fun firstFreeCell(): Pair<Int, Int> {
-        for (r in 0 until HOME_GRID_ROWS) {
-            for (c in 0 until HOME_GRID_COLS) {
-                if ((c to r) !in occupied) return c to r
-            }
-        }
-        return 0 to 0
-    }
+    fun firstFreeCell(): Pair<Int, Int> =
+        findBottomRightFirstFreeCell(occupied) ?: (0 to 0)
 
     pageFolders.forEach { folder ->
         val c = fractionToGridCol(folder.xFraction)
@@ -461,4 +455,91 @@ fun moveHomeWidgetOnGridState(
         homePageCount = nextPageCount
     )
     return if (state.allowHomeOverlap) updatedState else relocateItemsUnderWidget(updatedState, updatedWidget)
+}
+
+fun findBottomRightFirstFreeCell(occupied: Set<Pair<Int, Int>>): Pair<Int, Int>? {
+    for (r in (HOME_GRID_ROWS - 1) downTo 0) {
+        for (c in (HOME_GRID_COLS - 1) downTo 0) {
+            if ((c to r) !in occupied) return c to r
+        }
+    }
+    return null
+}
+
+fun addAppsBottomRightToTopLeftState(
+    state: LauncherUiState,
+    packageNames: Collection<String>,
+    preferredStartPage: Int = 0
+): LauncherUiState {
+    val packagesInFolders = state.homeFolders.flatMap { it.packages }.toSet()
+    val toAdd = packageNames.distinct().filter {
+        it.isNotBlank() && it !in state.pinnedPackages && it !in packagesInFolders
+    }
+    if (toAdd.isEmpty()) return state
+
+    val updatedPinned = state.pinnedPackages.toMutableList()
+    val updatedPages = state.homeAppPages.toMutableMap()
+    val updatedPositions = state.homeAppPositions.toMutableMap()
+    var nextPageCount = maxOf(state.homePageCount.coerceAtLeast(1), preferredStartPage + 1)
+
+    // Ensure existing loose Home apps preserve their current resolved cells so newly added apps never shift them.
+    for (p in 0 until nextPageCount) {
+        val pageFolders = state.homeFolders.filter { it.pageIndex == p }
+        val pageWidgets = state.homeWidgets.filter { it.pageIndex == p }
+        val pageApps = updatedPinned.filter { pkg ->
+            pkg !in packagesInFolders && (updatedPages[pkg] ?: 0) == p
+        }
+        val resolved = resolveHomePageGrid(
+            pageFolders = pageFolders,
+            pageAppPackages = pageApps,
+            homeAppPositions = updatedPositions,
+            pageWidgets = pageWidgets,
+            allowOverlap = state.allowHomeOverlap
+        )
+        resolved.appCells.forEach { (pkg, cell) ->
+            if (pkg !in updatedPositions) {
+                updatedPositions[pkg] = HomeAppPosition(
+                    xFraction = gridColToFraction(cell.first),
+                    yFraction = gridRowToFraction(cell.second)
+                )
+            }
+        }
+    }
+
+    toAdd.forEach { pkg ->
+        var targetPage = preferredStartPage.coerceAtLeast(0)
+        while (true) {
+            nextPageCount = maxOf(nextPageCount, targetPage + 1)
+            val pageFolders = state.homeFolders.filter { it.pageIndex == targetPage }
+            val pageWidgets = state.homeWidgets.filter { it.pageIndex == targetPage }
+            val pageApps = updatedPinned.filter { p ->
+                p !in packagesInFolders && (updatedPages[p] ?: 0) == targetPage
+            }
+            val resolved = resolveHomePageGrid(
+                pageFolders = pageFolders,
+                pageAppPackages = pageApps,
+                homeAppPositions = updatedPositions,
+                pageWidgets = pageWidgets,
+                allowOverlap = false
+            )
+            val freeCell = findBottomRightFirstFreeCell(resolved.occupiedCells)
+            if (freeCell != null) {
+                updatedPinned.add(pkg)
+                updatedPages[pkg] = targetPage
+                updatedPositions[pkg] = HomeAppPosition(
+                    xFraction = gridColToFraction(freeCell.first),
+                    yFraction = gridRowToFraction(freeCell.second)
+                )
+                break
+            }
+            targetPage += 1
+        }
+    }
+
+    return state.copy(
+        pinnedPackages = updatedPinned,
+        homeAppPages = updatedPages,
+        homeAppPositions = updatedPositions,
+        homePageCount = nextPageCount
+    )
 }

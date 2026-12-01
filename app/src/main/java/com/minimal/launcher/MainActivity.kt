@@ -19,6 +19,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.CircularProgressIndicator
@@ -33,9 +35,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import com.minimal.launcher.data.GestureAction
 import com.minimal.launcher.data.InstalledApp
 import com.minimal.launcher.ui.AppDrawerScreen
+import com.minimal.launcher.ui.DrawerToHomeDrag
 import com.minimal.launcher.ui.HomeScreen
 import com.minimal.launcher.ui.LauncherViewModel
 import com.minimal.launcher.ui.SettingsScreen
@@ -142,6 +147,9 @@ class MainActivity : ComponentActivity() {
                 var settingsInitialSection by remember { mutableStateOf(SettingsSection.ROOT) }
                 var activeHomePageIndex by remember { mutableIntStateOf(0) }
                 var widgetPickerTargetPage by remember { mutableStateOf<Int?>(null) }
+                var handoffDrag by remember { mutableStateOf<DrawerToHomeDrag?>(null) }
+                var handoffDropTrigger by remember { mutableIntStateOf(0) }
+                var handoffCancelTrigger by remember { mutableIntStateOf(0) }
                 val homePressCount by homePressCounter
 
                 CompositionLocalProvider(
@@ -203,7 +211,6 @@ class MainActivity : ComponentActivity() {
                             onAddCategory = viewModel::addCategory,
                             onDeleteCategory = viewModel::deleteCategory,
                             onAutoCategorizeAll = viewModel::autoCategorizeRemaining,
-                            onTogglePinApp = viewModel::togglePin,
                             onSetDefaultLauncher = {
                                 defaultLauncherPicker.launch(viewModel.createSetDefaultLauncherIntent())
                             },
@@ -226,155 +233,194 @@ class MainActivity : ComponentActivity() {
                             }
                         }
 
-                        when (currentRoute) {
-                            LauncherRoute.HOME -> HomeScreen(
-                                uiState = uiState,
-                                selfPackageName = packageName,
-                                appWidgetHost = appWidgetHost,
-                                onOpenDrawer = { currentRoute = LauncherRoute.DRAWER },
-                                onOpenSettings = openSettings,
-                                onOpenHomeSettings = openHomeSettings,
-                                onPageChanged = { activeHomePageIndex = it },
-                                onLaunchApp = handleAppLaunch,
-                                onUnpinApp = viewModel::togglePin,
-                                onUnpinApps = viewModel::unpinApps,
-                                onOpenAppInfo = viewModel::openAppInfo,
-                                onUninstallApp = viewModel::requestUninstall,
-                                onMoveHomeApp = viewModel::movePinnedApp,
-                                onMoveHomeAppToPage = viewModel::moveHomeAppToPage,
-                                onMoveHomeAppsToPage = viewModel::moveHomeAppsToPage,
-                                onMoveHomeAppsBatch = viewModel::moveHomeAppsBatch,
-                                onSetHomeAppPosition = viewModel::setHomeAppPosition,
-                                onToggleHomeFreeMode = viewModel::setHomeFreeMode,
-                                onCreateHomeFolder = viewModel::createHomeFolderWithApps,
-                                onMoveAppsToHomeFolder = viewModel::moveAppsToHomeFolder,
-                                onRemoveAppFromHomeFolder = viewModel::removeAppFromHomeFolder,
-                                onMoveHomeFolderPosition = viewModel::moveHomeFolderPosition,
-                                onRenameHomeFolder = viewModel::renameHomeFolder,
-                                onDeleteHomeFolder = viewModel::deleteHomeFolder,
-                                onToggleDockApp = viewModel::toggleDockApp,
-                                onToggleShowDock = viewModel::setShowDock,
-                                onMoveWidgetToPage = viewModel::moveHomeWidgetToPage,
-                                onMoveHomeWidgetGrid = viewModel::moveHomeWidgetGrid,
-                                onAutoFillDock = viewModel::autoFillCommonDockApps,
-                                onAddWidgetForPage = { page -> widgetPickerTargetPage = page },
-                                onRemoveWidget = { id ->
-                                    appWidgetHost.deleteAppWidgetId(id)
-                                    viewModel.removeHomeWidget(id)
-                                },
-                                onAddPage = viewModel::addHomePage,
-                                onRemovePage = { page ->
-                                    val removedIds = viewModel.removeHomePage(page)
-                                    removedIds.forEach { appWidgetHost.deleteAppWidgetId(it) }
-                                },
-                                onDownloadUpdate = viewModel::downloadAndInstallUpdate,
-                                onGesture = { action ->
-                                    when (action) {
-                                        GestureAction.OPEN_DRAWER -> currentRoute = LauncherRoute.DRAWER
-                                        GestureAction.OPEN_SEARCH -> {
-                                            viewModel.updateSearchQuery("")
-                                            currentRoute = LauncherRoute.DRAWER
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .pointerInput(Unit) {
+                                    awaitEachGesture {
+                                        val down = awaitFirstDown(
+                                            requireUnconsumed = false,
+                                            pass = PointerEventPass.Final
+                                        )
+                                        var dispatched = false
+                                        try {
+                                            while (true) {
+                                                val event = awaitPointerEvent(PointerEventPass.Final)
+                                                val currentHandoff = handoffDrag
+                                                val lead = event.changes.firstOrNull { it.id == down.id }
+                                                    ?: event.changes.firstOrNull()
+                                                val anyPressed = event.changes.any { it.pressed }
+                                                if (currentHandoff != null) {
+                                                    if (anyPressed && lead != null && lead.pressed) {
+                                                        handoffDrag = currentHandoff.copy(pointerInRoot = lead.position)
+                                                    } else if (!anyPressed) {
+                                                        dispatched = true
+                                                        if (event.changes.any { it.previousPressed && !it.pressed }) {
+                                                            handoffDropTrigger += 1
+                                                        } else {
+                                                            handoffCancelTrigger += 1
+                                                        }
+                                                        break
+                                                    }
+                                                } else if (!anyPressed) {
+                                                    break
+                                                }
+                                            }
+                                        } finally {
+                                            if (handoffDrag != null && !dispatched) {
+                                                handoffCancelTrigger += 1
+                                            }
                                         }
-                                        GestureAction.OPEN_NOTIFICATIONS -> expandNotificationsPanel()
-                                        GestureAction.OPEN_SETTINGS -> openSettings()
-                                        GestureAction.EDIT_HOME -> Unit
-                                        GestureAction.NONE -> Unit
                                     }
                                 }
-                            )
-
-                            LauncherRoute.DRAWER -> AppDrawerScreen(
-                                uiState = uiState,
-                                selfPackageName = packageName,
-                                onBackHome = {
-                                    viewModel.updateSearchQuery("")
-                                    currentRoute = LauncherRoute.HOME
-                                },
-                                onOpenSettings = openSettings,
-                                onSearchQueryChange = viewModel::updateSearchQuery,
-                                onToggleCategory = viewModel::toggleCategoryExpanded,
-                                onAutoSortUncategorized = viewModel::autoCategorizeRemaining,
-                                onAutoSortFolders = viewModel::autoSortFolders,
-                                onRenameCategory = viewModel::renameCategory,
-                                onMoveAppsToFolder = viewModel::moveAppsToFolder,
-                                onRemoveAppsFromFolder = viewModel::removeAppsFromFolder,
-                                onCreateFolderWithApps = viewModel::createFolderWithApps,
-                                onLaunchApp = handleAppLaunch,
-                                onAssignCategory = viewModel::assignAppToCategory,
-                                onTogglePin = viewModel::togglePin,
-                                onPinAppsToHome = viewModel::pinAppsToHome,
-                                onDragPinToHome = { pkg ->
-                                    if (pkg !in uiState.pinnedPackages) {
-                                        viewModel.togglePin(pkg)
+                        ) {
+                            when (currentRoute) {
+                                LauncherRoute.HOME -> HomeScreen(
+                                    uiState = uiState,
+                                    selfPackageName = packageName,
+                                    appWidgetHost = appWidgetHost,
+                                    externalDrag = handoffDrag,
+                                    externalDropTrigger = handoffDropTrigger,
+                                    externalCancelTrigger = handoffCancelTrigger,
+                                    onExternalDragConsumed = { handoffDrag = null },
+                                    onOpenDrawer = { currentRoute = LauncherRoute.DRAWER },
+                                    onOpenSettings = openSettings,
+                                    onOpenHomeSettings = openHomeSettings,
+                                    onPageChanged = { activeHomePageIndex = it },
+                                    onLaunchApp = handleAppLaunch,
+                                    onUnpinApp = viewModel::togglePin,
+                                    onUnpinApps = viewModel::unpinApps,
+                                    onOpenAppInfo = viewModel::openAppInfo,
+                                    onUninstallApp = viewModel::requestUninstall,
+                                    onMoveHomeApp = viewModel::movePinnedApp,
+                                    onMoveHomeAppToPage = viewModel::moveHomeAppToPage,
+                                    onMoveHomeAppsToPage = viewModel::moveHomeAppsToPage,
+                                    onMoveHomeAppsBatch = viewModel::moveHomeAppsBatch,
+                                    onSetHomeAppPosition = viewModel::setHomeAppPosition,
+                                    onCreateHomeFolder = viewModel::createHomeFolderWithApps,
+                                    onMoveAppsToHomeFolder = viewModel::moveAppsToHomeFolder,
+                                    onRemoveAppFromHomeFolder = viewModel::removeAppFromHomeFolder,
+                                    onMoveHomeFolderPosition = viewModel::moveHomeFolderPosition,
+                                    onRenameHomeFolder = viewModel::renameHomeFolder,
+                                    onDeleteHomeFolder = viewModel::deleteHomeFolder,
+                                    onToggleDockApp = viewModel::toggleDockApp,
+                                    onToggleShowDock = viewModel::setShowDock,
+                                    onMoveWidgetToPage = viewModel::moveHomeWidgetToPage,
+                                    onMoveHomeWidgetGrid = viewModel::moveHomeWidgetGrid,
+                                    onAutoFillDock = viewModel::autoFillCommonDockApps,
+                                    onAddWidgetForPage = { page -> widgetPickerTargetPage = page },
+                                    onRemoveWidget = { id ->
+                                        appWidgetHost.deleteAppWidgetId(id)
+                                        viewModel.removeHomeWidget(id)
+                                    },
+                                    onAddPage = viewModel::addHomePage,
+                                    onRemovePage = { page ->
+                                        val removedIds = viewModel.removeHomePage(page)
+                                        removedIds.forEach { appWidgetHost.deleteAppWidgetId(it) }
+                                    },
+                                    onDownloadUpdate = viewModel::downloadAndInstallUpdate,
+                                    onGesture = { action ->
+                                        when (action) {
+                                            GestureAction.OPEN_DRAWER -> currentRoute = LauncherRoute.DRAWER
+                                            GestureAction.OPEN_SEARCH -> {
+                                                viewModel.updateSearchQuery("")
+                                                currentRoute = LauncherRoute.DRAWER
+                                            }
+                                            GestureAction.OPEN_NOTIFICATIONS -> expandNotificationsPanel()
+                                            GestureAction.OPEN_SETTINGS -> openSettings()
+                                            GestureAction.EDIT_HOME -> Unit
+                                            GestureAction.NONE -> Unit
+                                        }
                                     }
-                                    viewModel.updateSearchQuery("")
-                                    currentRoute = LauncherRoute.HOME
-                                },
-                                onHideApp = viewModel::hideApp,
-                                onOpenAppInfo = viewModel::openAppInfo,
-                                onUninstallApp = viewModel::requestUninstall
-                            )
+                                )
 
-                            LauncherRoute.SETTINGS -> SettingsScreen(
-                                uiState = uiState,
-                                initialSection = settingsInitialSection,
-                                onBack = { currentRoute = previousRouteBeforeSettings },
-                                onAddWidgetToHome = {
-                                    val page = activeHomePageIndex.coerceIn(0, (uiState.homePageCount - 1).coerceAtLeast(0))
-                                    currentRoute = LauncherRoute.HOME
-                                    widgetPickerTargetPage = page
-                                },
-                                onToggleShowIcons = viewModel::setShowAppIcons,
-                                onToggleUseDrawerFolders = viewModel::setUseDrawerFolders,
-                                onToggleBottomAlignedApps = viewModel::setBottomAlignedApps,
-                                onDrawerTransparencyChange = viewModel::setDrawerTransparencyPercent,
-                                onFolderTransparencyChange = viewModel::setFolderTransparencyPercent,
-                                onSelectFolderSortMode = viewModel::setFolderSortMode,
-                                onSelectDrawerBackgroundMode = viewModel::setDrawerBackgroundMode,
-                                onSelectIconPack = viewModel::setIconPackMode,
-                                onIconPackToneChange = viewModel::setIconPackTonePercent,
-                                onIconPackMaterialYouChange = viewModel::setIconPackUseMaterialYou,
-                                onSelectThirdPartyIconPack = viewModel::setThirdPartyIconPack,
-                                onDockIconSizeChange = viewModel::setDockIconSizeDp,
-                                onHomeIconSizeChange = viewModel::setHomeIconSizeDp,
-                                onDrawerIconSizeChange = viewModel::setDrawerIconSizeDp,
-                                onToggleShowDock = viewModel::setShowDock,
-                                onToggleDockApp = viewModel::toggleDockApp,
-                                onAutoFillDock = viewModel::autoFillCommonDockApps,
-                                onSelectWallpaper = viewModel::setWallpaperId,
-                                onPickCustomWallpaperImage = { customWallpaperPicker.launch("image/*") },
-                                onOpenSystemWallpaperPicker = {
-                                    startActivity(WallpaperStorage.createSystemWallpaperPickerIntent())
-                                },
-                                onTogglePinApp = viewModel::togglePin,
-                                onToggleShowHomeApps = viewModel::setShowHomeApps,
-                                onToggleUseHomeSubgrid = viewModel::setUseHomeSubgrid,
-                                onToggleAllowHomeOverlap = viewModel::setAllowHomeOverlap,
-                                onToggleHomeFreeMode = viewModel::setHomeFreeMode,
-                                onToggleAutoAddNewApps = viewModel::setAutoAddNewAppsToHome,
-                                onSetGestureAction = viewModel::setGestureAction,
-                                onToggleAutoCheckUpdates = viewModel::setAutoCheckUpdates,
-                                onCheckForUpdates = { viewModel.checkForUpdates(manual = true) },
-                                onDownloadAndInstallUpdate = viewModel::downloadAndInstallUpdate,
-                                onAddCategory = viewModel::addCategory,
-                                onRenameCategory = viewModel::renameCategory,
-                                onDeleteCategory = viewModel::deleteCategory,
-                                onAssignAppsToCategory = viewModel::assignAppsToCategory,
-                                onAutoSortUncategorized = viewModel::autoCategorizeRemaining,
-                                onAutoSortFolders = viewModel::autoSortFolders,
-                                onResetDefaultCategories = viewModel::resetCategoriesToDefault,
-                                onDeleteAllFolders = viewModel::deleteAllFolders,
-                                onUnhideApp = viewModel::unhideApp,
-                                onRerunSetup = { viewModel.resetSetup() },
-                                onFactoryReset = {
-                                    uiState.homeWidgets.forEach { appWidgetHost.deleteAppWidgetId(it.appWidgetId) }
-                                    viewModel.resetToFactoryDefaults()
-                                    currentRoute = LauncherRoute.HOME
-                                },
-                                onSetDefaultLauncher = {
-                                    defaultLauncherPicker.launch(viewModel.createSetDefaultLauncherIntent())
-                                }
-                            )
+                                LauncherRoute.DRAWER -> AppDrawerScreen(
+                                    uiState = uiState,
+                                    selfPackageName = packageName,
+                                    onBackHome = {
+                                        viewModel.updateSearchQuery("")
+                                        currentRoute = LauncherRoute.HOME
+                                    },
+                                    onOpenSettings = openSettings,
+                                    onSearchQueryChange = viewModel::updateSearchQuery,
+                                    onToggleCategory = viewModel::toggleCategoryExpanded,
+                                    onRenameCategory = viewModel::renameCategory,
+                                    onMoveAppsToFolder = viewModel::moveAppsToFolder,
+                                    onRemoveAppsFromFolder = viewModel::removeAppsFromFolder,
+                                    onCreateFolderWithApps = viewModel::createFolderWithApps,
+                                    onLaunchApp = handleAppLaunch,
+                                    onAssignCategory = viewModel::assignAppToCategory,
+                                    onTogglePin = viewModel::togglePin,
+                                    onPinAppsToHome = { pkgs -> viewModel.pinAppsToHome(pkgs, activeHomePageIndex) },
+                                    onDragPinToHome = { pkg ->
+                                        viewModel.pinAppsToHome(setOf(pkg), activeHomePageIndex)
+                                        viewModel.updateSearchQuery("")
+                                        currentRoute = LauncherRoute.HOME
+                                    },
+                                    onHandoffDragToHome = { leadApp, pkgs, ptr ->
+                                        viewModel.updateSearchQuery("")
+                                        handoffDrag = DrawerToHomeDrag(leadApp, pkgs, ptr)
+                                        currentRoute = LauncherRoute.HOME
+                                    },
+                                    onHideApp = viewModel::hideApp,
+                                    onOpenAppInfo = viewModel::openAppInfo,
+                                    onUninstallApp = viewModel::requestUninstall
+                                )
+
+                                LauncherRoute.SETTINGS -> SettingsScreen(
+                                    uiState = uiState,
+                                    initialSection = settingsInitialSection,
+                                    onBack = { currentRoute = previousRouteBeforeSettings },
+                                    onAddWidgetToHome = {
+                                        val page = activeHomePageIndex.coerceIn(0, (uiState.homePageCount - 1).coerceAtLeast(0))
+                                        currentRoute = LauncherRoute.HOME
+                                        widgetPickerTargetPage = page
+                                    },
+                                    onToggleShowIcons = viewModel::setShowAppIcons,
+                                    onToggleUseDrawerFolders = viewModel::setUseDrawerFolders,
+                                    onToggleBottomAlignedApps = viewModel::setBottomAlignedApps,
+                                    onDrawerTransparencyChange = viewModel::setDrawerTransparencyPercent,
+                                    onFolderTransparencyChange = viewModel::setFolderTransparencyPercent,
+                                    onSelectFolderSortMode = viewModel::setFolderSortMode,
+                                    onSelectDrawerBackgroundMode = viewModel::setDrawerBackgroundMode,
+                                    onSelectIconPack = viewModel::setIconPackMode,
+                                    onIconPackToneChange = viewModel::setIconPackTonePercent,
+                                    onIconPackMaterialYouChange = viewModel::setIconPackUseMaterialYou,
+                                    onSelectThirdPartyIconPack = viewModel::setThirdPartyIconPack,
+                                    onDockIconSizeChange = viewModel::setDockIconSizeDp,
+                                    onHomeIconSizeChange = viewModel::setHomeIconSizeDp,
+                                    onDrawerIconSizeChange = viewModel::setDrawerIconSizeDp,
+                                    onToggleShowDock = viewModel::setShowDock,
+                                    onToggleDockApp = viewModel::toggleDockApp,
+                                    onAutoFillDock = viewModel::autoFillCommonDockApps,
+                                    onSelectWallpaper = viewModel::setWallpaperId,
+                                    onPickCustomWallpaperImage = { customWallpaperPicker.launch("image/*") },
+                                    onOpenSystemWallpaperPicker = {
+                                        startActivity(WallpaperStorage.createSystemWallpaperPickerIntent())
+                                    },
+                                    onToggleShowHomeApps = viewModel::setShowHomeApps,
+                                    onToggleAllowHomeOverlap = viewModel::setAllowHomeOverlap,
+                                    onToggleAutoAddNewApps = viewModel::setAutoAddNewAppsToHome,
+                                    onSetGestureAction = viewModel::setGestureAction,
+                                    onToggleAutoCheckUpdates = viewModel::setAutoCheckUpdates,
+                                    onCheckForUpdates = { viewModel.checkForUpdates(manual = true) },
+                                    onDownloadAndInstallUpdate = viewModel::downloadAndInstallUpdate,
+                                    onAddCategory = viewModel::addCategory,
+                                    onRenameCategory = viewModel::renameCategory,
+                                    onDeleteCategory = viewModel::deleteCategory,
+                                    onAssignAppsToCategory = viewModel::assignAppsToCategory,
+                                    onUnhideApp = viewModel::unhideApp,
+                                    onRerunSetup = { viewModel.resetSetup() },
+                                    onFactoryReset = {
+                                        uiState.homeWidgets.forEach { appWidgetHost.deleteAppWidgetId(it.appWidgetId) }
+                                        viewModel.resetToFactoryDefaults()
+                                        currentRoute = LauncherRoute.HOME
+                                    },
+                                    onSetDefaultLauncher = {
+                                        defaultLauncherPicker.launch(viewModel.createSetDefaultLauncherIntent())
+                                    }
+                                )
+                            }
                         }
 
                         widgetPickerTargetPage?.let { targetPage ->

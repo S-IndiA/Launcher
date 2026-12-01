@@ -119,11 +119,8 @@ fun SettingsScreen(
     onSelectWallpaper: (String) -> Unit,
     onPickCustomWallpaperImage: () -> Unit,
     onOpenSystemWallpaperPicker: () -> Unit,
-    onTogglePinApp: (String) -> Unit,
     onToggleShowHomeApps: (Boolean) -> Unit,
-    onToggleUseHomeSubgrid: (Boolean) -> Unit,
     onToggleAllowHomeOverlap: (Boolean) -> Unit,
-    onToggleHomeFreeMode: (Boolean) -> Unit,
     onToggleAutoAddNewApps: (Boolean) -> Unit,
     onSetGestureAction: (String, GestureAction) -> Unit,
     onToggleAutoCheckUpdates: (Boolean) -> Unit,
@@ -133,10 +130,6 @@ fun SettingsScreen(
     onRenameCategory: (String, String) -> Unit,
     onDeleteCategory: (String) -> Unit,
     onAssignAppsToCategory: (Set<String>, String) -> Unit,
-    onAutoSortUncategorized: () -> Unit,
-    onAutoSortFolders: () -> Unit,
-    onResetDefaultCategories: () -> Unit,
-    onDeleteAllFolders: () -> Unit = {},
     onUnhideApp: (String) -> Unit,
     onRerunSetup: () -> Unit,
     onFactoryReset: () -> Unit = {},
@@ -153,11 +146,9 @@ fun SettingsScreen(
     var showAddCategory by remember { mutableStateOf(false) }
     var categoryToRename by remember { mutableStateOf<AppCategory?>(null) }
     var categoryForManualSort by remember { mutableStateOf<AppCategory?>(null) }
-    var showDeleteAllFoldersConfirm by remember { mutableStateOf(false) }
     var showFactoryResetConfirm by remember { mutableStateOf(false) }
     var showWallpaperPicker by remember { mutableStateOf(false) }
     var showDrawerBgPicker by remember { mutableStateOf(false) }
-    var showHomeAppsPicker by remember { mutableStateOf(false) }
     var showDockAppsPicker by remember { mutableStateOf(false) }
     var gestureSlotToEdit by remember { mutableStateOf<Pair<String, String>?>(null) }
 
@@ -244,7 +235,7 @@ fun SettingsScreen(
                             SubMenuCard(
                                 icon = Icons.Outlined.Apps,
                                 title = "Home Screen",
-                                subtitle = "${uiState.pinnedApps.size.coerceAtMost(20)} / 20 apps · Subgrid, overlap, Dock toggle",
+                                subtitle = "Wallpaper, widgets, overlap, Dock toggle",
                                 onClick = { activeSubMenu = SettingsSubMenu.HOME_SCREEN }
                             )
                         }
@@ -284,7 +275,7 @@ fun SettingsScreen(
                             SubMenuCard(
                                 icon = Icons.Outlined.FolderOpen,
                                 title = "Categories",
-                                subtitle = "${uiState.categories.size} folders · Add, rename, auto-sort",
+                                subtitle = "${uiState.categories.size} folders · Add, rename, manage apps",
                                 onClick = { activeSubMenu = SettingsSubMenu.CATEGORIES }
                             )
                         }
@@ -423,28 +414,6 @@ fun SettingsScreen(
                                                 )
                                             }
                                         }
-                                    }
-                                }
-                            }
-                        }
-                        if (uiState.categories.isNotEmpty() || uiState.useDrawerFolders) {
-                            item {
-                                Surface(
-                                    onClick = { showDeleteAllFoldersConfirm = true },
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = SurfaceDark,
-                                    border = BorderStroke(1.dp, HairlineBorder)
-                                ) {
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 16.dp, vertical = 14.dp)
-                                    ) {
-                                        Text(text = "Delete all folders", style = MaterialTheme.typography.bodyLarge)
-                                        Text(
-                                            text = "Remove all App Drawer folders and switch to All Apps mode",
-                                            style = MaterialTheme.typography.bodyMedium
-                                        )
                                     }
                                 }
                             }
@@ -775,51 +744,11 @@ fun SettingsScreen(
                             )
                         }
                         item {
-                            Surface(
-                                onClick = { showHomeAppsPicker = true },
-                                shape = RoundedCornerShape(12.dp),
-                                color = SurfaceDark,
-                                border = BorderStroke(1.dp, HairlineBorder)
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(text = "Choose main Home apps", style = MaterialTheme.typography.bodyLarge)
-                                        Text(
-                                            text = "${uiState.pinnedApps.size.coerceAtMost(20)} / 20 apps selected",
-                                            style = MaterialTheme.typography.bodyMedium
-                                        )
-                                    }
-                                    Text(text = "Edit", style = MaterialTheme.typography.labelMedium, color = AccentWhite)
-                                }
-                            }
-                        }
-                        item {
                             SettingToggleCard(
                                 title = "Show apps on Home page",
                                 subtitle = "Turn off to hide the main apps list/grid on Home",
                                 checked = uiState.showHomeApps,
                                 onCheckedChange = onToggleShowHomeApps
-                            )
-                        }
-                        item {
-                            SettingToggleCard(
-                                title = "Grid-wise free placement mode",
-                                subtitle = "Place & arrange Home apps, folders & widgets in any grid slot",
-                                checked = uiState.homeFreeMode,
-                                onCheckedChange = onToggleHomeFreeMode
-                            )
-                        }
-                        item {
-                            SettingToggleCard(
-                                title = "Subgrid layout (icons & widgets)",
-                                subtitle = "Display Home apps & widgets in a compact icon subgrid",
-                                checked = uiState.useHomeSubgrid,
-                                onCheckedChange = onToggleUseHomeSubgrid
                             )
                         }
                         item {
@@ -908,90 +837,6 @@ fun SettingsScreen(
                                             }
                                         }
                                     }
-                                }
-                            }
-                        }
-                        item {
-                            Surface(
-                                onClick = onAutoSortFolders,
-                                shape = RoundedCornerShape(12.dp),
-                                color = SurfaceDark,
-                                border = BorderStroke(1.dp, HairlineBorder)
-                            ) {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(14.dp)
-                                ) {
-                                    Text("Auto-sort all folders", style = MaterialTheme.typography.bodyLarge)
-                                    Text(
-                                        text = "Re-categorize all apps into their best matching folders",
-                                        style = MaterialTheme.typography.bodyMedium
-                                    )
-                                }
-                            }
-                        }
-                        item {
-                            Surface(
-                                onClick = onAutoSortUncategorized,
-                                shape = RoundedCornerShape(12.dp),
-                                color = SurfaceDark,
-                                border = BorderStroke(1.dp, HairlineBorder)
-                            ) {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(14.dp)
-                                ) {
-                                    Text("Auto-sort uncategorized apps", style = MaterialTheme.typography.bodyLarge)
-                                    Text(
-                                        text = if (uiState.uncategorizedApps.isEmpty()) {
-                                            "All apps are organized"
-                                        } else {
-                                            "${uiState.uncategorizedApps.size} uncategorized app(s) ready to sort"
-                                        },
-                                        style = MaterialTheme.typography.bodyMedium
-                                    )
-                                }
-                            }
-                        }
-                        item {
-                            Surface(
-                                onClick = onResetDefaultCategories,
-                                shape = RoundedCornerShape(12.dp),
-                                color = SurfaceDark,
-                                border = BorderStroke(1.dp, HairlineBorder)
-                            ) {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(14.dp)
-                                ) {
-                                    Text("Reset to default categories", style = MaterialTheme.typography.bodyLarge)
-                                    Text(
-                                        text = "Restore the default categories",
-                                        style = MaterialTheme.typography.bodyMedium
-                                    )
-                                }
-                            }
-                        }
-                        item {
-                            Surface(
-                                onClick = { showDeleteAllFoldersConfirm = true },
-                                shape = RoundedCornerShape(12.dp),
-                                color = SurfaceDark,
-                                border = BorderStroke(1.dp, HairlineBorder)
-                            ) {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(14.dp)
-                                ) {
-                                    Text("Delete all folders", style = MaterialTheme.typography.bodyLarge)
-                                    Text(
-                                        text = "Delete all folders and switch to All Apps drawer mode",
-                                        style = MaterialTheme.typography.bodyMedium
-                                    )
                                 }
                             }
                         }
@@ -1290,35 +1135,6 @@ fun SettingsScreen(
         }
     }
 
-    if (showDeleteAllFoldersConfirm) {
-        AlertDialog(
-            onDismissRequest = { showDeleteAllFoldersConfirm = false },
-            containerColor = SurfaceDark,
-            title = { Text("Delete all folders?") },
-            text = {
-                Text(
-                    text = "This will delete all App Drawer folders and switch to All Apps drawer mode. You can restore default folders later in Category Settings.",
-                    style = MaterialTheme.typography.bodyMedium
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showDeleteAllFoldersConfirm = false
-                        onDeleteAllFolders()
-                    }
-                ) {
-                    Text("Delete all", color = AccentWhite)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDeleteAllFoldersConfirm = false }) {
-                    Text("Cancel", color = TextMuted)
-                }
-            }
-        )
-    }
-
     if (showFactoryResetConfirm) {
         AlertDialog(
             onDismissRequest = { showFactoryResetConfirm = false },
@@ -1398,14 +1214,6 @@ fun SettingsScreen(
                 onSelectDrawerBackgroundMode(mode)
                 showDrawerBgPicker = false
             }
-        )
-    }
-
-    if (showHomeAppsPicker) {
-        HomeAppsPickerDialog(
-            uiState = uiState,
-            onTogglePin = onTogglePinApp,
-            onDismiss = { showHomeAppsPicker = false }
         )
     }
 
@@ -1893,57 +1701,6 @@ private fun ManualCategoryAppsDialog(
         dismissButton = {
             TextButton(onClick = onDismiss) {
                 Text("Cancel", color = TextMuted)
-            }
-        }
-    )
-}
-
-@Composable
-private fun HomeAppsPickerDialog(
-    uiState: LauncherUiState,
-    onTogglePin: (String) -> Unit,
-    onDismiss: () -> Unit
-) {
-    val selectedCount = uiState.pinnedPackages.size
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = SurfaceDark,
-        title = { Text("Main Home Apps ($selectedCount / 20)") },
-        text = {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                items(uiState.visibleApps, key = { it.packageName }) { app ->
-                    val isSelected = app.packageName in uiState.pinnedPackages
-                    val canToggle = isSelected || selectedCount < 20
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable(enabled = canToggle) { onTogglePin(app.packageName) }
-                            .padding(vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        AppIconImage(
-                            drawable = app.icon,
-                            contentDescription = app.label,
-                            size = 28.dp,
-                            cacheKey = app.packageName
-                        )
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Text(
-                            text = app.label,
-                            style = MaterialTheme.typography.bodyLarge,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Checkbox(
-                            checked = isSelected,
-                            onCheckedChange = { if (canToggle) onTogglePin(app.packageName) }
-                        )
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Done", color = AccentWhite)
             }
         }
     )

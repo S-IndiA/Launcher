@@ -208,4 +208,77 @@ class LauncherUiStateTest {
         val cellA = fractionToGridCol(posA.xFraction) to fractionToGridRow(posA.yFraction)
         assertFalse(cellA in widgetCellsFor(resizedWidget))
     }
+
+    @Test
+    fun `findBottomRightFirstFreeCell scans from bottom-right to top-left`() {
+        assertEquals(3 to 4, findBottomRightFirstFreeCell(emptySet()))
+        assertEquals(2 to 4, findBottomRightFirstFreeCell(setOf(3 to 4)))
+        assertEquals(
+            3 to 3,
+            findBottomRightFirstFreeCell(setOf(0 to 4, 1 to 4, 2 to 4, 3 to 4))
+        )
+        val allOccupied = (0 until HOME_GRID_ROWS).flatMap { r ->
+            (0 until HOME_GRID_COLS).map { c -> c to r }
+        }.toSet()
+        assertNull(findBottomRightFirstFreeCell(allOccupied))
+    }
+
+    @Test
+    fun `addAppsBottomRightToTopLeftState respects widgets and preserves existing user positions`() {
+        val state = LauncherUiState(
+            isLoading = false,
+            setupCompleted = true,
+            pinnedPackages = listOf("pkg.custom"),
+            homeAppPositions = mapOf(
+                "pkg.custom" to HomeAppPosition(gridColToFraction(1), gridRowToFraction(1))
+            ),
+            homeWidgets = listOf(
+                HomeWidgetItem(appWidgetId = 7, pageIndex = 0, col = 2, row = 4, colSpan = 2, rowSpan = 1)
+            ),
+            allowHomeOverlap = false
+        )
+
+        val updated = addAppsBottomRightToTopLeftState(
+            state = state,
+            packageNames = listOf("pkg.one", "pkg.two", "pkg.three")
+        )
+
+        val customPos = updated.homeAppPositions["pkg.custom"]!!
+        assertEquals(1 to 1, fractionToGridCol(customPos.xFraction) to fractionToGridRow(customPos.yFraction))
+
+        val onePos = updated.homeAppPositions["pkg.one"]!!
+        val twoPos = updated.homeAppPositions["pkg.two"]!!
+        val threePos = updated.homeAppPositions["pkg.three"]!!
+        assertEquals(1 to 4, fractionToGridCol(onePos.xFraction) to fractionToGridRow(onePos.yFraction))
+        assertEquals(0 to 4, fractionToGridCol(twoPos.xFraction) to fractionToGridRow(twoPos.yFraction))
+        assertEquals(3 to 3, fractionToGridCol(threePos.xFraction) to fractionToGridRow(threePos.yFraction))
+    }
+
+    @Test
+    fun `addAppsBottomRightToTopLeftState overflows onto next page cleanly`() {
+        val fullApps = (0 until 20).map { "pkg.full.$it" }
+        val positions = fullApps.mapIndexed { idx, pkg ->
+            pkg to HomeAppPosition(
+                gridColToFraction(idx % HOME_GRID_COLS),
+                gridRowToFraction(idx / HOME_GRID_COLS)
+            )
+        }.toMap()
+        val state = LauncherUiState(
+            isLoading = false,
+            setupCompleted = true,
+            pinnedPackages = fullApps,
+            homeAppPositions = positions,
+            homePageCount = 1
+        )
+
+        val updated = addAppsBottomRightToTopLeftState(
+            state = state,
+            packageNames = listOf("pkg.overflow")
+        )
+
+        assertEquals(2, updated.homePageCount)
+        assertEquals(1, updated.homeAppPages["pkg.overflow"])
+        val overflowPos = updated.homeAppPositions["pkg.overflow"]!!
+        assertEquals(3 to 4, fractionToGridCol(overflowPos.xFraction) to fractionToGridRow(overflowPos.yFraction))
+    }
 }
