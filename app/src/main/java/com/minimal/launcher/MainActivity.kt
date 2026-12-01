@@ -1,0 +1,200 @@
+package com.minimal.launcher
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.Build
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import com.minimal.launcher.data.InstalledApp
+import com.minimal.launcher.ui.AppDrawerScreen
+import com.minimal.launcher.ui.HomeScreen
+import com.minimal.launcher.ui.LauncherViewModel
+import com.minimal.launcher.ui.SettingsScreen
+import com.minimal.launcher.ui.SetupScreen
+import com.minimal.launcher.ui.theme.AccentWhite
+import com.minimal.launcher.ui.theme.MinimalLauncherTheme
+import com.minimal.launcher.ui.theme.PureBlack
+
+private enum class LauncherRoute {
+    HOME,
+    DRAWER,
+    SETTINGS
+}
+
+class MainActivity : ComponentActivity() {
+
+    private val viewModel: LauncherViewModel by viewModels()
+
+    private val defaultLauncherPicker = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) {
+        viewModel.refreshApps()
+    }
+
+    private val packageReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            viewModel.refreshApps()
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_PACKAGE_ADDED)
+            addAction(Intent.ACTION_PACKAGE_REMOVED)
+            addAction(Intent.ACTION_PACKAGE_CHANGED)
+            addDataScheme("package")
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(packageReceiver, filter, RECEIVER_NOT_EXPORTED)
+        } else {
+            registerReceiver(packageReceiver, filter)
+        }
+
+        setContent {
+            MinimalLauncherTheme {
+                val uiState by viewModel.uiState.collectAsState()
+                var currentRoute by remember { mutableStateOf(LauncherRoute.HOME) }
+                var previousRouteBeforeSettings by remember { mutableStateOf(LauncherRoute.HOME) }
+
+                val openSettings: () -> Unit = {
+                    if (currentRoute != LauncherRoute.SETTINGS) {
+                        previousRouteBeforeSettings = currentRoute
+                        currentRoute = LauncherRoute.SETTINGS
+                    }
+                }
+
+                val handleAppLaunch: (InstalledApp) -> Unit = { app ->
+                    if (app.packageName == packageName) {
+                        openSettings()
+                    } else {
+                        viewModel.launchApp(app)
+                    }
+                }
+
+                when {
+                    uiState.isLoading -> {
+                        Surface(modifier = Modifier.fillMaxSize(), color = PureBlack) {
+                            Box(contentAlignment = Alignment.Center) {
+                                CircularProgressIndicator(color = AccentWhite)
+                            }
+                        }
+                    }
+
+                    !uiState.setupCompleted -> {
+                        SetupScreen(
+                            uiState = uiState,
+                            onAddCategory = viewModel::addCategory,
+                            onDeleteCategory = viewModel::deleteCategory,
+                            onAssignApp = viewModel::assignAppToCategory,
+                            onHideApp = viewModel::hideApp,
+                            onAutoCategorizeRemaining = viewModel::autoCategorizeRemaining,
+                            onSetDefaultLauncher = {
+                                defaultLauncherPicker.launch(viewModel.createSetDefaultLauncherIntent())
+                            },
+                            onFinishSetup = {
+                                viewModel.completeSetup()
+                                currentRoute = LauncherRoute.HOME
+                            }
+                        )
+                    }
+
+                    else -> {
+                        BackHandler(enabled = currentRoute != LauncherRoute.HOME) {
+                            currentRoute = when (currentRoute) {
+                                LauncherRoute.SETTINGS -> previousRouteBeforeSettings
+                                LauncherRoute.DRAWER -> {
+                                    viewModel.updateSearchQuery("")
+                                    LauncherRoute.HOME
+                                }
+                                LauncherRoute.HOME -> LauncherRoute.HOME
+                            }
+                        }
+
+                        when (currentRoute) {
+                            LauncherRoute.HOME -> HomeScreen(
+                                uiState = uiState,
+                                onOpenDrawer = { currentRoute = LauncherRoute.DRAWER },
+                                onOpenCategoryInDrawer = { categoryId ->
+                                    if (uiState.expandedCategoryId != categoryId) {
+                                        viewModel.toggleCategoryExpanded(categoryId)
+                                    }
+                                    currentRoute = LauncherRoute.DRAWER
+                                },
+                                onOpenSettings = openSettings,
+                                onLaunchApp = handleAppLaunch,
+                                onUnpinApp = viewModel::togglePin
+                            )
+
+                            LauncherRoute.DRAWER -> AppDrawerScreen(
+                                uiState = uiState,
+                                selfPackageName = packageName,
+                                onBackHome = {
+                                    viewModel.updateSearchQuery("")
+                                    currentRoute = LauncherRoute.HOME
+                                },
+                                onOpenSettings = openSettings,
+                                onSearchQueryChange = viewModel::updateSearchQuery,
+                                onToggleCategory = viewModel::toggleCategoryExpanded,
+                                onLaunchApp = handleAppLaunch,
+                                onAssignCategory = viewModel::assignAppToCategory,
+                                onTogglePin = viewModel::togglePin,
+                                onHideApp = viewModel::hideApp,
+                                onOpenAppInfo = viewModel::openAppInfo,
+                                onUninstallApp = viewModel::requestUninstall
+                            )
+
+                            LauncherRoute.SETTINGS -> SettingsScreen(
+                                uiState = uiState,
+                                onBack = { currentRoute = previousRouteBeforeSettings },
+                                onToggleShowIcons = viewModel::setShowAppIcons,
+                                onToggleAutoLaunchSingle = viewModel::setAutoLaunchSingleResult,
+                                onAddCategory = viewModel::addCategory,
+                                onRenameCategory = viewModel::renameCategory,
+                                onDeleteCategory = viewModel::deleteCategory,
+                                onUnhideApp = viewModel::unhideApp,
+                                onRerunSetup = { viewModel.resetSetup() },
+                                onSetDefaultLauncher = {
+                                    defaultLauncherPicker.launch(viewModel.createSetDefaultLauncherIntent())
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        viewModel.refreshApps()
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        try {
+            unregisterReceiver(packageReceiver)
+        } catch (_: IllegalArgumentException) {
+        }
+    }
+}
