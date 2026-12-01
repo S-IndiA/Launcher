@@ -47,6 +47,7 @@ import com.minimal.launcher.data.AppCategory
 import com.minimal.launcher.data.GestureAction
 import com.minimal.launcher.data.IconPackMode
 import com.minimal.launcher.ui.components.AppIconImage
+import com.minimal.launcher.ui.components.CategoryIcons
 import com.minimal.launcher.ui.components.LauncherWallpaper
 import com.minimal.launcher.ui.components.WallpaperBackground
 import com.minimal.launcher.ui.theme.AccentWhite
@@ -77,6 +78,8 @@ fun SettingsScreen(
     onAddCategory: (String, String) -> Unit,
     onRenameCategory: (String, String) -> Unit,
     onDeleteCategory: (String) -> Unit,
+    onAutoSortUncategorized: () -> Unit,
+    onResetDefaultCategories: () -> Unit,
     onUnhideApp: (String) -> Unit,
     onRerunSetup: () -> Unit,
     onSetDefaultLauncher: () -> Unit
@@ -86,7 +89,42 @@ fun SettingsScreen(
     var showWallpaperPicker by remember { mutableStateOf(false) }
     var showIconPackPicker by remember { mutableStateOf(false) }
     var showHomeAppsPicker by remember { mutableStateOf(false) }
+    var showCategorySubSettings by remember { mutableStateOf(false) }
     var gestureSlotToEdit by remember { mutableStateOf<Pair<String, String>?>(null) }
+
+    if (showCategorySubSettings) {
+        CategorySubSettingsScreen(
+            uiState = uiState,
+            onBack = { showCategorySubSettings = false },
+            onAddCategory = { showAddCategory = true },
+            onRenameCategory = { categoryToRename = it },
+            onDeleteCategory = onDeleteCategory,
+            onAutoSortUncategorized = onAutoSortUncategorized,
+            onResetDefaultCategories = onResetDefaultCategories
+        )
+
+        if (showAddCategory) {
+            AddCategoryDialog(
+                onDismiss = { showAddCategory = false },
+                onConfirm = { name, desc ->
+                    onAddCategory(name, desc)
+                    showAddCategory = false
+                }
+            )
+        }
+
+        categoryToRename?.let { cat ->
+            RenameCategoryDialog(
+                currentName = cat.name,
+                onDismiss = { categoryToRename = null },
+                onConfirm = { newName ->
+                    onRenameCategory(cat.id, newName)
+                    categoryToRename = null
+                }
+            )
+        }
+        return
+    }
 
     val hiddenApps = remember(uiState.installedApps, uiState.hiddenPackages) {
         uiState.installedApps.filter { it.packageName in uiState.hiddenPackages }
@@ -284,27 +322,12 @@ fun SettingsScreen(
 
                 item {
                     Spacer(modifier = Modifier.height(8.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        SectionHeader("CATEGORIES (${uiState.categories.size})")
-                        TextButton(onClick = { showAddCategory = true }) {
-                            Icon(
-                                imageVector = Icons.Outlined.Add,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp),
-                                tint = AccentWhite
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Add", color = AccentWhite)
-                        }
-                    }
+                    SectionHeader("CATEGORIES (${uiState.categories.size})")
                 }
 
-                items(uiState.categories, key = { it.id }) { category ->
+                item {
                     Surface(
+                        onClick = { showCategorySubSettings = true },
                         shape = RoundedCornerShape(12.dp),
                         color = SurfaceDark,
                         border = BorderStroke(1.dp, HairlineBorder)
@@ -312,39 +335,17 @@ fun SettingsScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
+                                Text(text = "Category settings", style = MaterialTheme.typography.bodyLarge)
                                 Text(
-                                    text = category.name,
-                                    style = MaterialTheme.typography.bodyLarge
-                                )
-                                val count = uiState.appsForCategory(category.id).size
-                                Text(
-                                    text = "$count app${if (count == 1) "" else "s"}",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = TextMuted
+                                    text = "${uiState.categories.size} folders · Add, rename, auto-sort, or reset",
+                                    style = MaterialTheme.typography.bodyMedium
                                 )
                             }
-                            IconButton(onClick = { categoryToRename = category }) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Edit,
-                                    contentDescription = "Rename ${category.name}",
-                                    tint = TextSecondary,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                            if (uiState.categories.size > 1) {
-                                IconButton(onClick = { onDeleteCategory(category.id) }) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Close,
-                                        contentDescription = "Delete ${category.name}",
-                                        tint = TextMuted,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
-                            }
+                            Text(text = "Open", style = MaterialTheme.typography.labelMedium, color = AccentWhite)
                         }
                     }
                 }
@@ -849,6 +850,179 @@ private fun GesturePickerDialog(
             }
         }
     )
+}
+
+@Composable
+private fun CategorySubSettingsScreen(
+    uiState: LauncherUiState,
+    onBack: () -> Unit,
+    onAddCategory: () -> Unit,
+    onRenameCategory: (AppCategory) -> Unit,
+    onDeleteCategory: (String) -> Unit,
+    onAutoSortUncategorized: () -> Unit,
+    onResetDefaultCategories: () -> Unit
+) {
+    val sortedCategories = remember(uiState.categories) {
+        uiState.categories.sortedWith(
+            compareBy<AppCategory> { it.id == "other" }.thenBy { it.name.lowercase() }
+        )
+    }
+
+    Surface(
+        modifier = Modifier
+            .fillMaxSize()
+            .systemBarsPadding(),
+        color = PureBlack
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 20.dp, vertical = 14.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(onClick = onBack) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+                        contentDescription = "Back",
+                        tint = TextSecondary
+                    )
+                }
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "Category Settings",
+                    style = MaterialTheme.typography.headlineMedium,
+                    modifier = Modifier.weight(1f)
+                )
+                TextButton(onClick = onAddCategory) {
+                    Icon(
+                        imageVector = Icons.Outlined.Add,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                        tint = AccentWhite
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Add", color = AccentWhite)
+                }
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                item {
+                    SectionHeader("ACTIONS")
+                }
+
+                item {
+                    Surface(
+                        onClick = onAutoSortUncategorized,
+                        shape = RoundedCornerShape(12.dp),
+                        color = SurfaceDark,
+                        border = BorderStroke(1.dp, HairlineBorder)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp)
+                        ) {
+                            Text("Auto-sort uncategorized apps", style = MaterialTheme.typography.bodyLarge)
+                            Text(
+                                text = if (uiState.uncategorizedApps.isEmpty()) {
+                                    "All apps are organized"
+                                } else {
+                                    "${uiState.uncategorizedApps.size} uncategorized app(s) ready to sort"
+                                },
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                        }
+                    }
+                }
+
+                item {
+                    Surface(
+                        onClick = onResetDefaultCategories,
+                        shape = RoundedCornerShape(12.dp),
+                        color = SurfaceDark,
+                        border = BorderStroke(1.dp, HairlineBorder)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp)
+                        ) {
+                            Text("Reset to default categories", style = MaterialTheme.typography.bodyLarge)
+                            Text(
+                                text = "Restore the 16 Google-aligned folders + Other",
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                        }
+                    }
+                }
+
+                item {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    SectionHeader("FOLDERS (${sortedCategories.size})")
+                }
+
+                items(sortedCategories, key = { it.id }) { category ->
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = SurfaceDark,
+                        border = BorderStroke(1.dp, HairlineBorder)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = CategoryIcons.iconFor(category),
+                                contentDescription = category.name,
+                                tint = TextSecondary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(text = category.name, style = MaterialTheme.typography.bodyLarge)
+                                val count = uiState.appsForCategory(category.id).size
+                                Text(
+                                    text = "$count app${if (count == 1) "" else "s"}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = TextMuted
+                                )
+                            }
+                            IconButton(onClick = { onRenameCategory(category) }) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Edit,
+                                    contentDescription = "Rename ${category.name}",
+                                    tint = TextSecondary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            if (uiState.categories.size > 1) {
+                                IconButton(onClick = { onDeleteCategory(category.id) }) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Close,
+                                        contentDescription = "Delete ${category.name}",
+                                        tint = TextMuted,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                item { Spacer(modifier = Modifier.height(20.dp)) }
+            }
+        }
+    }
 }
 
 @Composable

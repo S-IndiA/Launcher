@@ -8,6 +8,7 @@ import com.minimal.launcher.data.AppCategorizer
 import com.minimal.launcher.data.AppCategory
 import com.minimal.launcher.data.AppRepository
 import com.minimal.launcher.data.AppUpdater
+import com.minimal.launcher.data.DefaultCategories
 import com.minimal.launcher.data.GestureAction
 import com.minimal.launcher.data.IconPackMode
 import com.minimal.launcher.data.InstalledApp
@@ -58,7 +59,7 @@ data class LauncherUiState(
     val doubleTapAction: GestureAction = GestureAction.OPEN_SEARCH,
     val swipeLeftAction: GestureAction = GestureAction.NONE,
     val swipeRightAction: GestureAction = GestureAction.NONE,
-    val currentVersionName: String = "0.0.6-beta",
+    val currentVersionName: String = "0.0.7-beta",
     val updateStatus: UpdateUiStatus = UpdateUiStatus.Idle,
     val isDefaultLauncher: Boolean = false,
     val searchQuery: String = "",
@@ -255,6 +256,16 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             )
         }
         persistCurrentState()
+    }
+
+    fun resetCategoriesToDefault() {
+        _uiState.update { state ->
+            state.copy(
+                categories = DefaultCategories.initial,
+                expandedCategoryId = null
+            )
+        }
+        autoCategorizeRemaining()
     }
 
     fun togglePin(packageName: String) {
