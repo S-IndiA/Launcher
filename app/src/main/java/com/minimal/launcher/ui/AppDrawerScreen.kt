@@ -21,11 +21,13 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.ViewList
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Search
@@ -50,10 +52,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.minimal.launcher.data.AppCategory
 import com.minimal.launcher.data.InstalledApp
 import com.minimal.launcher.ui.components.AppIconImage
+import com.minimal.launcher.ui.theme.AccentWhite
 import com.minimal.launcher.ui.theme.HairlineBorder
 import com.minimal.launcher.ui.theme.PureBlack
 import com.minimal.launcher.ui.theme.SurfaceDark
@@ -71,6 +76,8 @@ fun AppDrawerScreen(
     onOpenSettings: () -> Unit,
     onSearchQueryChange: (String) -> Unit,
     onToggleCategory: (String) -> Unit,
+    onToggleGridLayout: () -> Unit,
+    onAutoSortUncategorized: () -> Unit,
     onLaunchApp: (InstalledApp) -> Unit,
     onAssignCategory: (String, String) -> Unit,
     onTogglePin: (String) -> Unit,
@@ -142,6 +149,18 @@ fun AppDrawerScreen(
                         modifier = Modifier.weight(1f)
                     )
 
+                    IconButton(onClick = onToggleGridLayout) {
+                        Icon(
+                            imageVector = if (uiState.useGridLayout) {
+                                Icons.AutoMirrored.Outlined.ViewList
+                            } else {
+                                Icons.Outlined.GridView
+                            },
+                            contentDescription = if (uiState.useGridLayout) "Switch to list" else "Switch to grid",
+                            tint = TextMuted
+                        )
+                    }
+
                     IconButton(onClick = onOpenSettings) {
                         Icon(
                             imageVector = Icons.Outlined.Settings,
@@ -176,6 +195,15 @@ fun AppDrawerScreen(
                                 modifier = Modifier.padding(16.dp)
                             )
                         }
+                    } else if (uiState.useGridLayout) {
+                        items(filteredApps.chunked(4)) { rowApps ->
+                            AppGridRow(
+                                apps = rowApps,
+                                showIcons = uiState.showAppIcons,
+                                onLaunchApp = onLaunchApp,
+                                onLongClickApp = { selectedAppForMenu = it }
+                            )
+                        }
                     } else {
                         items(filteredApps, key = { it.packageName }) { app ->
                             val categoryName = uiState.categories
@@ -208,8 +236,10 @@ fun AppDrawerScreen(
                                 count = uiState.uncategorizedApps.size,
                                 isExpanded = uiState.expandedCategoryId == UNCATEGORIZED_ID,
                                 onToggle = { onToggleCategory(UNCATEGORIZED_ID) },
+                                onAutoSort = onAutoSortUncategorized,
                                 apps = uiState.uncategorizedApps,
                                 showIcons = uiState.showAppIcons,
+                                useGridLayout = uiState.useGridLayout,
                                 selfPackageName = selfPackageName,
                                 onLaunchApp = onLaunchApp,
                                 onLongClickApp = { selectedAppForMenu = it }
@@ -228,6 +258,7 @@ fun AppDrawerScreen(
                                 onToggle = { onToggleCategory(category.id) },
                                 apps = apps,
                                 showIcons = uiState.showAppIcons,
+                                useGridLayout = uiState.useGridLayout,
                                 selfPackageName = selfPackageName,
                                 onLaunchApp = onLaunchApp,
                                 onLongClickApp = { selectedAppForMenu = it }
@@ -348,57 +379,64 @@ private fun CategoryFolderCard(
     count: Int,
     isExpanded: Boolean,
     onToggle: () -> Unit,
+    onAutoSort: (() -> Unit)? = null,
     apps: List<InstalledApp>,
     showIcons: Boolean,
+    useGridLayout: Boolean,
     selfPackageName: String,
     onLaunchApp: (InstalledApp) -> Unit,
     onLongClickApp: (InstalledApp) -> Unit
 ) {
-    Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = SurfaceDark,
-        border = BorderStroke(
-            width = 1.dp,
-            color = if (isExpanded) TextMuted else HairlineBorder
-        )
-    ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Row(
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onToggle)
+                .padding(horizontal = 6.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                color = TextPrimary,
+                modifier = Modifier.weight(1f)
+            )
+            if (onAutoSort != null) {
+                TextButton(onClick = onAutoSort) {
+                    Text("Auto-sort", color = AccentWhite)
+                }
+            }
+            Text(
+                text = count.toString(),
+                style = MaterialTheme.typography.labelMedium,
+                color = TextMuted
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Icon(
+                imageVector = if (isExpanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                contentDescription = if (isExpanded) "Collapse" else "Expand",
+                tint = TextSecondary,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+
+        AnimatedVisibility(visible = isExpanded) {
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable(onClick = onToggle)
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically
+                    .padding(start = 6.dp, end = 6.dp, bottom = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(if (useGridLayout) 10.dp else 0.dp)
             ) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.weight(1f)
-                )
-                Text(
-                    text = count.toString(),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = TextMuted
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Icon(
-                    imageVector = if (isExpanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
-                    contentDescription = if (isExpanded) "Collapse" else "Expand",
-                    tint = TextSecondary,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
-
-            AnimatedVisibility(visible = isExpanded) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 8.dp, end = 8.dp, bottom = 10.dp)
-                ) {
-                    HorizontalDivider(
-                        color = HairlineBorder,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                    )
+                if (useGridLayout) {
+                    apps.chunked(4).forEach { rowApps ->
+                        AppGridRow(
+                            apps = rowApps,
+                            showIcons = showIcons,
+                            onLaunchApp = onLaunchApp,
+                            onLongClickApp = onLongClickApp
+                        )
+                    }
+                } else {
                     apps.forEach { app ->
                         AppDrawerRow(
                             app = app,
@@ -409,6 +447,58 @@ private fun CategoryFolderCard(
                         )
                     }
                 }
+            }
+        }
+
+        HorizontalDivider(color = HairlineBorder.copy(alpha = 0.6f))
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun AppGridRow(
+    apps: List<InstalledApp>,
+    showIcons: Boolean,
+    onLaunchApp: (InstalledApp) -> Unit,
+    onLongClickApp: (InstalledApp) -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        for (i in 0 until 4) {
+            val app = apps.getOrNull(i)
+            if (app != null) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .combinedClickable(
+                            onClick = { onLaunchApp(app) },
+                            onLongClick = { onLongClickApp(app) }
+                        )
+                        .padding(vertical = 8.dp, horizontal = 4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    if (showIcons) {
+                        AppIconImage(
+                            drawable = app.icon,
+                            contentDescription = app.label,
+                            size = 44.dp,
+                            cacheKey = app.packageName
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                    }
+                    Text(
+                        text = app.label,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center
+                    )
+                }
+            } else {
+                Spacer(modifier = Modifier.weight(1f))
             }
         }
     }

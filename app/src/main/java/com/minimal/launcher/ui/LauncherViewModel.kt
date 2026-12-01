@@ -47,7 +47,8 @@ data class LauncherUiState(
     val autoLaunchSingleResult: Boolean = false,
     val bottomAlignedApps: Boolean = false,
     val autoCheckUpdates: Boolean = true,
-    val currentVersionName: String = "1.0.4",
+    val useGridLayout: Boolean = false,
+    val currentVersionName: String = "0.0.1-beta",
     val updateStatus: UpdateUiStatus = UpdateUiStatus.Idle,
     val isDefaultLauncher: Boolean = false,
     val searchQuery: String = "",
@@ -118,6 +119,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     autoLaunchSingleResult = saved.autoLaunchSingleResult,
                     bottomAlignedApps = saved.bottomAlignedApps,
                     autoCheckUpdates = saved.autoCheckUpdates,
+                    useGridLayout = saved.useGridLayout,
                     currentVersionName = updater.currentVersionName(),
                     isDefaultLauncher = isDefault
                 )
@@ -279,6 +281,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         persistCurrentState()
     }
 
+    fun setUseGridLayout(enabled: Boolean) {
+        _uiState.update { it.copy(useGridLayout = enabled) }
+        persistCurrentState()
+    }
+
     fun setAutoCheckUpdates(enabled: Boolean) {
         _uiState.update { it.copy(autoCheckUpdates = enabled) }
         persistCurrentState()
@@ -376,7 +383,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             showAppIcons = s.showAppIcons,
             autoLaunchSingleResult = s.autoLaunchSingleResult,
             bottomAlignedApps = s.bottomAlignedApps,
-            autoCheckUpdates = s.autoCheckUpdates
+            autoCheckUpdates = s.autoCheckUpdates,
+            useGridLayout = s.useGridLayout
         )
         viewModelScope.launch(Dispatchers.IO) {
             storage.save(data)

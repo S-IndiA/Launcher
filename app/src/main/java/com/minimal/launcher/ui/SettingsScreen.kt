@@ -55,6 +55,7 @@ fun SettingsScreen(
     onToggleShowIcons: (Boolean) -> Unit,
     onToggleAutoLaunchSingle: (Boolean) -> Unit,
     onToggleBottomAlignedApps: (Boolean) -> Unit,
+    onToggleGridLayout: (Boolean) -> Unit,
     onToggleAutoCheckUpdates: (Boolean) -> Unit,
     onCheckForUpdates: () -> Unit,
     onDownloadAndInstallUpdate: () -> Unit,
@@ -135,6 +136,15 @@ fun SettingsScreen(
                         subtitle = "Places apps, folders, and search within easy thumb reach",
                         checked = uiState.bottomAlignedApps,
                         onCheckedChange = onToggleBottomAlignedApps
+                    )
+                }
+
+                item {
+                    SettingToggleCard(
+                        title = "Grid layout in app drawer",
+                        subtitle = "Switch between compact 4-column grid and clean list",
+                        checked = uiState.useGridLayout,
+                        onCheckedChange = onToggleGridLayout
                     )
                 }
 

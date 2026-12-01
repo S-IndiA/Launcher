@@ -117,9 +117,7 @@ class MainActivity : ComponentActivity() {
                             uiState = uiState,
                             onAddCategory = viewModel::addCategory,
                             onDeleteCategory = viewModel::deleteCategory,
-                            onAssignApp = viewModel::assignAppToCategory,
-                            onHideApp = viewModel::hideApp,
-                            onAutoCategorizeRemaining = viewModel::autoCategorizeRemaining,
+                            onAutoCategorizeAll = viewModel::autoCategorizeRemaining,
                             onSetDefaultLauncher = {
                                 defaultLauncherPicker.launch(viewModel.createSetDefaultLauncherIntent())
                             },
@@ -167,6 +165,8 @@ class MainActivity : ComponentActivity() {
                                 onOpenSettings = openSettings,
                                 onSearchQueryChange = viewModel::updateSearchQuery,
                                 onToggleCategory = viewModel::toggleCategoryExpanded,
+                                onToggleGridLayout = { viewModel.setUseGridLayout(!uiState.useGridLayout) },
+                                onAutoSortUncategorized = viewModel::autoCategorizeRemaining,
                                 onLaunchApp = handleAppLaunch,
                                 onAssignCategory = viewModel::assignAppToCategory,
                                 onTogglePin = viewModel::togglePin,
@@ -181,6 +181,7 @@ class MainActivity : ComponentActivity() {
                                 onToggleShowIcons = viewModel::setShowAppIcons,
                                 onToggleAutoLaunchSingle = viewModel::setAutoLaunchSingleResult,
                                 onToggleBottomAlignedApps = viewModel::setBottomAlignedApps,
+                                onToggleGridLayout = viewModel::setUseGridLayout,
                                 onToggleAutoCheckUpdates = viewModel::setAutoCheckUpdates,
                                 onCheckForUpdates = { viewModel.checkForUpdates(manual = true) },
                                 onDownloadAndInstallUpdate = viewModel::downloadAndInstallUpdate,

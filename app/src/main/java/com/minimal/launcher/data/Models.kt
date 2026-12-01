@@ -35,5 +35,6 @@ data class LauncherStateData(
     val showAppIcons: Boolean,
     val autoLaunchSingleResult: Boolean,
     val bottomAlignedApps: Boolean = false,
-    val autoCheckUpdates: Boolean = true
+    val autoCheckUpdates: Boolean = true,
+    val useGridLayout: Boolean = false
 )

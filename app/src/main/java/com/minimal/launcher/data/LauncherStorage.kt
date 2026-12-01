@@ -20,6 +20,7 @@ class LauncherStorage(context: Context) {
         val autoLaunchSingle = prefs.getBoolean(KEY_AUTO_LAUNCH_SINGLE, false)
         val bottomAlignedApps = prefs.getBoolean(KEY_BOTTOM_ALIGNED_APPS, false)
         val autoCheckUpdates = prefs.getBoolean(KEY_AUTO_CHECK_UPDATES, true)
+        val useGridLayout = prefs.getBoolean(KEY_USE_GRID_LAYOUT, false)
 
         val categories = parseCategories(prefs.getString(KEY_CATEGORIES, null))
             .ifEmpty { DefaultCategories.initial }
@@ -37,7 +38,8 @@ class LauncherStorage(context: Context) {
             showAppIcons = showAppIcons,
             autoLaunchSingleResult = autoLaunchSingle,
             bottomAlignedApps = bottomAlignedApps,
-            autoCheckUpdates = autoCheckUpdates
+            autoCheckUpdates = autoCheckUpdates,
+            useGridLayout = useGridLayout
         )
     }
 
@@ -48,6 +50,7 @@ class LauncherStorage(context: Context) {
             .putBoolean(KEY_AUTO_LAUNCH_SINGLE, state.autoLaunchSingleResult)
             .putBoolean(KEY_BOTTOM_ALIGNED_APPS, state.bottomAlignedApps)
             .putBoolean(KEY_AUTO_CHECK_UPDATES, state.autoCheckUpdates)
+            .putBoolean(KEY_USE_GRID_LAYOUT, state.useGridLayout)
             .putString(KEY_CATEGORIES, serializeCategories(state.categories))
             .putString(KEY_ASSIGNMENTS, serializeStringMap(state.assignments))
             .putString(KEY_PINNED, serializeStringList(state.pinnedPackages))
@@ -144,6 +147,7 @@ class LauncherStorage(context: Context) {
         private const val KEY_AUTO_LAUNCH_SINGLE = "auto_launch_single"
         private const val KEY_BOTTOM_ALIGNED_APPS = "bottom_aligned_apps"
         private const val KEY_AUTO_CHECK_UPDATES = "auto_check_updates"
+        private const val KEY_USE_GRID_LAYOUT = "use_grid_layout"
         private const val KEY_CATEGORIES = "categories"
         private const val KEY_ASSIGNMENTS = "assignments"
         private const val KEY_PINNED = "pinned_packages"
