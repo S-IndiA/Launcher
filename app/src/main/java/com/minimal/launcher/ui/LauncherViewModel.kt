@@ -7,9 +7,11 @@ import androidx.lifecycle.viewModelScope
 import com.minimal.launcher.data.AppCategorizer
 import com.minimal.launcher.data.AppCategory
 import com.minimal.launcher.data.AppRepository
+import com.minimal.launcher.data.AppUpdater
 import com.minimal.launcher.data.InstalledApp
 import com.minimal.launcher.data.LauncherStateData
 import com.minimal.launcher.data.LauncherStorage
+import com.minimal.launcher.data.UpdateCheckResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -18,6 +20,20 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
+
+sealed interface UpdateUiStatus {
+    data object Idle : UpdateUiStatus
+    data object Checking : UpdateUiStatus
+    data object UpToDate : UpdateUiStatus
+    data class Available(
+        val version: String,
+        val downloadUrl: String,
+        val releaseNotes: String
+    ) : UpdateUiStatus
+    data class Downloading(val progressPercent: Int) : UpdateUiStatus
+    data object NeedsInstallPermission : UpdateUiStatus
+    data class Error(val message: String) : UpdateUiStatus
+}
 
 data class LauncherUiState(
     val isLoading: Boolean = true,
@@ -30,6 +46,9 @@ data class LauncherUiState(
     val showAppIcons: Boolean = true,
     val autoLaunchSingleResult: Boolean = false,
     val bottomAlignedApps: Boolean = false,
+    val autoCheckUpdates: Boolean = true,
+    val currentVersionName: String = "1.0.4",
+    val updateStatus: UpdateUiStatus = UpdateUiStatus.Idle,
     val isDefaultLauncher: Boolean = false,
     val searchQuery: String = "",
     val expandedCategoryId: String? = null
@@ -71,6 +90,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     private val storage = LauncherStorage(application)
     private val repository = AppRepository(application)
+    private val updater = AppUpdater(application)
 
     private val _uiState = MutableStateFlow(LauncherUiState())
     val uiState: StateFlow<LauncherUiState> = _uiState.asStateFlow()
@@ -97,8 +117,14 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     showAppIcons = saved.showAppIcons,
                     autoLaunchSingleResult = saved.autoLaunchSingleResult,
                     bottomAlignedApps = saved.bottomAlignedApps,
+                    autoCheckUpdates = saved.autoCheckUpdates,
+                    currentVersionName = updater.currentVersionName(),
                     isDefaultLauncher = isDefault
                 )
+            }
+
+            if (saved.autoCheckUpdates) {
+                checkForUpdates(manual = false)
             }
         }
     }
@@ -253,6 +279,68 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         persistCurrentState()
     }
 
+    fun setAutoCheckUpdates(enabled: Boolean) {
+        _uiState.update { it.copy(autoCheckUpdates = enabled) }
+        persistCurrentState()
+        if (enabled) {
+            checkForUpdates(manual = false)
+        }
+    }
+
+    fun checkForUpdates(manual: Boolean = true) {
+        val currentStatus = _uiState.value.updateStatus
+        if (currentStatus is UpdateUiStatus.Checking || currentStatus is UpdateUiStatus.Downloading) {
+            return
+        }
+        viewModelScope.launch {
+            if (manual) {
+                _uiState.update { it.copy(updateStatus = UpdateUiStatus.Checking) }
+            }
+            val result = withContext(Dispatchers.IO) {
+                updater.checkForUpdate(_uiState.value.currentVersionName)
+            }
+            _uiState.update { state ->
+                val nextStatus = when (result) {
+                    is UpdateCheckResult.UpToDate ->
+                        if (manual) UpdateUiStatus.UpToDate else UpdateUiStatus.Idle
+                    is UpdateCheckResult.UpdateAvailable ->
+                        UpdateUiStatus.Available(result.version, result.downloadUrl, result.releaseNotes)
+                    is UpdateCheckResult.Error ->
+                        if (manual) UpdateUiStatus.Error(result.message) else UpdateUiStatus.Idle
+                }
+                state.copy(updateStatus = nextStatus)
+            }
+        }
+    }
+
+    fun downloadAndInstallUpdate() {
+        val available = _uiState.value.updateStatus as? UpdateUiStatus.Available ?: return
+        val context = getApplication<Application>()
+
+        if (!updater.canInstallPackages()) {
+            _uiState.update { it.copy(updateStatus = UpdateUiStatus.NeedsInstallPermission) }
+            context.startActivity(updater.createUnknownSourcesSettingsIntent())
+            return
+        }
+
+        viewModelScope.launch {
+            _uiState.update { it.copy(updateStatus = UpdateUiStatus.Downloading(0)) }
+            try {
+                val apkFile = withContext(Dispatchers.IO) {
+                    updater.downloadApk(available.downloadUrl) { progress ->
+                        _uiState.update { it.copy(updateStatus = UpdateUiStatus.Downloading(progress)) }
+                    }
+                }
+                _uiState.update { it.copy(updateStatus = available) }
+                context.startActivity(updater.createInstallIntent(apkFile))
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(updateStatus = UpdateUiStatus.Error(e.message ?: "Download failed"))
+                }
+            }
+        }
+    }
+
     fun completeSetup() {
         _uiState.update { it.copy(setupCompleted = true) }
         persistCurrentState()
@@ -287,7 +375,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             hiddenPackages = s.hiddenPackages,
             showAppIcons = s.showAppIcons,
             autoLaunchSingleResult = s.autoLaunchSingleResult,
-            bottomAlignedApps = s.bottomAlignedApps
+            bottomAlignedApps = s.bottomAlignedApps,
+            autoCheckUpdates = s.autoCheckUpdates
         )
         viewModelScope.launch(Dispatchers.IO) {
             storage.save(data)

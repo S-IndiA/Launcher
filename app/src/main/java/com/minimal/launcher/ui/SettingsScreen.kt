@@ -24,6 +24,7 @@ import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -54,6 +55,9 @@ fun SettingsScreen(
     onToggleShowIcons: (Boolean) -> Unit,
     onToggleAutoLaunchSingle: (Boolean) -> Unit,
     onToggleBottomAlignedApps: (Boolean) -> Unit,
+    onToggleAutoCheckUpdates: (Boolean) -> Unit,
+    onCheckForUpdates: () -> Unit,
+    onDownloadAndInstallUpdate: () -> Unit,
     onAddCategory: (String, String) -> Unit,
     onRenameCategory: (String, String) -> Unit,
     onDeleteCategory: (String) -> Unit,
@@ -226,6 +230,92 @@ fun SettingsScreen(
                                 TextButton(onClick = { onUnhideApp(app.packageName) }) {
                                     Text("Unhide", color = AccentWhite)
                                 }
+                            }
+                        }
+                    }
+                }
+
+                item {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    SectionHeader("UPDATES (GITHUB)")
+                }
+
+                item {
+                    SettingToggleCard(
+                        title = "Auto-check for updates",
+                        subtitle = "Check GitHub Releases on launch",
+                        checked = uiState.autoCheckUpdates,
+                        onCheckedChange = onToggleAutoCheckUpdates
+                    )
+                }
+
+                item {
+                    val status = uiState.updateStatus
+                    val (title, subtitle, onClick) = when (status) {
+                        is UpdateUiStatus.Idle -> Triple(
+                            "Check for updates",
+                            "Installed: v${uiState.currentVersionName}",
+                            onCheckForUpdates
+                        )
+                        is UpdateUiStatus.Checking -> Triple(
+                            "Checking GitHub Releases...",
+                            "Installed: v${uiState.currentVersionName}",
+                            {}
+                        )
+                        is UpdateUiStatus.UpToDate -> Triple(
+                            "You're up to date",
+                            "v${uiState.currentVersionName} is the latest release",
+                            onCheckForUpdates
+                        )
+                        is UpdateUiStatus.Available -> Triple(
+                            "Update available: ${status.version}",
+                            "Tap to download and install from GitHub",
+                            onDownloadAndInstallUpdate
+                        )
+                        is UpdateUiStatus.Downloading -> Triple(
+                            "Downloading update... ${status.progressPercent}%",
+                            "Preparing Foldr-Launcher.apk",
+                            {}
+                        )
+                        is UpdateUiStatus.NeedsInstallPermission -> Triple(
+                            "Allow app installs",
+                            "Enable \"Install unknown apps\" for Foldr, then tap again",
+                            onCheckForUpdates
+                        )
+                        is UpdateUiStatus.Error -> Triple(
+                            "Update check failed",
+                            "${status.message} · Tap to retry",
+                            onCheckForUpdates
+                        )
+                    }
+
+                    Surface(
+                        onClick = onClick,
+                        shape = RoundedCornerShape(12.dp),
+                        color = SurfaceDark,
+                        border = BorderStroke(
+                            width = 1.dp,
+                            color = if (status is UpdateUiStatus.Available) AccentWhite.copy(alpha = 0.6f) else HairlineBorder
+                        )
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp)
+                        ) {
+                            Text(text = title, style = MaterialTheme.typography.bodyLarge)
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(text = subtitle, style = MaterialTheme.typography.bodyMedium)
+                            if (status is UpdateUiStatus.Downloading) {
+                                Spacer(modifier = Modifier.height(10.dp))
+                                LinearProgressIndicator(
+                                    progress = { status.progressPercent / 100f },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(3.dp),
+                                    color = AccentWhite,
+                                    trackColor = HairlineBorder
+                                )
                             }
                         }
                     }
