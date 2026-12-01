@@ -89,6 +89,14 @@ enum class FolderSortMode(val id: String, val title: String) {
 }
 
 /**
+ * Normalized (0f..1f) free-placement coordinates for a Home screen app icon.
+ */
+data class HomeAppPosition(
+    val xFraction: Float,
+    val yFraction: Float
+)
+
+/**
  * Represents an AppWidget placed on a specific Home screen page.
  */
 data class HomeWidgetItem(
@@ -134,5 +142,8 @@ data class LauncherStateData(
     val showHomeApps: Boolean = true,
     val useHomeSubgrid: Boolean = false,
     val allowHomeOverlap: Boolean = false,
-    val autoAddNewAppsToHome: Boolean = true
+    val autoAddNewAppsToHome: Boolean = true,
+    val homeFreeMode: Boolean = false,
+    val homeAppPositions: Map<String, HomeAppPosition> = emptyMap(),
+    val useDrawerFolders: Boolean = false
 )

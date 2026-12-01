@@ -517,6 +517,25 @@ fun AppDrawerScreen(
                             }
                         }
                     }
+                } else if (!uiState.useDrawerFolders) {
+                    val normalApps = remember(uiState.visibleApps) {
+                        uiState.visibleApps.sortedBy { it.label.lowercase() }
+                    }
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(12.dp, listAlignment)
+                    ) {
+                        items(normalApps.chunked(4)) { rowApps ->
+                            AppGridRow(
+                                apps = rowApps,
+                                showIcons = uiState.showAppIcons,
+                                iconSize = uiState.drawerIconSizeDp.dp,
+                                onLaunchApp = onLaunchApp,
+                                onLongClickApp = { selectedAppForMenu = it }
+                            )
+                        }
+                    }
                 } else {
                     val sortedCategories = when (uiState.folderSortMode) {
                         FolderSortMode.ALPHABETICAL -> uiState.categories.sortedWith(

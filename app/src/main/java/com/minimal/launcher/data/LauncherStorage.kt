@@ -45,6 +45,9 @@ class LauncherStorage(context: Context) {
         val useHomeSubgrid = prefs.getBoolean(KEY_USE_HOME_SUBGRID, false)
         val allowHomeOverlap = prefs.getBoolean(KEY_ALLOW_HOME_OVERLAP, false)
         val autoAddNewAppsToHome = prefs.getBoolean(KEY_AUTO_ADD_NEW_APPS_HOME, true)
+        val homeFreeMode = prefs.getBoolean(KEY_HOME_FREE_MODE, false)
+        val homeAppPositions = parseHomeAppPositions(prefs.getString(KEY_HOME_APP_POSITIONS, null))
+        val useDrawerFolders = prefs.getBoolean(KEY_USE_DRAWER_FOLDERS, false)
 
         val categories = parseCategories(prefs.getString(KEY_CATEGORIES, null))
             .ifEmpty { DefaultCategories.initial }
@@ -89,7 +92,10 @@ class LauncherStorage(context: Context) {
             showHomeApps = showHomeApps,
             useHomeSubgrid = useHomeSubgrid,
             allowHomeOverlap = allowHomeOverlap,
-            autoAddNewAppsToHome = autoAddNewAppsToHome
+            autoAddNewAppsToHome = autoAddNewAppsToHome,
+            homeFreeMode = homeFreeMode,
+            homeAppPositions = homeAppPositions,
+            useDrawerFolders = useDrawerFolders
         )
     }
 
@@ -125,6 +131,9 @@ class LauncherStorage(context: Context) {
             .putBoolean(KEY_USE_HOME_SUBGRID, state.useHomeSubgrid)
             .putBoolean(KEY_ALLOW_HOME_OVERLAP, state.allowHomeOverlap)
             .putBoolean(KEY_AUTO_ADD_NEW_APPS_HOME, state.autoAddNewAppsToHome)
+            .putBoolean(KEY_HOME_FREE_MODE, state.homeFreeMode)
+            .putString(KEY_HOME_APP_POSITIONS, serializeHomeAppPositions(state.homeAppPositions))
+            .putBoolean(KEY_USE_DRAWER_FOLDERS, state.useDrawerFolders)
             .putString(KEY_CATEGORIES, serializeCategories(state.categories))
             .putString(KEY_ASSIGNMENTS, serializeStringMap(state.assignments))
             .putString(KEY_PINNED, serializeStringList(state.pinnedPackages))
@@ -269,6 +278,39 @@ class LauncherStorage(context: Context) {
         return array.toString()
     }
 
+    private fun parseHomeAppPositions(raw: String?): Map<String, HomeAppPosition> {
+        if (raw.isNullOrBlank()) return emptyMap()
+        return try {
+            val obj = JSONObject(raw)
+            buildMap {
+                val keys = obj.keys()
+                while (keys.hasNext()) {
+                    val pkg = keys.next()
+                    val pos = obj.optJSONObject(pkg) ?: continue
+                    val x = pos.optDouble("x", 0.0).toFloat().coerceIn(0f, 1f)
+                    val y = pos.optDouble("y", 0.0).toFloat().coerceIn(0f, 1f)
+                    put(pkg, HomeAppPosition(xFraction = x, yFraction = y))
+                }
+            }
+        } catch (_: Exception) {
+            emptyMap()
+        }
+    }
+
+    private fun serializeHomeAppPositions(positions: Map<String, HomeAppPosition>): String {
+        val obj = JSONObject()
+        positions.forEach { (pkg, pos) ->
+            obj.put(
+                pkg,
+                JSONObject().apply {
+                    put("x", pos.xFraction.coerceIn(0f, 1f).toDouble())
+                    put("y", pos.yFraction.coerceIn(0f, 1f).toDouble())
+                }
+            )
+        }
+        return obj.toString()
+    }
+
     fun getLastNotifiedVersion(): String? = prefs.getString(KEY_LAST_NOTIFIED_VERSION, null)
 
     fun setLastNotifiedVersion(version: String) {
@@ -315,6 +357,9 @@ class LauncherStorage(context: Context) {
         private const val KEY_USE_HOME_SUBGRID = "use_home_subgrid"
         private const val KEY_ALLOW_HOME_OVERLAP = "allow_home_overlap"
         private const val KEY_AUTO_ADD_NEW_APPS_HOME = "auto_add_new_apps_home"
+        private const val KEY_HOME_FREE_MODE = "home_free_mode"
+        private const val KEY_HOME_APP_POSITIONS = "home_app_positions"
+        private const val KEY_USE_DRAWER_FOLDERS = "use_drawer_folders"
         private const val KEY_LAST_NOTIFIED_VERSION = "last_notified_version"
         private const val KEY_KNOWN_PACKAGES = "known_installed_packages"
         private const val KEY_CATEGORIES = "categories"

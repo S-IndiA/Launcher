@@ -91,6 +91,7 @@ fun SettingsScreen(
     uiState: LauncherUiState,
     onBack: () -> Unit,
     onToggleShowIcons: (Boolean) -> Unit,
+    onToggleUseDrawerFolders: (Boolean) -> Unit,
     onToggleBottomAlignedApps: (Boolean) -> Unit,
     onDrawerTransparencyChange: (Int) -> Unit,
     onFolderTransparencyChange: (Int) -> Unit,
@@ -113,6 +114,7 @@ fun SettingsScreen(
     onToggleShowHomeApps: (Boolean) -> Unit,
     onToggleUseHomeSubgrid: (Boolean) -> Unit,
     onToggleAllowHomeOverlap: (Boolean) -> Unit,
+    onToggleHomeFreeMode: (Boolean) -> Unit,
     onToggleAutoAddNewApps: (Boolean) -> Unit,
     onSetGestureAction: (String, GestureAction) -> Unit,
     onToggleAutoCheckUpdates: (Boolean) -> Unit,
@@ -371,6 +373,14 @@ fun SettingsScreen(
                                 minDp = 25,
                                 maxDp = 64,
                                 onSizeChange = onDrawerIconSizeChange
+                            )
+                        }
+                        item {
+                            SettingToggleCard(
+                                title = "Use category folders",
+                                subtitle = "Group apps into folders (off = normal alphabetical grid)",
+                                checked = uiState.useDrawerFolders,
+                                onCheckedChange = onToggleUseDrawerFolders
                             )
                         }
                         item {
@@ -682,6 +692,14 @@ fun SettingsScreen(
                                 subtitle = "Turn off to hide the main apps list/grid on Home",
                                 checked = uiState.showHomeApps,
                                 onCheckedChange = onToggleShowHomeApps
+                            )
+                        }
+                        item {
+                            SettingToggleCard(
+                                title = "Free placement mode",
+                                subtitle = "Drag & place Home apps anywhere on the screen",
+                                checked = uiState.homeFreeMode,
+                                onCheckedChange = onToggleHomeFreeMode
                             )
                         }
                         item {

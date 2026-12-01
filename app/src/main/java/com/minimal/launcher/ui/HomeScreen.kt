@@ -75,6 +75,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.minimal.launcher.data.GestureAction
+import com.minimal.launcher.data.HomeAppPosition
 import com.minimal.launcher.data.HomeWidgetItem
 import com.minimal.launcher.data.InstalledApp
 import com.minimal.launcher.ui.components.AppIconImage
@@ -108,6 +109,8 @@ fun HomeScreen(
     onOpenAppInfo: (String) -> Unit,
     onMoveHomeApp: (Int, Int) -> Unit,
     onMoveHomeAppToPage: (String, Int) -> Unit,
+    onSetHomeAppPosition: (String, Float, Float) -> Unit = { _, _, _ -> },
+    onToggleHomeFreeMode: (Boolean) -> Unit = {},
     onMoveWidgetToPage: (Int, Int) -> Unit,
     onAutoFillDock: () -> Unit,
     onAddWidgetForPage: (Int) -> Unit,
@@ -576,7 +579,77 @@ fun HomeScreen(
                     }
                 }
 
-                if (uiState.allowHomeOverlap) {
+                if (uiState.homeFreeMode) {
+                    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                        val density = androidx.compose.ui.platform.LocalDensity.current
+                        val maxWidthPx = with(density) { maxWidth.toPx() }
+                        val maxHeightPx = with(density) { maxHeight.toPx() }
+                        val itemWidthDp = (homeIconSize + 36.dp).coerceAtLeast(72.dp)
+                        val itemHeightDp = (homeIconSize + 38.dp).coerceAtLeast(74.dp)
+                        val itemWidthPx = with(density) { itemWidthDp.toPx() }
+                        val itemHeightPx = with(density) { itemHeightDp.toPx() }
+
+                        if (pageWidgets.isNotEmpty()) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .align(Alignment.TopCenter)
+                                    .padding(top = 8.dp)
+                            ) {
+                                widgetsBlock()
+                            }
+                        }
+
+                        if (shouldShowApps) {
+                            pageApps.forEachIndexed { idx, app ->
+                                val savedPos = uiState.homeAppPositions[app.packageName]
+                                    ?: HomeAppPosition(
+                                        xFraction = ((idx % 4) / 3f).coerceIn(0f, 1f),
+                                        yFraction = ((idx / 4) * 0.22f + 0.04f).coerceIn(0f, 1f)
+                                    )
+                                FreeHomeAppItem(
+                                    app = app,
+                                    showIcon = uiState.showAppIcons,
+                                    iconSize = homeIconSize,
+                                    itemWidth = itemWidthDp,
+                                    xFraction = savedPos.xFraction,
+                                    yFraction = savedPos.yFraction,
+                                    maxWidthPx = maxWidthPx,
+                                    maxHeightPx = maxHeightPx,
+                                    itemWidthPx = itemWidthPx,
+                                    itemHeightPx = itemHeightPx,
+                                    arranging = arrangingApps,
+                                    canMovePage = pageCount > 1,
+                                    onClick = { onLaunchApp(app) },
+                                    onLongClick = { selectedHomeAppForMenu = app },
+                                    onDragActiveChange = { isDraggingHomeItem = it },
+                                    onSavePosition = { xf, yf ->
+                                        onSetHomeAppPosition(app.packageName, xf, yf)
+                                    },
+                                    onMovePage = { delta, clampedXFraction, clampedYFraction ->
+                                        val target = (pageIndex + delta).coerceIn(0, pageCount - 1)
+                                        if (target != pageIndex) {
+                                            onSetHomeAppPosition(app.packageName, clampedXFraction, clampedYFraction)
+                                            onMoveHomeAppToPage(app.packageName, target)
+                                            scope.launch { pagerState.animateScrollToPage(target) }
+                                        }
+                                    }
+                                )
+                            }
+                        } else if (pageIndex > 0 && pageWidgets.isEmpty()) {
+                            Box(
+                                modifier = Modifier.fillMaxSize(),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "Long-press anywhere to add widgets",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = TextMuted
+                                )
+                            }
+                        }
+                    }
+                } else if (uiState.allowHomeOverlap) {
                     Box(modifier = Modifier.fillMaxSize()) {
                         if (pageWidgets.isNotEmpty()) {
                             Box(
@@ -776,6 +849,14 @@ fun HomeScreen(
                         }
                     )
                 }
+                HomeMenuRow(
+                    icon = Icons.Outlined.DragIndicator,
+                    label = "Free placement mode: ${if (uiState.homeFreeMode) "On" else "Off"}",
+                    onClick = {
+                        onToggleHomeFreeMode(!uiState.homeFreeMode)
+                        showHomeMenuSheet = false
+                    }
+                )
                 HomeMenuRow(
                     icon = Icons.Outlined.Add,
                     label = "Add Home page",
@@ -1015,6 +1096,133 @@ private suspend fun PointerInputScope.detectTapLongPressOrDrag(
                 onDrag(delta.x, delta.y)
             }
         }
+    }
+}
+
+@Composable
+private fun FreeHomeAppItem(
+    app: InstalledApp,
+    showIcon: Boolean,
+    iconSize: androidx.compose.ui.unit.Dp,
+    itemWidth: androidx.compose.ui.unit.Dp,
+    xFraction: Float,
+    yFraction: Float,
+    maxWidthPx: Float,
+    maxHeightPx: Float,
+    itemWidthPx: Float,
+    itemHeightPx: Float,
+    arranging: Boolean,
+    canMovePage: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    onDragActiveChange: (Boolean) -> Unit,
+    onSavePosition: (Float, Float) -> Unit,
+    onMovePage: (Int, Float, Float) -> Unit
+) {
+    val availableW = (maxWidthPx - itemWidthPx).coerceAtLeast(1f)
+    val availableH = (maxHeightPx - itemHeightPx).coerceAtLeast(1f)
+    val baseX = (xFraction * availableW).coerceIn(0f, availableW)
+    val baseY = (yFraction * availableH).coerceIn(0f, availableH)
+
+    var dragX by remember(app.packageName, xFraction) { mutableFloatStateOf(0f) }
+    var dragY by remember(app.packageName, yFraction) { mutableFloatStateOf(0f) }
+    val haptic = LocalHapticFeedback.current
+
+    val finishFreeDrag = {
+        val nextX = baseX + dragX
+        val nextY = baseY + dragY
+        val newYf = (nextY / availableH).coerceIn(0f, 1f)
+        if (canMovePage && nextX < -itemWidthPx * 0.35f) {
+            onMovePage(-1, 0.9f, newYf)
+        } else if (canMovePage && nextX > maxWidthPx - itemWidthPx * 0.65f) {
+            onMovePage(1, 0.1f, newYf)
+        } else {
+            val newXf = (nextX / availableW).coerceIn(0f, 1f)
+            onSavePosition(newXf, newYf)
+        }
+        dragX = 0f
+        dragY = 0f
+    }
+
+    Column(
+        modifier = Modifier
+            .width(itemWidth)
+            .offset {
+                IntOffset(
+                    (baseX + dragX).roundToInt(),
+                    (baseY + dragY).roundToInt()
+                )
+            }
+            .then(
+                if (arranging) {
+                    Modifier.pointerInput(app.packageName, baseX, baseY, canMovePage) {
+                        detectDragGestures(
+                            onDragStart = { onDragActiveChange(true) },
+                            onDragEnd = {
+                                onDragActiveChange(false)
+                                finishFreeDrag()
+                            },
+                            onDragCancel = {
+                                onDragActiveChange(false)
+                                dragX = 0f
+                                dragY = 0f
+                            },
+                            onDrag = { change, dragAmount ->
+                                change.consume()
+                                dragX += dragAmount.x
+                                dragY += dragAmount.y
+                            }
+                        )
+                    }
+                } else {
+                    Modifier.pointerInput(app.packageName, baseX, baseY, canMovePage) {
+                        detectTapLongPressOrDrag(
+                            onTap = onClick,
+                            onLongPressArmed = {
+                                onDragActiveChange(true)
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            },
+                            onLongPressRelease = {
+                                onDragActiveChange(false)
+                                onLongClick()
+                            },
+                            onDrag = { dx, dy ->
+                                dragX += dx
+                                dragY += dy
+                            },
+                            onDragEnd = {
+                                onDragActiveChange(false)
+                                finishFreeDrag()
+                            },
+                            onDragCancel = {
+                                onDragActiveChange(false)
+                                dragX = 0f
+                                dragY = 0f
+                            }
+                        )
+                    }
+                }
+            )
+            .padding(vertical = 6.dp, horizontal = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        if (showIcon) {
+            AppIconImage(
+                drawable = app.icon,
+                contentDescription = app.label,
+                size = iconSize,
+                cacheKey = app.packageName
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+        }
+        Text(
+            text = app.label,
+            style = MaterialTheme.typography.labelMedium,
+            color = TextPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center
+        )
     }
 }
 

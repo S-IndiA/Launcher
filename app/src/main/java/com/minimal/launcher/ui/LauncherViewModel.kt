@@ -12,6 +12,7 @@ import com.minimal.launcher.data.DefaultCategories
 import com.minimal.launcher.data.DrawerBackgroundMode
 import com.minimal.launcher.data.FolderSortMode
 import com.minimal.launcher.data.GestureAction
+import com.minimal.launcher.data.HomeAppPosition
 import com.minimal.launcher.data.HomeWidgetItem
 import com.minimal.launcher.data.IconPackManager
 import com.minimal.launcher.data.IconPackMode
@@ -83,7 +84,10 @@ data class LauncherUiState(
     val useHomeSubgrid: Boolean = false,
     val allowHomeOverlap: Boolean = false,
     val autoAddNewAppsToHome: Boolean = true,
-    val currentVersionName: String = "0.0.20-beta",
+    val homeFreeMode: Boolean = false,
+    val homeAppPositions: Map<String, HomeAppPosition> = emptyMap(),
+    val useDrawerFolders: Boolean = false,
+    val currentVersionName: String = "0.0.21-beta",
     val updateStatus: UpdateUiStatus = UpdateUiStatus.Idle,
     val isDefaultLauncher: Boolean = false,
     val searchQuery: String = "",
@@ -201,6 +205,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     useHomeSubgrid = saved.useHomeSubgrid,
                     allowHomeOverlap = saved.allowHomeOverlap,
                     autoAddNewAppsToHome = saved.autoAddNewAppsToHome,
+                    homeFreeMode = saved.homeFreeMode,
+                    homeAppPositions = saved.homeAppPositions,
+                    useDrawerFolders = saved.useDrawerFolders,
                     currentVersionName = updater.currentVersionName(),
                     isDefaultLauncher = isDefault
                 )
@@ -653,6 +660,32 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         persistCurrentState()
     }
 
+    fun setHomeFreeMode(enabled: Boolean) {
+        _uiState.update { it.copy(homeFreeMode = enabled) }
+        persistCurrentState()
+    }
+
+    fun setUseDrawerFolders(enabled: Boolean) {
+        _uiState.update { it.copy(useDrawerFolders = enabled) }
+        persistCurrentState()
+    }
+
+    fun setHomeAppPosition(packageName: String, xFraction: Float, yFraction: Float) {
+        _uiState.update { state ->
+            val updated = state.homeAppPositions.toMutableMap().apply {
+                put(
+                    packageName,
+                    HomeAppPosition(
+                        xFraction = xFraction.coerceIn(0f, 1f),
+                        yFraction = yFraction.coerceIn(0f, 1f)
+                    )
+                )
+            }
+            state.copy(homeAppPositions = updated)
+        }
+        persistCurrentState()
+    }
+
     fun moveHomeAppToPage(packageName: String, targetPage: Int) {
         _uiState.update { state ->
             val clamped = targetPage.coerceIn(0, (state.homePageCount - 1).coerceAtLeast(0))
@@ -767,7 +800,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     }
                 }
                 _uiState.update { it.copy(updateStatus = available) }
-                context.startActivity(updater.createInstallIntent(apkFile))
+                withContext(Dispatchers.Main) {
+                    updater.installApkAutomatically(apkFile)
+                }
             } catch (e: Exception) {
                 _uiState.update {
                     it.copy(updateStatus = UpdateUiStatus.Error(e.message ?: "Download failed"))
@@ -837,7 +872,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             showHomeApps = s.showHomeApps,
             useHomeSubgrid = s.useHomeSubgrid,
             allowHomeOverlap = s.allowHomeOverlap,
-            autoAddNewAppsToHome = s.autoAddNewAppsToHome
+            autoAddNewAppsToHome = s.autoAddNewAppsToHome,
+            homeFreeMode = s.homeFreeMode,
+            homeAppPositions = s.homeAppPositions,
+            useDrawerFolders = s.useDrawerFolders
         )
         viewModelScope.launch(Dispatchers.IO) {
             storage.save(data)
