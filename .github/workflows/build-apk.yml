@@ -48,7 +48,7 @@ jobs:
         run: ./gradlew testDebugUnitTest assembleRelease --no-daemon
 
       - name: Prepare APK for download
-        run: cp app/build/outputs/apk/release/app-release.apk Foldr-Launcher.apk
+        run: cp app/build/outputs/apk/release/app-release.apk mini-Launcher.apk
 
       - name: Generate release notes from previous build
         if: startsWith(github.ref, 'refs/tags/v')
@@ -70,12 +70,12 @@ jobs:
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Foldr-Launcher-APK
-          path: Foldr-Launcher.apk
+          name: mini-Launcher-APK
+          path: mini-Launcher.apk
 
       - name: Publish GitHub Release (on version tags)
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: Foldr-Launcher.apk
+          files: mini-Launcher.apk
           body_path: release_notes.md

@@ -45,7 +45,7 @@ class AppUpdater(private val context: Context) {
                 connectTimeout = 10_000
                 readTimeout = 10_000
                 setRequestProperty("Accept", "application/vnd.github+json")
-                setRequestProperty("User-Agent", "Foldr-Launcher")
+                setRequestProperty("User-Agent", "mini-Launcher")
             }
 
             val code = connection.responseCode
@@ -95,7 +95,7 @@ class AppUpdater(private val context: Context) {
 
     fun downloadApk(downloadUrl: String, onProgress: (Int) -> Unit): File {
         val updatesDir = File(context.cacheDir, "updates").apply { mkdirs() }
-        val targetFile = File(updatesDir, "Foldr-Launcher.apk")
+        val targetFile = File(updatesDir, "mini-Launcher.apk")
         if (targetFile.exists()) targetFile.delete()
 
         var currentUrl = downloadUrl
@@ -107,7 +107,7 @@ class AppUpdater(private val context: Context) {
                 instanceFollowRedirects = false
                 connectTimeout = 15_000
                 readTimeout = 30_000
-                setRequestProperty("User-Agent", "Foldr-Launcher")
+                setRequestProperty("User-Agent", "mini-Launcher")
             }
             val code = connection.responseCode
             if (code in 300..399 && redirects < 5) {
@@ -191,7 +191,7 @@ class AppUpdater(private val context: Context) {
 
     companion object {
         const val LATEST_RELEASE_API =
-            "https://api.github.com/repos/S-IndiA/Launcher/releases/latest"
+            "https://api.github.com/repos/S-IndiA/mini-Launcher/releases/latest"
 
         fun isNewerVersion(latestTag: String, currentVersion: String): Boolean {
             val latest = parseSemVer(latestTag)

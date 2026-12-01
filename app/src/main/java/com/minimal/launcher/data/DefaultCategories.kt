@@ -76,6 +76,11 @@ object DefaultCategories {
             id = "utilities",
             name = "Tools & Utilities",
             description = "Browsers, files, calculator, settings"
+        ),
+        AppCategory(
+            id = "other",
+            name = "Other",
+            description = "Apps that don't fit another folder"
         )
-    )
+    ).sortedWith(compareBy<AppCategory> { it.id == "other" }.thenBy { it.name.lowercase() })
 }

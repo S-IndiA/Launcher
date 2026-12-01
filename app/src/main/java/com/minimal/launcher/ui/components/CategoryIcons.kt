@@ -13,6 +13,7 @@ import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.MenuBook
+import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.Newspaper
 import androidx.compose.material.icons.outlined.PeopleOutline
@@ -56,6 +57,7 @@ object CategoryIcons {
             "education" -> Icons.Outlined.MenuBook
             "entertainment" -> Icons.Outlined.SportsEsports
             "utilities" -> Icons.Outlined.Build
+            "other" -> Icons.Outlined.MoreHoriz
             else -> {
                 val idx = abs(category.id.hashCode()) % customPool.size
                 customPool[idx]

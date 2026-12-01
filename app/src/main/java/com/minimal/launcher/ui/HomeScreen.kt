@@ -213,29 +213,7 @@ fun HomeScreen(
             // Push the 5-10 main apps to the bottom
             Spacer(modifier = Modifier.weight(1f))
 
-            if (mainApps.isEmpty()) {
-                Surface(
-                    onClick = onEditMainApps,
-                    shape = RoundedCornerShape(12.dp),
-                    color = Color.Black.copy(alpha = 0.45f),
-                    border = BorderStroke(1.dp, HairlineBorder),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Text(
-                            text = "Choose 5–10 main apps",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = TextPrimary
-                        )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = "Tap to pick your everyday apps for this screen",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = TextSecondary
-                        )
-                    }
-                }
-            } else {
+            if (mainApps.isNotEmpty()) {
                 // Bottom-aligned, left-to-right 2-column grid, alphabetical top-to-bottom
                 Column(
                     modifier = Modifier.fillMaxWidth(),

@@ -230,7 +230,7 @@ fun SettingsScreen(
 
                 item {
                     Spacer(modifier = Modifier.height(8.dp))
-                    SectionHeader("HOME APPS (${uiState.pinnedApps.size.coerceAtMost(10)} / 10)")
+                    SectionHeader("HOME APPS (${uiState.pinnedApps.size.coerceAtMost(20)} / 20)")
                 }
 
                 item {
@@ -250,7 +250,7 @@ fun SettingsScreen(
                                 style = MaterialTheme.typography.bodyLarge
                             )
                             Text(
-                                text = "Select 5–10 everyday apps for your Home screen",
+                                text = "Select up to 20 everyday apps for your Home screen",
                                 style = MaterialTheme.typography.bodyMedium
                             )
                         }
@@ -418,12 +418,12 @@ fun SettingsScreen(
                         )
                         is UpdateUiStatus.Downloading -> Triple(
                             "Downloading update... ${status.progressPercent}%",
-                            "Preparing Foldr-Launcher.apk",
+                            "Preparing mini-Launcher.apk",
                             {}
                         )
                         is UpdateUiStatus.NeedsInstallPermission -> Triple(
                             "Allow app installs",
-                            "Enable \"Install unknown apps\" for Foldr, then tap again",
+                            "Enable \"Install unknown apps\" for mini-Launcher, then tap again",
                             onCheckForUpdates
                         )
                         is UpdateUiStatus.Error -> Triple(
@@ -759,12 +759,12 @@ private fun HomeAppsPickerDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = SurfaceDark,
-        title = { Text("Main Home Apps ($selectedCount / 10)") },
+        title = { Text("Main Home Apps ($selectedCount / 20)") },
         text = {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 items(uiState.visibleApps, key = { it.packageName }) { app ->
                     val isSelected = app.packageName in uiState.pinnedPackages
-                    val canToggle = isSelected || selectedCount < 10
+                    val canToggle = isSelected || selectedCount < 20
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()

@@ -58,7 +58,7 @@ data class LauncherUiState(
     val doubleTapAction: GestureAction = GestureAction.OPEN_SEARCH,
     val swipeLeftAction: GestureAction = GestureAction.NONE,
     val swipeRightAction: GestureAction = GestureAction.NONE,
-    val currentVersionName: String = "0.0.5-beta",
+    val currentVersionName: String = "0.0.6-beta",
     val updateStatus: UpdateUiStatus = UpdateUiStatus.Idle,
     val isDefaultLauncher: Boolean = false,
     val searchQuery: String = "",
@@ -198,7 +198,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun autoCategorizeRemaining() {
         _uiState.update { state ->
             val availableIds = state.categories.map { it.id }.toSet()
-            val fallbackId = state.categories.lastOrNull()?.id
+            val otherFallbackId = if ("other" in availableIds) "other" else state.categories.lastOrNull()?.id
             val updated = state.assignments.toMutableMap()
             for (app in state.uncategorizedApps) {
                 val suggested = AppCategorizer.suggestCategoryId(
@@ -206,7 +206,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     label = app.label,
                     androidCategory = app.androidCategory,
                     availableCategoryIds = availableIds
-                ) ?: fallbackId
+                ) ?: otherFallbackId
                 if (suggested != null) {
                     updated[app.packageName] = suggested
                 }
@@ -225,7 +225,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             description = description.trim()
         )
         _uiState.update { state ->
-            state.copy(categories = state.categories + newCategory)
+            val sorted = (state.categories + newCategory).sortedWith(
+                compareBy<AppCategory> { it.id == "other" }.thenBy { it.name.lowercase() }
+            )
+            state.copy(categories = sorted)
         }
         persistCurrentState()
     }

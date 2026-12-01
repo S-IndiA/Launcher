@@ -5,6 +5,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -18,6 +20,7 @@ import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
@@ -52,8 +55,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import com.minimal.launcher.data.AppCategory
 import com.minimal.launcher.data.InstalledApp
@@ -88,11 +98,64 @@ fun AppDrawerScreen(
 ) {
     var selectedAppForMenu by remember { mutableStateOf<InstalledApp?>(null) }
     var appPendingCategoryMove by remember { mutableStateOf<InstalledApp?>(null) }
+    val listState = rememberLazyListState()
+
+    // Close drawer on downward overscroll when at the top of the list
+    val drawerCloseNestedScroll = remember {
+        var accumulatedDown = 0f
+        object : NestedScrollConnection {
+            override fun onPostScroll(
+                consumed: Offset,
+                available: Offset,
+                source: NestedScrollSource
+            ): Offset {
+                if (source == NestedScrollSource.UserInput && available.y > 0f && consumed.y == 0f) {
+                    accumulatedDown += available.y
+                    if (accumulatedDown > 140f) {
+                        accumulatedDown = 0f
+                        onBackHome()
+                    }
+                } else if (available.y < 0f || consumed.y != 0f) {
+                    accumulatedDown = 0f
+                }
+                return Offset.Zero
+            }
+
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                accumulatedDown = 0f
+                return Velocity.Zero
+            }
+        }
+    }
 
     Surface(
         modifier = Modifier
             .fillMaxSize()
-            .systemBarsPadding(),
+            .systemBarsPadding()
+            .nestedScroll(drawerCloseNestedScroll)
+            .pointerInput(Unit) {
+                val thresholdPx = 90.dp.toPx()
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
+                    var totalDy = 0f
+                    var totalDx = 0f
+                    var triggered = false
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull() ?: break
+                        if (!change.pressed) break
+                        val delta = change.positionChange()
+                        totalDx += delta.x
+                        totalDy += delta.y
+                        val atTop = listState.firstVisibleItemIndex == 0 &&
+                            listState.firstVisibleItemScrollOffset == 0
+                        if (!triggered && atTop && totalDy > thresholdPx && totalDy > kotlin.math.abs(totalDx)) {
+                            triggered = true
+                            onBackHome()
+                        }
+                    }
+                }
+            },
         color = PureBlack
     ) {
         Column(
@@ -184,6 +247,7 @@ fun AppDrawerScreen(
                     it.label.contains(query, ignoreCase = true)
                 }
                 LazyColumn(
+                    state = listState,
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(4.dp, listAlignment)
                 ) {
@@ -226,6 +290,7 @@ fun AppDrawerScreen(
                 }
             } else {
                 LazyColumn(
+                    state = listState,
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(10.dp, listAlignment)
                 ) {
@@ -248,8 +313,11 @@ fun AppDrawerScreen(
                         }
                     }
 
-                    // User's Category Folders
-                    items(uiState.categories, key = { it.id }) { category ->
+                    // User's Category Folders (sorted by name, with Other at the end)
+                    val sortedCategories = uiState.categories.sortedWith(
+                        compareBy<AppCategory> { it.id == "other" }.thenBy { it.name.lowercase() }
+                    )
+                    items(sortedCategories, key = { it.id }) { category ->
                         val apps = uiState.appsForCategory(category.id)
                         if (apps.isNotEmpty()) {
                             CategoryFolderCard(

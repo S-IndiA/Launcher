@@ -132,7 +132,7 @@ private fun WelcomeStep(
 
         Column {
             Text(
-                text = "FOLDR · BETA",
+                text = "MINI-LAUNCHER · BETA",
                 style = MaterialTheme.typography.labelMedium,
                 color = TextMuted
             )
@@ -144,7 +144,7 @@ private fun WelcomeStep(
             )
             Spacer(modifier = Modifier.height(16.dp))
             Text(
-                text = "Foldr automatically groups your $appCount apps into purposeful folders by their core nature—banking, shopping, communication, and more. You can re-sort or customize anything later.",
+                text = "mini-Launcher automatically groups your $appCount apps into purposeful folders by their core nature—banking, shopping, communication, and more. You can re-sort or customize anything later.",
                 style = MaterialTheme.typography.bodyLarge,
                 color = TextSecondary
             )
@@ -290,10 +290,20 @@ private fun WallpaperStep(
             ) {
                 Text("Back")
             }
+            OutlinedButton(
+                onClick = onNext,
+                modifier = Modifier
+                    .weight(1f)
+                    .height(50.dp),
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, HairlineBorder)
+            ) {
+                Text("Skip")
+            }
             Button(
                 onClick = onNext,
                 modifier = Modifier
-                    .weight(2f)
+                    .weight(1.4f)
                     .height(50.dp),
                 shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.buttonColors(
@@ -334,7 +344,7 @@ private fun CategoriesStep(
         )
         Spacer(modifier = Modifier.height(6.dp))
         Text(
-            text = "Foldr will automatically sort your apps into these folders. Add or remove any before continuing.",
+            text = "mini-Launcher will automatically sort your apps into these folders. Add or remove any before continuing.",
             style = MaterialTheme.typography.bodyMedium
         )
         Spacer(modifier = Modifier.height(16.dp))
@@ -478,7 +488,7 @@ private fun MainAppsStep(
                 color = TextMuted
             )
             Text(
-                text = "$selectedCount / 10 selected",
+                text = "$selectedCount / 20 selected",
                 style = MaterialTheme.typography.labelMedium,
                 color = TextSecondary
             )
@@ -490,7 +500,7 @@ private fun MainAppsStep(
         )
         Spacer(modifier = Modifier.height(6.dp))
         Text(
-            text = "Choose 5–10 apps you use every day for your Home screen.",
+            text = "Optional: choose up to 20 apps you use most for your Home screen, or skip to keep it empty.",
             style = MaterialTheme.typography.bodyMedium
         )
         Spacer(modifier = Modifier.height(14.dp))
@@ -501,7 +511,7 @@ private fun MainAppsStep(
         ) {
             items(uiState.visibleApps, key = { it.packageName }) { app ->
                 val isSelected = app.packageName in uiState.pinnedPackages
-                val canToggle = isSelected || selectedCount < 10
+                val canToggle = isSelected || selectedCount < 20
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -545,10 +555,20 @@ private fun MainAppsStep(
             ) {
                 Text("Back")
             }
+            OutlinedButton(
+                onClick = onNext,
+                modifier = Modifier
+                    .weight(1f)
+                    .height(50.dp),
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, HairlineBorder)
+            ) {
+                Text("Skip")
+            }
             Button(
                 onClick = onNext,
                 modifier = Modifier
-                    .weight(2f)
+                    .weight(1.4f)
                     .height(50.dp),
                 shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.buttonColors(

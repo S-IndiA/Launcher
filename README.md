@@ -1,4 +1,4 @@
-# Foldr Launcher
+# mini-Launcher
 
 A minimalist, category-first Android launcher designed to eliminate app-drawer clutter.
 
@@ -6,17 +6,17 @@ A minimalist, category-first Android launcher designed to eliminate app-drawer c
 
 ## Quick Download (Android APK)
 
-1. Go to [**Releases**](https://github.com/S-IndiA/Launcher/releases/latest) (or the latest run under [**Actions**](https://github.com/S-IndiA/Launcher/actions) → `Foldr-Launcher-APK`).
-2. Download **`Foldr-Launcher.apk`** on your Android phone.
+1. Go to [**Releases**](https://github.com/S-IndiA/mini-Launcher/releases/latest) (or the latest run under [**Actions**](https://github.com/S-IndiA/mini-Launcher/actions) → `mini-Launcher-APK`).
+2. Download **`mini-Launcher.apk`** on your Android phone.
 3. Open the downloaded file and allow installation from your browser/files app if prompted.
-4. Launch **Foldr Launcher** to walk through the quick category setup and optionally set it as your default Home app.
+4. Launch **mini-Launcher** to pick your wallpaper, auto-organize your app categories, and optionally choose your main Home apps.
 
 ## Core Philosophy
 
-- **Minimalist Home Screen:** A quiet clock/date header, optional pinned essentials, and direct access to your folders—no widgets, badges, or visual noise.
-- **Category-First App Drawer:** Apps are organized into collapsible use-case folders (e.g., *Banking & Finance*, *Shopping*, *Communication*, *Travel & Maps*) rather than an endless icon grid.
-- **Guided Setup:** On first launch, Foldr walks you through customizing your folders and categorizing your installed apps by their core nature, with smart suggestions and one-tap hiding for bloatware.
-- **Built-in Settings Access:** Foldr appears in the app drawer itself; tapping it opens the launcher settings menu (including a pure text-only drawer mode, category management, hidden apps, and default-launcher setup).
+- **Clean Home Screen:** Displays only your clock/date and up to 20 user-selected main apps (bottom-aligned, left-to-right, alphabetical top-to-bottom), or stays completely empty if skipped.
+- **Category-First App Drawer:** Automatically organizes apps into Google-aligned use-case folders (e.g., *Finance & Banking*, *Shopping*, *Communication*, *Maps & Travel*) with unique folder icons, instant search, List/Grid toggle, and swipe-down to close.
+- **Wallpaper & Minimal Icon Packs:** Supports your Android device wallpaper, custom gallery images, or pure black, plus **Noir (White on Black)** and **Ivory (Black on White)** minimal icon packs.
+- **Gestures & Auto-Updates:** Configurable Home gestures (*Swipe Up*, *Swipe Down*, *Double Tap*, *Swipe Left*, *Swipe Right*) and built-in GitHub Releases auto-update checking in Settings.
 
 ## Tech Stack
 

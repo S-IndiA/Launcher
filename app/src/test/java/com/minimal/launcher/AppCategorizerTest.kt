@@ -45,12 +45,12 @@ class AppCategorizerTest {
     }
 
     @Test
-    fun `suggests utilities for Foldr Launcher`() {
+    fun `suggests utilities for mini-Launcher`() {
         assertEquals(
             "utilities",
             AppCategorizer.suggestCategoryId(
                 packageName = "com.minimal.launcher",
-                label = "Foldr Launcher",
+                label = "mini-Launcher",
                 androidCategory = ApplicationInfo.CATEGORY_UNDEFINED,
                 availableCategoryIds = defaultIds
             )

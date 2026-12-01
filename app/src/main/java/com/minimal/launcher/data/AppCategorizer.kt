@@ -75,7 +75,7 @@ object AppCategorizer {
             "settings", "calculator", "clock", "alarm", "files", "filemanager",
             "compass", "flashlight", "authenticator", "bitwarden", "1password",
             "lastpass", "keepass", "vpn", "terminal", "browser", "chrome",
-            "firefox", "brave", "edge", "duckduckgo", "foldr", "launcher"
+            "firefox", "brave", "edge", "duckduckgo", "mini-launcher", "launcher"
         )
     )
 
