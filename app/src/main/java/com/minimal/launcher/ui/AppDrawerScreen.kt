@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.dp
 import com.minimal.launcher.data.AppCategory
 import com.minimal.launcher.data.InstalledApp
 import com.minimal.launcher.ui.components.AppIconImage
+import com.minimal.launcher.ui.components.CategoryIcons
 import com.minimal.launcher.ui.theme.AccentWhite
 import com.minimal.launcher.ui.theme.HairlineBorder
 import com.minimal.launcher.ui.theme.PureBlack
@@ -253,6 +254,7 @@ fun AppDrawerScreen(
                         if (apps.isNotEmpty()) {
                             CategoryFolderCard(
                                 title = category.name,
+                                icon = CategoryIcons.iconFor(category),
                                 count = apps.size,
                                 isExpanded = uiState.expandedCategoryId == category.id,
                                 onToggle = { onToggleCategory(category.id) },
@@ -376,6 +378,7 @@ fun AppDrawerScreen(
 @Composable
 private fun CategoryFolderCard(
     title: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
     count: Int,
     isExpanded: Boolean,
     onToggle: () -> Unit,
@@ -395,6 +398,15 @@ private fun CategoryFolderCard(
                 .padding(horizontal = 6.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            if (icon != null) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = title,
+                    tint = TextSecondary,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(12.dp))
+            }
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleMedium,

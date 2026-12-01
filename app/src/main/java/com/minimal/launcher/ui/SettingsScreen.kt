@@ -3,6 +3,7 @@ package com.minimal.launcher.ui
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -38,8 +39,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import com.minimal.launcher.data.AppCategory
+import com.minimal.launcher.data.GestureAction
+import com.minimal.launcher.ui.components.LauncherWallpaper
+import com.minimal.launcher.ui.components.WallpaperBackground
 import com.minimal.launcher.ui.theme.AccentWhite
 import com.minimal.launcher.ui.theme.HairlineBorder
 import com.minimal.launcher.ui.theme.PureBlack
@@ -56,6 +61,8 @@ fun SettingsScreen(
     onToggleAutoLaunchSingle: (Boolean) -> Unit,
     onToggleBottomAlignedApps: (Boolean) -> Unit,
     onToggleGridLayout: (Boolean) -> Unit,
+    onSelectWallpaper: (String) -> Unit,
+    onSetGestureAction: (String, GestureAction) -> Unit,
     onToggleAutoCheckUpdates: (Boolean) -> Unit,
     onCheckForUpdates: () -> Unit,
     onDownloadAndInstallUpdate: () -> Unit,
@@ -68,6 +75,8 @@ fun SettingsScreen(
 ) {
     var showAddCategory by remember { mutableStateOf(false) }
     var categoryToRename by remember { mutableStateOf<AppCategory?>(null) }
+    var showWallpaperPicker by remember { mutableStateOf(false) }
+    var gestureSlotToEdit by remember { mutableStateOf<Pair<String, String>?>(null) }
 
     val hiddenApps = remember(uiState.installedApps, uiState.hiddenPackages) {
         uiState.installedApps.filter { it.packageName in uiState.hiddenPackages }
@@ -146,6 +155,67 @@ fun SettingsScreen(
                         checked = uiState.useGridLayout,
                         onCheckedChange = onToggleGridLayout
                     )
+                }
+
+                item {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    SectionHeader("WALLPAPER")
+                }
+
+                item {
+                    val currentWallpaper = LauncherWallpaper.fromId(uiState.wallpaperId)
+                    Surface(
+                        onClick = { showWallpaperPicker = true },
+                        shape = RoundedCornerShape(12.dp),
+                        color = SurfaceDark,
+                        border = BorderStroke(1.dp, HairlineBorder)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(width = 38.dp, height = 50.dp)
+                                    .clip(RoundedCornerShape(6.dp))
+                            ) {
+                                WallpaperBackground(wallpaper = currentWallpaper)
+                            }
+                            Spacer(modifier = Modifier.width(14.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(text = currentWallpaper.title, style = MaterialTheme.typography.bodyLarge)
+                                Text(text = currentWallpaper.subtitle, style = MaterialTheme.typography.bodyMedium)
+                            }
+                            Text(text = "Change", style = MaterialTheme.typography.labelMedium, color = AccentWhite)
+                        }
+                    }
+                }
+
+                item {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    SectionHeader("GESTURES")
+                }
+
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        GestureRow("Swipe Up", uiState.swipeUpAction) {
+                            gestureSlotToEdit = "swipe_up" to "Swipe Up"
+                        }
+                        GestureRow("Swipe Down", uiState.swipeDownAction) {
+                            gestureSlotToEdit = "swipe_down" to "Swipe Down"
+                        }
+                        GestureRow("Double Tap", uiState.doubleTapAction) {
+                            gestureSlotToEdit = "double_tap" to "Double Tap"
+                        }
+                        GestureRow("Swipe Left", uiState.swipeLeftAction) {
+                            gestureSlotToEdit = "swipe_left" to "Swipe Left"
+                        }
+                        GestureRow("Swipe Right", uiState.swipeRightAction) {
+                            gestureSlotToEdit = "swipe_right" to "Swipe Right"
+                        }
+                    }
                 }
 
                 item {
@@ -409,6 +479,174 @@ fun SettingsScreen(
             }
         )
     }
+
+    if (showWallpaperPicker) {
+        WallpaperPickerDialog(
+            selectedId = uiState.wallpaperId,
+            onDismiss = { showWallpaperPicker = false },
+            onSelect = { id ->
+                onSelectWallpaper(id)
+                showWallpaperPicker = false
+            }
+        )
+    }
+
+    gestureSlotToEdit?.let { (slotKey, slotLabel) ->
+        val currentAction = when (slotKey) {
+            "swipe_up" -> uiState.swipeUpAction
+            "swipe_down" -> uiState.swipeDownAction
+            "double_tap" -> uiState.doubleTapAction
+            "swipe_left" -> uiState.swipeLeftAction
+            "swipe_right" -> uiState.swipeRightAction
+            else -> GestureAction.NONE
+        }
+        GesturePickerDialog(
+            title = slotLabel,
+            selected = currentAction,
+            onDismiss = { gestureSlotToEdit = null },
+            onSelect = { action ->
+                onSetGestureAction(slotKey, action)
+                gestureSlotToEdit = null
+            }
+        )
+    }
+}
+
+@Composable
+private fun GestureRow(
+    label: String,
+    action: GestureAction,
+    onClick: () -> Unit
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(12.dp),
+        color = SurfaceDark,
+        border = BorderStroke(1.dp, HairlineBorder)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 13.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodyLarge,
+                modifier = Modifier.weight(1f)
+            )
+            Text(
+                text = action.label,
+                style = MaterialTheme.typography.bodyMedium,
+                color = TextSecondary
+            )
+        }
+    }
+}
+
+@Composable
+private fun WallpaperPickerDialog(
+    selectedId: String,
+    onDismiss: () -> Unit,
+    onSelect: (String) -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = SurfaceDark,
+        title = { Text("Choose Wallpaper") },
+        text = {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(LauncherWallpaper.entries, key = { it.id }) { wp ->
+                    val isSelected = wp.id == selectedId
+                    Surface(
+                        onClick = { onSelect(wp.id) },
+                        shape = RoundedCornerShape(10.dp),
+                        color = PureBlack,
+                        border = BorderStroke(
+                            width = 1.dp,
+                            color = if (isSelected) AccentWhite else HairlineBorder
+                        )
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(width = 34.dp, height = 46.dp)
+                                    .clip(RoundedCornerShape(6.dp))
+                            ) {
+                                WallpaperBackground(wallpaper = wp)
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(text = wp.title, style = MaterialTheme.typography.bodyLarge)
+                                Text(text = wp.subtitle, style = MaterialTheme.typography.labelMedium, color = TextMuted)
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Close", color = TextSecondary)
+            }
+        }
+    )
+}
+
+@Composable
+private fun GesturePickerDialog(
+    title: String,
+    selected: GestureAction,
+    onDismiss: () -> Unit,
+    onSelect: (GestureAction) -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = SurfaceDark,
+        title = { Text(title) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                GestureAction.entries.forEach { action ->
+                    val isSelected = action == selected
+                    Surface(
+                        onClick = { onSelect(action) },
+                        shape = RoundedCornerShape(10.dp),
+                        color = PureBlack,
+                        border = BorderStroke(
+                            width = 1.dp,
+                            color = if (isSelected) AccentWhite else HairlineBorder
+                        )
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = action.label,
+                                style = MaterialTheme.typography.bodyLarge,
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (isSelected) {
+                                Text("Active", style = MaterialTheme.typography.labelMedium, color = AccentWhite)
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Close", color = TextSecondary)
+            }
+        }
+    )
 }
 
 @Composable

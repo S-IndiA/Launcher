@@ -8,6 +8,7 @@ import com.minimal.launcher.data.AppCategorizer
 import com.minimal.launcher.data.AppCategory
 import com.minimal.launcher.data.AppRepository
 import com.minimal.launcher.data.AppUpdater
+import com.minimal.launcher.data.GestureAction
 import com.minimal.launcher.data.InstalledApp
 import com.minimal.launcher.data.LauncherStateData
 import com.minimal.launcher.data.LauncherStorage
@@ -48,7 +49,13 @@ data class LauncherUiState(
     val bottomAlignedApps: Boolean = false,
     val autoCheckUpdates: Boolean = true,
     val useGridLayout: Boolean = false,
-    val currentVersionName: String = "0.0.1-beta",
+    val wallpaperId: String = "midnight_horizon",
+    val swipeUpAction: GestureAction = GestureAction.OPEN_DRAWER,
+    val swipeDownAction: GestureAction = GestureAction.OPEN_NOTIFICATIONS,
+    val doubleTapAction: GestureAction = GestureAction.OPEN_SEARCH,
+    val swipeLeftAction: GestureAction = GestureAction.NONE,
+    val swipeRightAction: GestureAction = GestureAction.NONE,
+    val currentVersionName: String = "0.0.2-beta",
     val updateStatus: UpdateUiStatus = UpdateUiStatus.Idle,
     val isDefaultLauncher: Boolean = false,
     val searchQuery: String = "",
@@ -120,6 +127,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     bottomAlignedApps = saved.bottomAlignedApps,
                     autoCheckUpdates = saved.autoCheckUpdates,
                     useGridLayout = saved.useGridLayout,
+                    wallpaperId = saved.wallpaperId,
+                    swipeUpAction = saved.swipeUpAction,
+                    swipeDownAction = saved.swipeDownAction,
+                    doubleTapAction = saved.doubleTapAction,
+                    swipeLeftAction = saved.swipeLeftAction,
+                    swipeRightAction = saved.swipeRightAction,
                     currentVersionName = updater.currentVersionName(),
                     isDefaultLauncher = isDefault
                 )
@@ -286,6 +299,25 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         persistCurrentState()
     }
 
+    fun setWallpaperId(wallpaperId: String) {
+        _uiState.update { it.copy(wallpaperId = wallpaperId) }
+        persistCurrentState()
+    }
+
+    fun setGestureAction(slot: String, action: GestureAction) {
+        _uiState.update { state ->
+            when (slot) {
+                "swipe_up" -> state.copy(swipeUpAction = action)
+                "swipe_down" -> state.copy(swipeDownAction = action)
+                "double_tap" -> state.copy(doubleTapAction = action)
+                "swipe_left" -> state.copy(swipeLeftAction = action)
+                "swipe_right" -> state.copy(swipeRightAction = action)
+                else -> state
+            }
+        }
+        persistCurrentState()
+    }
+
     fun setAutoCheckUpdates(enabled: Boolean) {
         _uiState.update { it.copy(autoCheckUpdates = enabled) }
         persistCurrentState()
@@ -384,7 +416,13 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             autoLaunchSingleResult = s.autoLaunchSingleResult,
             bottomAlignedApps = s.bottomAlignedApps,
             autoCheckUpdates = s.autoCheckUpdates,
-            useGridLayout = s.useGridLayout
+            useGridLayout = s.useGridLayout,
+            wallpaperId = s.wallpaperId,
+            swipeUpAction = s.swipeUpAction,
+            swipeDownAction = s.swipeDownAction,
+            doubleTapAction = s.doubleTapAction,
+            swipeLeftAction = s.swipeLeftAction,
+            swipeRightAction = s.swipeRightAction
         )
         viewModelScope.launch(Dispatchers.IO) {
             storage.save(data)

@@ -1,7 +1,9 @@
 package com.minimal.launcher.ui
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -38,9 +40,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.minimal.launcher.ui.components.LauncherWallpaper
+import com.minimal.launcher.ui.components.WallpaperBackground
 import com.minimal.launcher.ui.theme.AccentWhite
 import com.minimal.launcher.ui.theme.HairlineBorder
 import com.minimal.launcher.ui.theme.PureBlack
@@ -52,6 +57,7 @@ import com.minimal.launcher.ui.theme.TextSecondary
 @Composable
 fun SetupScreen(
     uiState: LauncherUiState,
+    onSelectWallpaper: (String) -> Unit,
     onAddCategory: (String, String) -> Unit,
     onDeleteCategory: (String) -> Unit,
     onAutoCategorizeAll: () -> Unit,
@@ -71,14 +77,20 @@ fun SetupScreen(
                 appCount = uiState.visibleApps.size,
                 onNext = { step = 1 }
             )
-            1 -> CategoriesStep(
+            1 -> WallpaperStep(
+                selectedWallpaperId = uiState.wallpaperId,
+                onSelectWallpaper = onSelectWallpaper,
+                onBack = { step = 0 },
+                onNext = { step = 2 }
+            )
+            2 -> CategoriesStep(
                 uiState = uiState,
                 onAddCategory = onAddCategory,
                 onDeleteCategory = onDeleteCategory,
-                onBack = { step = 0 },
+                onBack = { step = 1 },
                 onAutoCategorizeAndNext = {
                     onAutoCategorizeAll()
-                    step = 2
+                    step = 3
                 }
             )
             else -> ReadyStep(
@@ -140,6 +152,122 @@ private fun WelcomeStep(
 }
 
 @Composable
+private fun WallpaperStep(
+    selectedWallpaperId: String,
+    onSelectWallpaper: (String) -> Unit,
+    onBack: () -> Unit,
+    onNext: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 24.dp, vertical = 20.dp)
+    ) {
+        Text(
+            text = "STEP 1 OF 3",
+            style = MaterialTheme.typography.labelMedium,
+            color = TextMuted
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text = "Choose a wallpaper",
+            style = MaterialTheme.typography.headlineMedium
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text = "Pick a built-in minimalist canvas or use your device's system wallpaper.",
+            style = MaterialTheme.typography.bodyMedium
+        )
+        Spacer(modifier = Modifier.height(16.dp))
+
+        LazyColumn(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            items(LauncherWallpaper.entries, key = { it.id }) { wallpaper ->
+                val isSelected = wallpaper.id == selectedWallpaperId
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = SurfaceDark,
+                    border = BorderStroke(
+                        width = 1.dp,
+                        color = if (isSelected) AccentWhite else HairlineBorder
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onSelectWallpaper(wallpaper.id) }
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(width = 52.dp, height = 68.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                        ) {
+                            WallpaperBackground(wallpaper = wallpaper)
+                        }
+                        Spacer(modifier = Modifier.width(14.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = wallpaper.title,
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                            Text(
+                                text = wallpaper.subtitle,
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                        }
+                        if (isSelected) {
+                            Icon(
+                                imageVector = Icons.Outlined.CheckCircle,
+                                contentDescription = "Selected",
+                                tint = AccentWhite,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            OutlinedButton(
+                onClick = onBack,
+                modifier = Modifier
+                    .weight(1f)
+                    .height(50.dp),
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, HairlineBorder)
+            ) {
+                Text("Back")
+            }
+            Button(
+                onClick = onNext,
+                modifier = Modifier
+                    .weight(2f)
+                    .height(50.dp),
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = AccentWhite,
+                    contentColor = PureBlack
+                )
+            ) {
+                Text("Continue", fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+}
+
+@Composable
 private fun CategoriesStep(
     uiState: LauncherUiState,
     onAddCategory: (String, String) -> Unit,
@@ -155,7 +283,7 @@ private fun CategoriesStep(
             .padding(horizontal = 24.dp, vertical = 20.dp)
     ) {
         Text(
-            text = "STEP 1 OF 2",
+            text = "STEP 2 OF 3",
             style = MaterialTheme.typography.labelMedium,
             color = TextMuted
         )
@@ -298,7 +426,7 @@ private fun ReadyStep(
             )
             Spacer(modifier = Modifier.width(8.dp))
             Text(
-                text = "STEP 2 OF 2 · READY",
+                text = "STEP 3 OF 3 · READY",
                 style = MaterialTheme.typography.labelMedium,
                 color = TextMuted
             )

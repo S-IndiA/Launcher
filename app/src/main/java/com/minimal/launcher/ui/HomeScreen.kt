@@ -4,8 +4,11 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -20,7 +23,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Icon
@@ -36,13 +38,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.minimal.launcher.data.GestureAction
 import com.minimal.launcher.data.InstalledApp
 import com.minimal.launcher.ui.components.AppIconImage
+import com.minimal.launcher.ui.components.CategoryIcons
+import com.minimal.launcher.ui.components.LauncherWallpaper
+import com.minimal.launcher.ui.components.WallpaperBackground
 import com.minimal.launcher.ui.theme.HairlineBorder
-import com.minimal.launcher.ui.theme.PureBlack
 import com.minimal.launcher.ui.theme.SurfaceDark
 import com.minimal.launcher.ui.theme.TextMuted
 import com.minimal.launcher.ui.theme.TextPrimary
@@ -60,7 +66,8 @@ fun HomeScreen(
     onOpenCategoryInDrawer: (String) -> Unit,
     onOpenSettings: () -> Unit,
     onLaunchApp: (InstalledApp) -> Unit,
-    onUnpinApp: (String) -> Unit
+    onUnpinApp: (String) -> Unit,
+    onGesture: (GestureAction) -> Unit
 ) {
     var currentTimeMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
 
@@ -78,28 +85,67 @@ fun HomeScreen(
         SimpleDateFormat("EEEE, MMM d", Locale.getDefault()).format(Date(currentTimeMillis))
     }
 
-    Surface(
+    val wallpaper = remember(uiState.wallpaperId) {
+        LauncherWallpaper.fromId(uiState.wallpaperId)
+    }
+
+    Box(
         modifier = Modifier
             .fillMaxSize()
-            .systemBarsPadding()
-            .pointerInput(Unit) {
+            .pointerInput(uiState.doubleTapAction) {
+                detectTapGestures(
+                    onDoubleTap = { onGesture(uiState.doubleTapAction) }
+                )
+            }
+            .pointerInput(uiState.swipeUpAction, uiState.swipeDownAction) {
                 var totalDrag = 0f
+                var triggered = false
                 detectVerticalDragGestures(
-                    onDragStart = { totalDrag = 0f },
+                    onDragStart = {
+                        totalDrag = 0f
+                        triggered = false
+                    },
                     onVerticalDrag = { _, dragAmount ->
+                        if (triggered) return@detectVerticalDragGestures
                         totalDrag += dragAmount
                         if (totalDrag < -90f) {
-                            onOpenDrawer()
-                            totalDrag = 0f
+                            triggered = true
+                            onGesture(uiState.swipeUpAction)
+                        } else if (totalDrag > 90f) {
+                            triggered = true
+                            onGesture(uiState.swipeDownAction)
                         }
                     }
                 )
-            },
-        color = PureBlack
+            }
+            .pointerInput(uiState.swipeLeftAction, uiState.swipeRightAction) {
+                var totalDrag = 0f
+                var triggered = false
+                detectHorizontalDragGestures(
+                    onDragStart = {
+                        totalDrag = 0f
+                        triggered = false
+                    },
+                    onHorizontalDrag = { _, dragAmount ->
+                        if (triggered) return@detectHorizontalDragGestures
+                        totalDrag += dragAmount
+                        if (totalDrag < -90f) {
+                            triggered = true
+                            onGesture(uiState.swipeLeftAction)
+                        } else if (totalDrag > 90f) {
+                            triggered = true
+                            onGesture(uiState.swipeRightAction)
+                        }
+                    }
+                )
+            }
     ) {
+        WallpaperBackground(wallpaper = wallpaper)
+
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .systemBarsPadding()
                 .padding(horizontal = 24.dp, vertical = 20.dp)
         ) {
             // Top bar: Clock/Date + Settings
@@ -130,13 +176,13 @@ fun HomeScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(28.dp))
+            Spacer(modifier = Modifier.height(24.dp))
 
             if (uiState.uncategorizedApps.isNotEmpty()) {
                 Surface(
                     onClick = onOpenDrawer,
                     shape = RoundedCornerShape(10.dp),
-                    color = SurfaceDark,
+                    color = SurfaceDark.copy(alpha = 0.78f),
                     border = BorderStroke(1.dp, HairlineBorder),
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -145,7 +191,7 @@ fun HomeScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "${uiState.uncategorizedApps.size} uncategorized app${if (uiState.uncategorizedApps.size == 1) "" else "s"}",
+                            text = "${uiState.uncategorizedApps.size} new app${if (uiState.uncategorizedApps.size == 1) "" else "s"}",
                             style = MaterialTheme.typography.bodyMedium,
                             color = TextPrimary,
                             modifier = Modifier.weight(1f)
@@ -157,14 +203,14 @@ fun HomeScreen(
                         )
                     }
                 }
-                Spacer(modifier = Modifier.height(20.dp))
+                Spacer(modifier = Modifier.height(16.dp))
             }
 
-            // Middle: Pinned Essentials or Quick Category Folders
+            // Middle: Pinned Apps & Category Folders with unique general icons
             LazyColumn(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(
-                    space = 8.dp,
+                    space = 6.dp,
                     alignment = if (uiState.bottomAlignedApps) Alignment.Bottom else Alignment.Top
                 )
             ) {
@@ -192,7 +238,8 @@ fun HomeScreen(
                                 AppIconImage(
                                     drawable = app.icon,
                                     contentDescription = app.label,
-                                    size = 28.dp
+                                    size = 28.dp,
+                                    cacheKey = app.packageName
                                 )
                                 Spacer(modifier = Modifier.width(14.dp))
                             }
@@ -204,7 +251,7 @@ fun HomeScreen(
                             )
                         }
                     }
-                    item { Spacer(modifier = Modifier.height(16.dp)) }
+                    item { Spacer(modifier = Modifier.height(14.dp)) }
                 }
 
                 val nonEmptyCategories = uiState.categories.filter {
@@ -228,6 +275,13 @@ fun HomeScreen(
                                 .padding(vertical = 11.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
+                            Icon(
+                                imageVector = CategoryIcons.iconFor(category),
+                                contentDescription = category.name,
+                                tint = TextSecondary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(modifier = Modifier.width(14.dp))
                             Text(
                                 text = category.name,
                                 style = MaterialTheme.typography.titleMedium,
@@ -240,26 +294,19 @@ fun HomeScreen(
                                 style = MaterialTheme.typography.labelMedium,
                                 color = TextMuted
                             )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Outlined.ArrowForward,
-                                contentDescription = null,
-                                tint = TextMuted,
-                                modifier = Modifier.size(16.dp)
-                            )
                         }
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(14.dp))
 
-            // Bottom: Swipe up / Tap to open App Drawer
+            // Bottom: Tap or Swipe up to open App Drawer
             Surface(
                 onClick = onOpenDrawer,
                 shape = RoundedCornerShape(14.dp),
-                color = SurfaceDark,
-                border = BorderStroke(1.dp, HairlineBorder),
+                color = Color.Black.copy(alpha = 0.45f),
+                border = BorderStroke(1.dp, HairlineBorder.copy(alpha = 0.8f)),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
@@ -275,7 +322,7 @@ fun HomeScreen(
                     )
                     Spacer(modifier = Modifier.width(10.dp))
                     Text(
-                        text = "App Drawer  ·  Swipe up",
+                        text = "App Drawer",
                         style = MaterialTheme.typography.bodyMedium,
                         color = TextPrimary
                     )

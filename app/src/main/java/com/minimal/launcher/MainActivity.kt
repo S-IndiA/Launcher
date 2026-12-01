@@ -1,5 +1,6 @@
 package com.minimal.launcher
 
+import android.annotation.SuppressLint
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -25,6 +26,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.minimal.launcher.data.GestureAction
 import com.minimal.launcher.data.InstalledApp
 import com.minimal.launcher.ui.AppDrawerScreen
 import com.minimal.launcher.ui.HomeScreen
@@ -115,6 +117,7 @@ class MainActivity : ComponentActivity() {
                     !uiState.setupCompleted -> {
                         SetupScreen(
                             uiState = uiState,
+                            onSelectWallpaper = viewModel::setWallpaperId,
                             onAddCategory = viewModel::addCategory,
                             onDeleteCategory = viewModel::deleteCategory,
                             onAutoCategorizeAll = viewModel::autoCategorizeRemaining,
@@ -152,7 +155,19 @@ class MainActivity : ComponentActivity() {
                                 },
                                 onOpenSettings = openSettings,
                                 onLaunchApp = handleAppLaunch,
-                                onUnpinApp = viewModel::togglePin
+                                onUnpinApp = viewModel::togglePin,
+                                onGesture = { action ->
+                                    when (action) {
+                                        GestureAction.OPEN_DRAWER -> currentRoute = LauncherRoute.DRAWER
+                                        GestureAction.OPEN_SEARCH -> {
+                                            viewModel.updateSearchQuery("")
+                                            currentRoute = LauncherRoute.DRAWER
+                                        }
+                                        GestureAction.OPEN_NOTIFICATIONS -> expandNotificationsPanel()
+                                        GestureAction.OPEN_SETTINGS -> openSettings()
+                                        GestureAction.NONE -> Unit
+                                    }
+                                }
                             )
 
                             LauncherRoute.DRAWER -> AppDrawerScreen(
@@ -182,6 +197,8 @@ class MainActivity : ComponentActivity() {
                                 onToggleAutoLaunchSingle = viewModel::setAutoLaunchSingleResult,
                                 onToggleBottomAlignedApps = viewModel::setBottomAlignedApps,
                                 onToggleGridLayout = viewModel::setUseGridLayout,
+                                onSelectWallpaper = viewModel::setWallpaperId,
+                                onSetGestureAction = viewModel::setGestureAction,
                                 onToggleAutoCheckUpdates = viewModel::setAutoCheckUpdates,
                                 onCheckForUpdates = { viewModel.checkForUpdates(manual = true) },
                                 onDownloadAndInstallUpdate = viewModel::downloadAndInstallUpdate,
@@ -211,6 +228,17 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         viewModel.refreshApps()
+    }
+
+    @SuppressLint("WrongConstant", "PrivateApi")
+    private fun expandNotificationsPanel() {
+        try {
+            val statusBarService = getSystemService("statusbar") ?: return
+            val statusBarManager = Class.forName("android.app.StatusBarManager")
+            val expand = statusBarManager.getMethod("expandNotificationsPanel")
+            expand.invoke(statusBarService)
+        } catch (_: Exception) {
+        }
     }
 
     override fun onDestroy() {

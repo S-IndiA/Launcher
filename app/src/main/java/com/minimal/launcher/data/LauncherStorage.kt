@@ -21,6 +21,12 @@ class LauncherStorage(context: Context) {
         val bottomAlignedApps = prefs.getBoolean(KEY_BOTTOM_ALIGNED_APPS, false)
         val autoCheckUpdates = prefs.getBoolean(KEY_AUTO_CHECK_UPDATES, true)
         val useGridLayout = prefs.getBoolean(KEY_USE_GRID_LAYOUT, false)
+        val wallpaperId = prefs.getString(KEY_WALLPAPER_ID, "midnight_horizon") ?: "midnight_horizon"
+        val swipeUp = GestureAction.fromId(prefs.getString(KEY_SWIPE_UP, null), GestureAction.OPEN_DRAWER)
+        val swipeDown = GestureAction.fromId(prefs.getString(KEY_SWIPE_DOWN, null), GestureAction.OPEN_NOTIFICATIONS)
+        val doubleTap = GestureAction.fromId(prefs.getString(KEY_DOUBLE_TAP, null), GestureAction.OPEN_SEARCH)
+        val swipeLeft = GestureAction.fromId(prefs.getString(KEY_SWIPE_LEFT, null), GestureAction.NONE)
+        val swipeRight = GestureAction.fromId(prefs.getString(KEY_SWIPE_RIGHT, null), GestureAction.NONE)
 
         val categories = parseCategories(prefs.getString(KEY_CATEGORIES, null))
             .ifEmpty { DefaultCategories.initial }
@@ -39,7 +45,13 @@ class LauncherStorage(context: Context) {
             autoLaunchSingleResult = autoLaunchSingle,
             bottomAlignedApps = bottomAlignedApps,
             autoCheckUpdates = autoCheckUpdates,
-            useGridLayout = useGridLayout
+            useGridLayout = useGridLayout,
+            wallpaperId = wallpaperId,
+            swipeUpAction = swipeUp,
+            swipeDownAction = swipeDown,
+            doubleTapAction = doubleTap,
+            swipeLeftAction = swipeLeft,
+            swipeRightAction = swipeRight
         )
     }
 
@@ -51,6 +63,12 @@ class LauncherStorage(context: Context) {
             .putBoolean(KEY_BOTTOM_ALIGNED_APPS, state.bottomAlignedApps)
             .putBoolean(KEY_AUTO_CHECK_UPDATES, state.autoCheckUpdates)
             .putBoolean(KEY_USE_GRID_LAYOUT, state.useGridLayout)
+            .putString(KEY_WALLPAPER_ID, state.wallpaperId)
+            .putString(KEY_SWIPE_UP, state.swipeUpAction.id)
+            .putString(KEY_SWIPE_DOWN, state.swipeDownAction.id)
+            .putString(KEY_DOUBLE_TAP, state.doubleTapAction.id)
+            .putString(KEY_SWIPE_LEFT, state.swipeLeftAction.id)
+            .putString(KEY_SWIPE_RIGHT, state.swipeRightAction.id)
             .putString(KEY_CATEGORIES, serializeCategories(state.categories))
             .putString(KEY_ASSIGNMENTS, serializeStringMap(state.assignments))
             .putString(KEY_PINNED, serializeStringList(state.pinnedPackages))
@@ -148,6 +166,12 @@ class LauncherStorage(context: Context) {
         private const val KEY_BOTTOM_ALIGNED_APPS = "bottom_aligned_apps"
         private const val KEY_AUTO_CHECK_UPDATES = "auto_check_updates"
         private const val KEY_USE_GRID_LAYOUT = "use_grid_layout"
+        private const val KEY_WALLPAPER_ID = "wallpaper_id"
+        private const val KEY_SWIPE_UP = "gesture_swipe_up"
+        private const val KEY_SWIPE_DOWN = "gesture_swipe_down"
+        private const val KEY_DOUBLE_TAP = "gesture_double_tap"
+        private const val KEY_SWIPE_LEFT = "gesture_swipe_left"
+        private const val KEY_SWIPE_RIGHT = "gesture_swipe_right"
         private const val KEY_CATEGORIES = "categories"
         private const val KEY_ASSIGNMENTS = "assignments"
         private const val KEY_PINNED = "pinned_packages"
