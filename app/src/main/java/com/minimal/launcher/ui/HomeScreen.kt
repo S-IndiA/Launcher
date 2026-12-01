@@ -12,6 +12,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -662,26 +663,30 @@ fun HomeScreen(
                             )
                         }
                     } else {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            horizontalArrangement = Arrangement.SpaceEvenly,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            dockApps.forEach { app ->
-                                Box(
-                                    modifier = Modifier
-                                        .clickable { onLaunchApp(app) }
-                                        .padding(4.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    AppIconImage(
-                                        drawable = app.icon,
-                                        contentDescription = app.label,
-                                        size = uiState.dockIconSizeDp.dp,
-                                        cacheKey = app.packageName
-                                    )
+                        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                            val maxDockIconDp = ((maxWidth.value - 64f) / 5f).coerceIn(25f, 52f)
+                            val clampedDockSize = uiState.dockIconSizeDp.toFloat().coerceIn(25f, maxDockIconDp).dp
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                horizontalArrangement = Arrangement.SpaceEvenly,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                dockApps.forEach { app ->
+                                    Box(
+                                        modifier = Modifier
+                                            .clickable { onLaunchApp(app) }
+                                            .padding(4.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        AppIconImage(
+                                            drawable = app.icon,
+                                            contentDescription = app.label,
+                                            size = clampedDockSize,
+                                            cacheKey = app.packageName
+                                        )
+                                    }
                                 }
                             }
                         }

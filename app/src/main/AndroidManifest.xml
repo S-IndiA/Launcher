@@ -17,9 +17,6 @@
     <!-- Required for Swipe Down -> Expand Notifications gesture -->
     <uses-permission android:name="android.permission.EXPAND_STATUS_BAR" />
 
-    <!-- Required on Android 13+ to notify users when a new update is available -->
-    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-
     <queries>
         <intent>
             <action android:name="android.intent.action.MAIN" />

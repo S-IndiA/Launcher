@@ -80,7 +80,7 @@ data class LauncherUiState(
     val useHomeSubgrid: Boolean = false,
     val allowHomeOverlap: Boolean = false,
     val autoAddNewAppsToHome: Boolean = true,
-    val currentVersionName: String = "0.0.15-beta",
+    val currentVersionName: String = "0.0.16-beta",
     val updateStatus: UpdateUiStatus = UpdateUiStatus.Idle,
     val isDefaultLauncher: Boolean = false,
     val searchQuery: String = "",
@@ -619,17 +619,17 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun setDockIconSizeDp(dp: Int) {
-        _uiState.update { it.copy(dockIconSizeDp = dp.coerceIn(25, 100)) }
+        _uiState.update { it.copy(dockIconSizeDp = dp.coerceIn(25, 52)) }
         persistCurrentState()
     }
 
     fun setHomeIconSizeDp(dp: Int) {
-        _uiState.update { it.copy(homeIconSizeDp = dp.coerceIn(25, 100)) }
+        _uiState.update { it.copy(homeIconSizeDp = dp.coerceIn(25, 56)) }
         persistCurrentState()
     }
 
     fun setDrawerIconSizeDp(dp: Int) {
-        _uiState.update { it.copy(drawerIconSizeDp = dp.coerceIn(25, 100)) }
+        _uiState.update { it.copy(drawerIconSizeDp = dp.coerceIn(25, 64)) }
         persistCurrentState()
     }
 
@@ -676,14 +676,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 val nextStatus = when (result) {
                     is UpdateCheckResult.UpToDate ->
                         if (manual) UpdateUiStatus.UpToDate else UpdateUiStatus.Idle
-                    is UpdateCheckResult.UpdateAvailable -> {
-                        val lastNotified = storage.getLastNotifiedVersion()
-                        if (lastNotified != result.version) {
-                            storage.setLastNotifiedVersion(result.version)
-                            updater.showUpdateAvailableNotification(result.version)
-                        }
+                    is UpdateCheckResult.UpdateAvailable ->
                         UpdateUiStatus.Available(result.version, result.downloadUrl, result.releaseNotes)
-                    }
                     is UpdateCheckResult.Error ->
                         if (manual) UpdateUiStatus.Error(result.message) else UpdateUiStatus.Idle
                 }

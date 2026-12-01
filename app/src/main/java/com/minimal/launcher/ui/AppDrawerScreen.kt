@@ -364,21 +364,21 @@ fun AppDrawerScreen(
                         val nonEmptyCategories = sortedCategories.filter {
                             uiState.appsForCategory(it.id).isNotEmpty()
                         }
-                        val matrixSize = if (uiState.folderMatrixSize == 3) 3 else 2
-                        val foldersPerRow = if (matrixSize == 2) 3 else 2
-                        items(nonEmptyCategories.chunked(foldersPerRow)) { rowCategories ->
+                        // Coexist 2x2 (<= 8 apps) and 3x3 (9+ apps) square folders in a clean 2-column grid
+                        items(nonEmptyCategories.chunked(2)) { rowCategories ->
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(if (foldersPerRow == 3) 10.dp else 14.dp)
+                                horizontalArrangement = Arrangement.spacedBy(14.dp)
                             ) {
-                                for (i in 0 until foldersPerRow) {
+                                for (i in 0 until 2) {
                                     val category = rowCategories.getOrNull(i)
                                     if (category != null) {
                                         val apps = uiState.appsForCategory(category.id)
+                                        val dynamicMatrixSize = if (apps.size >= 9) 3 else 2
                                         LibraryCabinetCard(
                                             title = category.name,
                                             apps = apps,
-                                            matrixSize = matrixSize,
+                                            matrixSize = dynamicMatrixSize,
                                             modifier = Modifier.weight(1f),
                                             onLaunchApp = onLaunchApp,
                                             onLongClickApp = { selectedAppForMenu = it },

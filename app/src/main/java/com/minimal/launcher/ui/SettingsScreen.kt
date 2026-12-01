@@ -89,7 +89,6 @@ fun SettingsScreen(
     onBack: () -> Unit,
     onToggleShowIcons: (Boolean) -> Unit,
     onToggleBottomAlignedApps: (Boolean) -> Unit,
-    onFolderMatrixSizeChange: (Int) -> Unit,
     onDrawerTransparencyChange: (Int) -> Unit,
     onSelectDrawerBackgroundMode: (DrawerBackgroundMode) -> Unit,
     onSelectIconPack: (IconPackMode) -> Unit,
@@ -229,7 +228,7 @@ fun SettingsScreen(
                             SubMenuCard(
                                 icon = Icons.Outlined.Palette,
                                 title = "App Drawer",
-                                subtitle = "${uiState.folderMatrixSize}×${uiState.folderMatrixSize} folders · $currentIconPackLabel · ${uiState.drawerTransparencyPercent}%",
+                                subtitle = "Auto-sized folders · $currentIconPackLabel · ${uiState.drawerTransparencyPercent}%",
                                 onClick = { activeSubMenu = SettingsSubMenu.APP_DRAWER }
                             )
                         }
@@ -337,6 +336,8 @@ fun SettingsScreen(
                             IconSizeSliderCard(
                                 title = "Dock icon size",
                                 sizeDp = uiState.dockIconSizeDp,
+                                minDp = 25,
+                                maxDp = 52,
                                 onSizeChange = onDockIconSizeChange
                             )
                         }
@@ -349,49 +350,11 @@ fun SettingsScreen(
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         item {
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = SurfaceDark,
-                                border = BorderStroke(1.dp, HairlineBorder)
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text("Folder matrix layout", style = MaterialTheme.typography.bodyLarge)
-                                        Text(
-                                            text = "2×2 (3 side-by-side) or 3×3 (2 side-by-side)",
-                                            style = MaterialTheme.typography.bodyMedium
-                                        )
-                                    }
-                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        listOf(2, 3).forEach { size ->
-                                            val selected = uiState.folderMatrixSize == size
-                                            Surface(
-                                                onClick = { onFolderMatrixSizeChange(size) },
-                                                shape = RoundedCornerShape(8.dp),
-                                                color = if (selected) AccentWhite else PureBlack,
-                                                border = BorderStroke(1.dp, HairlineBorder)
-                                            ) {
-                                                Text(
-                                                    text = "${size}×${size}",
-                                                    style = MaterialTheme.typography.labelMedium,
-                                                    color = if (selected) PureBlack else TextPrimary,
-                                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        item {
                             IconSizeSliderCard(
                                 title = "App drawer icon size",
                                 sizeDp = uiState.drawerIconSizeDp,
+                                minDp = 25,
+                                maxDp = 64,
                                 onSizeChange = onDrawerIconSizeChange
                             )
                         }
@@ -564,6 +527,8 @@ fun SettingsScreen(
                             IconSizeSliderCard(
                                 title = "Home icon size",
                                 sizeDp = uiState.homeIconSizeDp,
+                                minDp = 25,
+                                maxDp = 56,
                                 onSizeChange = onHomeIconSizeChange
                             )
                         }
@@ -1012,8 +977,11 @@ fun SettingsScreen(
 private fun IconSizeSliderCard(
     title: String,
     sizeDp: Int,
+    minDp: Int = 25,
+    maxDp: Int = 64,
     onSizeChange: (Int) -> Unit
 ) {
+    val clamped = sizeDp.coerceIn(minDp, maxDp)
     Surface(
         shape = RoundedCornerShape(12.dp),
         color = SurfaceDark,
@@ -1030,12 +998,12 @@ private fun IconSizeSliderCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(text = title, style = MaterialTheme.typography.bodyLarge)
-                Text(text = "${sizeDp}dp", style = MaterialTheme.typography.labelMedium, color = AccentWhite)
+                Text(text = "${clamped}dp", style = MaterialTheme.typography.labelMedium, color = AccentWhite)
             }
             Slider(
-                value = sizeDp.toFloat(),
+                value = clamped.toFloat(),
                 onValueChange = { onSizeChange(it.toInt()) },
-                valueRange = 25f..100f,
+                valueRange = minDp.toFloat()..maxDp.toFloat(),
                 colors = SliderDefaults.colors(
                     thumbColor = AccentWhite,
                     activeTrackColor = AccentWhite,

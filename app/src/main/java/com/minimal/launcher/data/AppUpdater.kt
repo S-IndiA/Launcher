@@ -1,19 +1,11 @@
 package com.minimal.launcher.data
 
-import android.Manifest
-import android.app.NotificationChannel
-import android.app.NotificationManager
-import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
-import androidx.core.app.NotificationCompat
-import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
-import com.minimal.launcher.MainActivity
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
@@ -197,55 +189,7 @@ class AppUpdater(private val context: Context) {
         }
     }
 
-    fun showUpdateAvailableNotification(version: String) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            val granted = ContextCompat.checkSelfPermission(
-                context,
-                Manifest.permission.POST_NOTIFICATIONS
-            ) == PackageManager.PERMISSION_GRANTED
-            if (!granted) return
-        }
-
-        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
-            ?: return
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(
-                UPDATE_CHANNEL_ID,
-                "App Updates",
-                NotificationManager.IMPORTANCE_DEFAULT
-            ).apply {
-                description = "Notifies when a new mini-Launcher update is available on GitHub"
-            }
-            manager.createNotificationChannel(channel)
-        }
-
-        val tapIntent = Intent(context, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
-            putExtra(EXTRA_OPEN_UPDATES, true)
-        }
-        val pendingIntent = PendingIntent.getActivity(
-            context,
-            1001,
-            tapIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
-        val notification = NotificationCompat.Builder(context, UPDATE_CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.stat_sys_download_done)
-            .setContentTitle("mini-Launcher update available")
-            .setContentText("$version is ready to download from GitHub")
-            .setContentIntent(pendingIntent)
-            .setAutoCancel(true)
-            .build()
-
-        manager.notify(UPDATE_NOTIFICATION_ID, notification)
-    }
-
     companion object {
-        const val UPDATE_CHANNEL_ID = "mini_launcher_updates"
-        const val UPDATE_NOTIFICATION_ID = 1001
-        const val EXTRA_OPEN_UPDATES = "extra_open_updates"
         const val LATEST_RELEASE_API =
             "https://api.github.com/repos/S-IndiA/mini-Launcher/releases/latest"
 

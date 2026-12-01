@@ -64,10 +64,6 @@ class MainActivity : ComponentActivity() {
     private var pendingWidgetPage: Int = 0
     private var pendingWidgetInfo: AppWidgetProviderInfo? = null
 
-    private val notificationPermissionLauncher = registerForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { }
-
     private val bindWidgetLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
@@ -121,12 +117,6 @@ class MainActivity : ComponentActivity() {
 
         appWidgetManager = AppWidgetManager.getInstance(this)
         appWidgetHost = AppWidgetHost(this, APPWIDGET_HOST_ID)
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) {
-            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-        }
 
         val filter = IntentFilter().apply {
             addAction(Intent.ACTION_PACKAGE_ADDED)
@@ -290,7 +280,6 @@ class MainActivity : ComponentActivity() {
                                 onBack = { currentRoute = previousRouteBeforeSettings },
                                 onToggleShowIcons = viewModel::setShowAppIcons,
                                 onToggleBottomAlignedApps = viewModel::setBottomAlignedApps,
-                                onFolderMatrixSizeChange = viewModel::setFolderMatrixSize,
                                 onDrawerTransparencyChange = viewModel::setDrawerTransparencyPercent,
                                 onSelectDrawerBackgroundMode = viewModel::setDrawerBackgroundMode,
                                 onSelectIconPack = viewModel::setIconPackMode,
