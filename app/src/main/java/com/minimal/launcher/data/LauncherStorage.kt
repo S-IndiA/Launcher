@@ -21,7 +21,10 @@ class LauncherStorage(context: Context) {
         val bottomAlignedApps = prefs.getBoolean(KEY_BOTTOM_ALIGNED_APPS, false)
         val autoCheckUpdates = prefs.getBoolean(KEY_AUTO_CHECK_UPDATES, true)
         val useGridLayout = prefs.getBoolean(KEY_USE_GRID_LAYOUT, false)
+        val drawerTransparencyPercent = prefs.getInt(KEY_DRAWER_TRANSPARENCY, 20).coerceIn(0, 100)
+        val drawerBackgroundMode = DrawerBackgroundMode.fromId(prefs.getString(KEY_DRAWER_BG_MODE, null))
         val iconPackMode = IconPackMode.fromId(prefs.getString(KEY_ICON_PACK_MODE, null))
+        val thirdPartyIconPack = prefs.getString(KEY_THIRD_PARTY_ICON_PACK, null)?.takeIf { it.isNotBlank() }
         val wallpaperId = prefs.getString(KEY_WALLPAPER_ID, "system") ?: "system"
         val swipeUp = GestureAction.fromId(prefs.getString(KEY_SWIPE_UP, null), GestureAction.OPEN_DRAWER)
         val swipeDown = GestureAction.fromId(prefs.getString(KEY_SWIPE_DOWN, null), GestureAction.OPEN_NOTIFICATIONS)
@@ -47,7 +50,10 @@ class LauncherStorage(context: Context) {
             bottomAlignedApps = bottomAlignedApps,
             autoCheckUpdates = autoCheckUpdates,
             useGridLayout = useGridLayout,
+            drawerTransparencyPercent = drawerTransparencyPercent,
+            drawerBackgroundMode = drawerBackgroundMode,
             iconPackMode = iconPackMode,
+            thirdPartyIconPackPackage = thirdPartyIconPack,
             wallpaperId = wallpaperId,
             swipeUpAction = swipeUp,
             swipeDownAction = swipeDown,
@@ -65,7 +71,10 @@ class LauncherStorage(context: Context) {
             .putBoolean(KEY_BOTTOM_ALIGNED_APPS, state.bottomAlignedApps)
             .putBoolean(KEY_AUTO_CHECK_UPDATES, state.autoCheckUpdates)
             .putBoolean(KEY_USE_GRID_LAYOUT, state.useGridLayout)
+            .putInt(KEY_DRAWER_TRANSPARENCY, state.drawerTransparencyPercent.coerceIn(0, 100))
+            .putString(KEY_DRAWER_BG_MODE, state.drawerBackgroundMode.id)
             .putString(KEY_ICON_PACK_MODE, state.iconPackMode.id)
+            .putString(KEY_THIRD_PARTY_ICON_PACK, state.thirdPartyIconPackPackage ?: "")
             .putString(KEY_WALLPAPER_ID, state.wallpaperId)
             .putString(KEY_SWIPE_UP, state.swipeUpAction.id)
             .putString(KEY_SWIPE_DOWN, state.swipeDownAction.id)
@@ -169,7 +178,10 @@ class LauncherStorage(context: Context) {
         private const val KEY_BOTTOM_ALIGNED_APPS = "bottom_aligned_apps"
         private const val KEY_AUTO_CHECK_UPDATES = "auto_check_updates"
         private const val KEY_USE_GRID_LAYOUT = "use_grid_layout"
+        private const val KEY_DRAWER_TRANSPARENCY = "drawer_transparency_percent"
+        private const val KEY_DRAWER_BG_MODE = "drawer_background_mode"
         private const val KEY_ICON_PACK_MODE = "icon_pack_mode"
+        private const val KEY_THIRD_PARTY_ICON_PACK = "third_party_icon_pack"
         private const val KEY_WALLPAPER_ID = "wallpaper_id"
         private const val KEY_SWIPE_UP = "gesture_swipe_up"
         private const val KEY_SWIPE_DOWN = "gesture_swipe_down"

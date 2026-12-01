@@ -24,6 +24,24 @@ data class InstalledApp(
 )
 
 /**
+ * Background color modes for the app drawer overlay (combined with 0-100% transparency).
+ */
+enum class DrawerBackgroundMode(
+    val id: String,
+    val title: String,
+    val subtitle: String
+) {
+    DARK("dark", "Classic Dark", "True black background filter"),
+    MATERIAL_YOU("material_you", "Material You", "Wallpaper-based dynamic color tint"),
+    MULTI_COLOR("multi_color", "Multi-Color", "Subtle multi-tone gradient tint");
+
+    companion object {
+        fun fromId(id: String?): DrawerBackgroundMode =
+            entries.firstOrNull { it.id == id } ?: DARK
+    }
+}
+
+/**
  * Minimalist icon pack rendering styles.
  */
 enum class IconPackMode(
@@ -71,7 +89,10 @@ data class LauncherStateData(
     val bottomAlignedApps: Boolean = false,
     val autoCheckUpdates: Boolean = true,
     val useGridLayout: Boolean = false,
+    val drawerTransparencyPercent: Int = 20,
+    val drawerBackgroundMode: DrawerBackgroundMode = DrawerBackgroundMode.DARK,
     val iconPackMode: IconPackMode = IconPackMode.DEFAULT,
+    val thirdPartyIconPackPackage: String? = null,
     val wallpaperId: String = "system",
     val swipeUpAction: GestureAction = GestureAction.OPEN_DRAWER,
     val swipeDownAction: GestureAction = GestureAction.OPEN_NOTIFICATIONS,

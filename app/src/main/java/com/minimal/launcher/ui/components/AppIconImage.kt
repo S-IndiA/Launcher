@@ -41,10 +41,11 @@ private object AppIconCache {
 
     fun getOrCreateFull(key: String, drawable: Drawable?): ImageBitmap? {
         if (drawable == null) return null
-        fullCache.get(key)?.let { return it }
+        val fullKey = "${key}_${System.identityHashCode(drawable)}"
+        fullCache.get(fullKey)?.let { return it }
         return try {
             val bitmap = drawable.toBitmap(width = 96, height = 96).asImageBitmap()
-            fullCache.put(key, bitmap)
+            fullCache.put(fullKey, bitmap)
             bitmap
         } catch (_: Exception) {
             null
@@ -57,7 +58,8 @@ private object AppIconCache {
      */
     fun getOrCreateGlyph(key: String, drawable: Drawable?): Pair<ImageBitmap, Boolean>? {
         if (drawable == null) return null
-        foregroundCache.get(key)?.let { return it }
+        val glyphKey = "${key}_${System.identityHashCode(drawable)}"
+        foregroundCache.get(glyphKey)?.let { return it }
         return try {
             val adaptiveFg = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
                 drawable is AdaptiveIconDrawable
@@ -69,7 +71,7 @@ private object AppIconCache {
             val targetDrawable = adaptiveFg ?: drawable
             val bitmap = targetDrawable.toBitmap(width = 96, height = 96).asImageBitmap()
             val entry = bitmap to (adaptiveFg != null)
-            foregroundCache.put(key, entry)
+            foregroundCache.put(glyphKey, entry)
             entry
         } catch (_: Exception) {
             null

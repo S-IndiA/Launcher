@@ -1,13 +1,16 @@
 package com.minimal.launcher.ui
 
+import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -48,6 +51,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -56,6 +60,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -66,9 +73,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import com.minimal.launcher.data.AppCategory
+import com.minimal.launcher.data.DrawerBackgroundMode
 import com.minimal.launcher.data.InstalledApp
 import com.minimal.launcher.ui.components.AppIconImage
 import com.minimal.launcher.ui.components.CategoryIcons
+import com.minimal.launcher.ui.components.LauncherWallpaper
+import com.minimal.launcher.ui.components.WallpaperBackground
 import com.minimal.launcher.ui.theme.AccentWhite
 import com.minimal.launcher.ui.theme.HairlineBorder
 import com.minimal.launcher.ui.theme.PureBlack
@@ -128,36 +138,87 @@ fun AppDrawerScreen(
         }
     }
 
-    Surface(
-        modifier = Modifier
-            .fillMaxSize()
-            .systemBarsPadding()
-            .nestedScroll(drawerCloseNestedScroll)
-            .pointerInput(Unit) {
-                val thresholdPx = 90.dp.toPx()
-                awaitEachGesture {
-                    awaitFirstDown(requireUnconsumed = false)
-                    var totalDy = 0f
-                    var totalDx = 0f
-                    var triggered = false
-                    while (true) {
-                        val event = awaitPointerEvent()
-                        val change = event.changes.firstOrNull() ?: break
-                        if (!change.pressed) break
-                        val delta = change.positionChange()
-                        totalDx += delta.x
-                        totalDy += delta.y
-                        val atTop = listState.firstVisibleItemIndex == 0 &&
-                            listState.firstVisibleItemScrollOffset == 0
-                        if (!triggered && atTop && totalDy > thresholdPx && totalDy > kotlin.math.abs(totalDx)) {
-                            triggered = true
-                            onBackHome()
+    val context = LocalContext.current
+    val wallpaper = remember(uiState.wallpaperId) {
+        LauncherWallpaper.fromId(uiState.wallpaperId)
+    }
+    val filterAlpha = 1f - (uiState.drawerTransparencyPercent.coerceIn(0, 100) / 100f)
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        WallpaperBackground(
+            wallpaper = wallpaper,
+            revision = uiState.wallpaperRevision
+        )
+        when (uiState.drawerBackgroundMode) {
+            DrawerBackgroundMode.DARK -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = filterAlpha))
+                )
+            }
+
+            DrawerBackgroundMode.MATERIAL_YOU -> {
+                val dynamicTint = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    dynamicDarkColorScheme(context).surfaceContainerHigh
+                } else {
+                    Color(0xFF1A1F2C)
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(dynamicTint.copy(alpha = filterAlpha))
+                )
+            }
+
+            DrawerBackgroundMode.MULTI_COLOR -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            brush = Brush.linearGradient(
+                                colors = listOf(
+                                    Color(0xFF1E1B4B).copy(alpha = filterAlpha),
+                                    Color(0xFF134E4A).copy(alpha = filterAlpha),
+                                    Color(0xFF3B0764).copy(alpha = filterAlpha),
+                                    Color(0xFF4C0519).copy(alpha = filterAlpha)
+                                )
+                            )
+                        )
+                )
+            }
+        }
+
+        Surface(
+            modifier = Modifier
+                .fillMaxSize()
+                .systemBarsPadding()
+                .nestedScroll(drawerCloseNestedScroll)
+                .pointerInput(Unit) {
+                    val thresholdPx = 90.dp.toPx()
+                    awaitEachGesture {
+                        awaitFirstDown(requireUnconsumed = false)
+                        var totalDy = 0f
+                        var totalDx = 0f
+                        var triggered = false
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull() ?: break
+                            if (!change.pressed) break
+                            val delta = change.positionChange()
+                            totalDx += delta.x
+                            totalDy += delta.y
+                            val atTop = listState.firstVisibleItemIndex == 0 &&
+                                listState.firstVisibleItemScrollOffset == 0
+                            if (!triggered && atTop && totalDy > thresholdPx && totalDy > kotlin.math.abs(totalDx)) {
+                                triggered = true
+                                onBackHome()
+                            }
                         }
                     }
-                }
-            },
-        color = PureBlack
-    ) {
+                },
+            color = Color.Transparent
+        ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -342,6 +403,7 @@ fun AppDrawerScreen(
                 Spacer(modifier = Modifier.height(16.dp))
                 searchBar()
             }
+        }
         }
     }
 

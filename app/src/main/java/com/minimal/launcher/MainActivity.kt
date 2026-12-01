@@ -210,7 +210,10 @@ class MainActivity : ComponentActivity() {
                                 onToggleAutoLaunchSingle = viewModel::setAutoLaunchSingleResult,
                                 onToggleBottomAlignedApps = viewModel::setBottomAlignedApps,
                                 onToggleGridLayout = viewModel::setUseGridLayout,
+                                onDrawerTransparencyChange = viewModel::setDrawerTransparencyPercent,
+                                onSelectDrawerBackgroundMode = viewModel::setDrawerBackgroundMode,
                                 onSelectIconPack = viewModel::setIconPackMode,
+                                onSelectThirdPartyIconPack = viewModel::setThirdPartyIconPack,
                                 onSelectWallpaper = viewModel::setWallpaperId,
                                 onPickCustomWallpaperImage = { customWallpaperPicker.launch("image/*") },
                                 onOpenSystemWallpaperPicker = {

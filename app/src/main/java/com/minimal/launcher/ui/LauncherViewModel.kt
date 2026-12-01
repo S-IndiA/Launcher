@@ -9,11 +9,14 @@ import com.minimal.launcher.data.AppCategory
 import com.minimal.launcher.data.AppRepository
 import com.minimal.launcher.data.AppUpdater
 import com.minimal.launcher.data.DefaultCategories
+import com.minimal.launcher.data.DrawerBackgroundMode
 import com.minimal.launcher.data.GestureAction
+import com.minimal.launcher.data.IconPackManager
 import com.minimal.launcher.data.IconPackMode
 import com.minimal.launcher.data.InstalledApp
 import com.minimal.launcher.data.LauncherStateData
 import com.minimal.launcher.data.LauncherStorage
+import com.minimal.launcher.data.ThirdPartyIconPack
 import com.minimal.launcher.data.UpdateCheckResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -51,7 +54,11 @@ data class LauncherUiState(
     val bottomAlignedApps: Boolean = false,
     val autoCheckUpdates: Boolean = true,
     val useGridLayout: Boolean = false,
+    val drawerTransparencyPercent: Int = 20,
+    val drawerBackgroundMode: DrawerBackgroundMode = DrawerBackgroundMode.DARK,
     val iconPackMode: IconPackMode = IconPackMode.DEFAULT,
+    val thirdPartyIconPackPackage: String? = null,
+    val installedIconPacks: List<ThirdPartyIconPack> = emptyList(),
     val wallpaperId: String = "system",
     val wallpaperRevision: Int = 0,
     val swipeUpAction: GestureAction = GestureAction.OPEN_DRAWER,
@@ -59,7 +66,7 @@ data class LauncherUiState(
     val doubleTapAction: GestureAction = GestureAction.OPEN_SEARCH,
     val swipeLeftAction: GestureAction = GestureAction.NONE,
     val swipeRightAction: GestureAction = GestureAction.NONE,
-    val currentVersionName: String = "0.0.7-beta",
+    val currentVersionName: String = "0.0.9-beta",
     val updateStatus: UpdateUiStatus = UpdateUiStatus.Idle,
     val isDefaultLauncher: Boolean = false,
     val searchQuery: String = "",
@@ -102,6 +109,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     private val storage = LauncherStorage(application)
     private val repository = AppRepository(application)
+    private val iconPackManager = IconPackManager(application)
     private val updater = AppUpdater(application)
 
     private val _uiState = MutableStateFlow(LauncherUiState())
@@ -114,7 +122,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun loadAll() {
         viewModelScope.launch {
             val saved = withContext(Dispatchers.IO) { storage.load() }
-            val apps = withContext(Dispatchers.IO) { repository.loadInstalledApps() }
+            val packs = withContext(Dispatchers.IO) { iconPackManager.getInstalledIconPacks() }
+            val rawApps = withContext(Dispatchers.IO) { repository.loadInstalledApps() }
+            val apps = withContext(Dispatchers.IO) {
+                applyThirdPartyIcons(rawApps, saved.thirdPartyIconPackPackage)
+            }
             val isDefault = repository.isDefaultLauncher()
 
             _uiState.update {
@@ -131,7 +143,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     bottomAlignedApps = saved.bottomAlignedApps,
                     autoCheckUpdates = saved.autoCheckUpdates,
                     useGridLayout = saved.useGridLayout,
+                    drawerTransparencyPercent = saved.drawerTransparencyPercent,
+                    drawerBackgroundMode = saved.drawerBackgroundMode,
                     iconPackMode = saved.iconPackMode,
+                    thirdPartyIconPackPackage = saved.thirdPartyIconPackPackage,
+                    installedIconPacks = packs,
                     wallpaperId = saved.wallpaperId,
                     swipeUpAction = saved.swipeUpAction,
                     swipeDownAction = saved.swipeDownAction,
@@ -151,14 +167,35 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     fun refreshApps() {
         viewModelScope.launch {
-            val apps = withContext(Dispatchers.IO) { repository.loadInstalledApps() }
+            val packs = withContext(Dispatchers.IO) { iconPackManager.getInstalledIconPacks() }
+            val rawApps = withContext(Dispatchers.IO) { repository.loadInstalledApps() }
+            val packPkg = _uiState.value.thirdPartyIconPackPackage
+            val apps = withContext(Dispatchers.IO) {
+                applyThirdPartyIcons(rawApps, packPkg)
+            }
             val isDefault = repository.isDefaultLauncher()
             _uiState.update {
                 it.copy(
                     installedApps = apps,
+                    installedIconPacks = packs,
                     isDefaultLauncher = isDefault
                 )
             }
+        }
+    }
+
+    private fun applyThirdPartyIcons(
+        apps: List<InstalledApp>,
+        packPackage: String?
+    ): List<InstalledApp> {
+        if (packPackage.isNullOrBlank()) return apps
+        return apps.map { app ->
+            val customIcon = iconPackManager.loadIconForApp(
+                iconPackPackage = packPackage,
+                appPackage = app.packageName,
+                appActivity = app.activityName
+            )
+            if (customIcon != null) app.copy(icon = customIcon) else app
         }
     }
 
@@ -317,9 +354,39 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         persistCurrentState()
     }
 
-    fun setIconPackMode(mode: IconPackMode) {
-        _uiState.update { it.copy(iconPackMode = mode) }
+    fun setDrawerTransparencyPercent(percent: Int) {
+        _uiState.update { it.copy(drawerTransparencyPercent = percent.coerceIn(0, 100)) }
         persistCurrentState()
+    }
+
+    fun setDrawerBackgroundMode(mode: DrawerBackgroundMode) {
+        _uiState.update { it.copy(drawerBackgroundMode = mode) }
+        persistCurrentState()
+    }
+
+    fun setIconPackMode(mode: IconPackMode) {
+        val hadThirdParty = _uiState.value.thirdPartyIconPackPackage != null
+        _uiState.update {
+            it.copy(
+                iconPackMode = mode,
+                thirdPartyIconPackPackage = null
+            )
+        }
+        persistCurrentState()
+        if (hadThirdParty) {
+            refreshApps()
+        }
+    }
+
+    fun setThirdPartyIconPack(packageName: String) {
+        _uiState.update {
+            it.copy(
+                iconPackMode = IconPackMode.DEFAULT,
+                thirdPartyIconPackPackage = packageName
+            )
+        }
+        persistCurrentState()
+        refreshApps()
     }
 
     fun setWallpaperId(wallpaperId: String) {
@@ -450,7 +517,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             bottomAlignedApps = s.bottomAlignedApps,
             autoCheckUpdates = s.autoCheckUpdates,
             useGridLayout = s.useGridLayout,
+            drawerTransparencyPercent = s.drawerTransparencyPercent,
+            drawerBackgroundMode = s.drawerBackgroundMode,
             iconPackMode = s.iconPackMode,
+            thirdPartyIconPackPackage = s.thirdPartyIconPackPackage,
             wallpaperId = s.wallpaperId,
             swipeUpAction = s.swipeUpAction,
             swipeDownAction = s.swipeDownAction,
