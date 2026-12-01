@@ -11,6 +11,7 @@ import com.minimal.launcher.data.AppUpdater
 import com.minimal.launcher.data.DefaultCategories
 import com.minimal.launcher.data.DrawerBackgroundMode
 import com.minimal.launcher.data.GestureAction
+import com.minimal.launcher.data.HomeWidgetItem
 import com.minimal.launcher.data.IconPackManager
 import com.minimal.launcher.data.IconPackMode
 import com.minimal.launcher.data.InstalledApp
@@ -68,7 +69,9 @@ data class LauncherUiState(
     val doubleTapAction: GestureAction = GestureAction.OPEN_SEARCH,
     val swipeLeftAction: GestureAction = GestureAction.NONE,
     val swipeRightAction: GestureAction = GestureAction.NONE,
-    val currentVersionName: String = "0.0.11-beta",
+    val homePageCount: Int = 1,
+    val homeWidgets: List<HomeWidgetItem> = emptyList(),
+    val currentVersionName: String = "0.0.12-beta",
     val updateStatus: UpdateUiStatus = UpdateUiStatus.Idle,
     val isDefaultLauncher: Boolean = false,
     val searchQuery: String = "",
@@ -158,6 +161,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     doubleTapAction = saved.doubleTapAction,
                     swipeLeftAction = saved.swipeLeftAction,
                     swipeRightAction = saved.swipeRightAction,
+                    homePageCount = saved.homePageCount,
+                    homeWidgets = saved.homeWidgets,
                     currentVersionName = updater.currentVersionName(),
                     isDefaultLauncher = isDefault
                 )
@@ -444,6 +449,50 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         persistCurrentState()
     }
 
+    fun addHomePage() {
+        _uiState.update { it.copy(homePageCount = (it.homePageCount + 1).coerceAtMost(8)) }
+        persistCurrentState()
+    }
+
+    fun removeHomePage(pageIndex: Int): List<Int> {
+        val currentCount = _uiState.value.homePageCount
+        if (currentCount <= 1 || pageIndex <= 0) return emptyList()
+        val removedWidgetIds = _uiState.value.homeWidgets
+            .filter { it.pageIndex == pageIndex }
+            .map { it.appWidgetId }
+        _uiState.update { state ->
+            val updatedWidgets = state.homeWidgets
+                .filterNot { it.pageIndex == pageIndex }
+                .map { item ->
+                    if (item.pageIndex > pageIndex) item.copy(pageIndex = item.pageIndex - 1) else item
+                }
+            state.copy(
+                homePageCount = (state.homePageCount - 1).coerceAtLeast(1),
+                homeWidgets = updatedWidgets
+            )
+        }
+        persistCurrentState()
+        return removedWidgetIds
+    }
+
+    fun addHomeWidget(appWidgetId: Int, pageIndex: Int) {
+        _uiState.update { state ->
+            val updated = state.homeWidgets + HomeWidgetItem(
+                appWidgetId = appWidgetId,
+                pageIndex = pageIndex.coerceIn(0, (state.homePageCount - 1).coerceAtLeast(0))
+            )
+            state.copy(homeWidgets = updated)
+        }
+        persistCurrentState()
+    }
+
+    fun removeHomeWidget(appWidgetId: Int) {
+        _uiState.update { state ->
+            state.copy(homeWidgets = state.homeWidgets.filterNot { it.appWidgetId == appWidgetId })
+        }
+        persistCurrentState()
+    }
+
     fun setGestureAction(slot: String, action: GestureAction) {
         _uiState.update { state ->
             when (slot) {
@@ -482,8 +531,14 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 val nextStatus = when (result) {
                     is UpdateCheckResult.UpToDate ->
                         if (manual) UpdateUiStatus.UpToDate else UpdateUiStatus.Idle
-                    is UpdateCheckResult.UpdateAvailable ->
+                    is UpdateCheckResult.UpdateAvailable -> {
+                        val lastNotified = storage.getLastNotifiedVersion()
+                        if (lastNotified != result.version) {
+                            storage.setLastNotifiedVersion(result.version)
+                            updater.showUpdateAvailableNotification(result.version)
+                        }
                         UpdateUiStatus.Available(result.version, result.downloadUrl, result.releaseNotes)
+                    }
                     is UpdateCheckResult.Error ->
                         if (manual) UpdateUiStatus.Error(result.message) else UpdateUiStatus.Idle
                 }
@@ -568,7 +623,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             swipeDownAction = s.swipeDownAction,
             doubleTapAction = s.doubleTapAction,
             swipeLeftAction = s.swipeLeftAction,
-            swipeRightAction = s.swipeRightAction
+            swipeRightAction = s.swipeRightAction,
+            homePageCount = s.homePageCount,
+            homeWidgets = s.homeWidgets
         )
         viewModelScope.launch(Dispatchers.IO) {
             storage.save(data)

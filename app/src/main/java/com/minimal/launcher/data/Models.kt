@@ -77,6 +77,14 @@ enum class GestureAction(val id: String, val label: String) {
 }
 
 /**
+ * Represents an AppWidget placed on a specific Home screen page.
+ */
+data class HomeWidgetItem(
+    val appWidgetId: Int,
+    val pageIndex: Int
+)
+
+/**
  * Persisted launcher configuration and user preferences.
  */
 data class LauncherStateData(
@@ -101,5 +109,7 @@ data class LauncherStateData(
     val swipeDownAction: GestureAction = GestureAction.OPEN_NOTIFICATIONS,
     val doubleTapAction: GestureAction = GestureAction.OPEN_SEARCH,
     val swipeLeftAction: GestureAction = GestureAction.NONE,
-    val swipeRightAction: GestureAction = GestureAction.NONE
+    val swipeRightAction: GestureAction = GestureAction.NONE,
+    val homePageCount: Int = 1,
+    val homeWidgets: List<HomeWidgetItem> = emptyList()
 )

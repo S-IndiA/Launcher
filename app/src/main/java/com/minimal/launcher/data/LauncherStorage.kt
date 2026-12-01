@@ -33,6 +33,8 @@ class LauncherStorage(context: Context) {
         val doubleTap = GestureAction.fromId(prefs.getString(KEY_DOUBLE_TAP, null), GestureAction.OPEN_SEARCH)
         val swipeLeft = GestureAction.fromId(prefs.getString(KEY_SWIPE_LEFT, null), GestureAction.NONE)
         val swipeRight = GestureAction.fromId(prefs.getString(KEY_SWIPE_RIGHT, null), GestureAction.NONE)
+        val homePageCount = prefs.getInt(KEY_HOME_PAGE_COUNT, 1).coerceAtLeast(1)
+        val homeWidgets = parseHomeWidgets(prefs.getString(KEY_HOME_WIDGETS, null))
 
         val categories = parseCategories(prefs.getString(KEY_CATEGORIES, null))
             .ifEmpty { DefaultCategories.initial }
@@ -63,7 +65,9 @@ class LauncherStorage(context: Context) {
             swipeDownAction = swipeDown,
             doubleTapAction = doubleTap,
             swipeLeftAction = swipeLeft,
-            swipeRightAction = swipeRight
+            swipeRightAction = swipeRight,
+            homePageCount = homePageCount,
+            homeWidgets = homeWidgets
         )
     }
 
@@ -87,6 +91,8 @@ class LauncherStorage(context: Context) {
             .putString(KEY_DOUBLE_TAP, state.doubleTapAction.id)
             .putString(KEY_SWIPE_LEFT, state.swipeLeftAction.id)
             .putString(KEY_SWIPE_RIGHT, state.swipeRightAction.id)
+            .putInt(KEY_HOME_PAGE_COUNT, state.homePageCount.coerceAtLeast(1))
+            .putString(KEY_HOME_WIDGETS, serializeHomeWidgets(state.homeWidgets))
             .putString(KEY_CATEGORIES, serializeCategories(state.categories))
             .putString(KEY_ASSIGNMENTS, serializeStringMap(state.assignments))
             .putString(KEY_PINNED, serializeStringList(state.pinnedPackages))
@@ -176,6 +182,44 @@ class LauncherStorage(context: Context) {
         return array.toString()
     }
 
+    private fun parseHomeWidgets(raw: String?): List<HomeWidgetItem> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return try {
+            val array = JSONArray(raw)
+            buildList(array.length()) {
+                for (i in 0 until array.length()) {
+                    val obj = array.getJSONObject(i)
+                    val id = obj.optInt("id", -1)
+                    val page = obj.optInt("page", 0).coerceAtLeast(0)
+                    if (id >= 0) {
+                        add(HomeWidgetItem(appWidgetId = id, pageIndex = page))
+                    }
+                }
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    private fun serializeHomeWidgets(items: List<HomeWidgetItem>): String {
+        val array = JSONArray()
+        items.forEach { item ->
+            array.put(
+                JSONObject().apply {
+                    put("id", item.appWidgetId)
+                    put("page", item.pageIndex)
+                }
+            )
+        }
+        return array.toString()
+    }
+
+    fun getLastNotifiedVersion(): String? = prefs.getString(KEY_LAST_NOTIFIED_VERSION, null)
+
+    fun setLastNotifiedVersion(version: String) {
+        prefs.edit().putString(KEY_LAST_NOTIFIED_VERSION, version).apply()
+    }
+
     companion object {
         private const val PREFS_NAME = "minimal_category_launcher"
         private const val KEY_SETUP_COMPLETED = "setup_completed"
@@ -196,6 +240,9 @@ class LauncherStorage(context: Context) {
         private const val KEY_DOUBLE_TAP = "gesture_double_tap"
         private const val KEY_SWIPE_LEFT = "gesture_swipe_left"
         private const val KEY_SWIPE_RIGHT = "gesture_swipe_right"
+        private const val KEY_HOME_PAGE_COUNT = "home_page_count"
+        private const val KEY_HOME_WIDGETS = "home_widgets"
+        private const val KEY_LAST_NOTIFIED_VERSION = "last_notified_version"
         private const val KEY_CATEGORIES = "categories"
         private const val KEY_ASSIGNMENTS = "assignments"
         private const val KEY_PINNED = "pinned_packages"

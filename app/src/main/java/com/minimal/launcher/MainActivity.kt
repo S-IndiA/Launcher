@@ -1,12 +1,18 @@
 package com.minimal.launcher
 
+import android.Manifest
 import android.annotation.SuppressLint
+import android.appwidget.AppWidgetHost
+import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProviderInfo
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import androidx.core.content.ContextCompat
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -37,6 +43,7 @@ import com.minimal.launcher.ui.SetupScreen
 import com.minimal.launcher.ui.components.IconPackStyle
 import com.minimal.launcher.ui.components.LocalIconPackStyle
 import com.minimal.launcher.ui.components.WallpaperStorage
+import com.minimal.launcher.ui.components.WidgetPickerDialog
 import com.minimal.launcher.ui.theme.AccentWhite
 import com.minimal.launcher.ui.theme.MinimalLauncherTheme
 import com.minimal.launcher.ui.theme.PureBlack
@@ -51,6 +58,42 @@ class MainActivity : ComponentActivity() {
 
     private val viewModel: LauncherViewModel by viewModels()
     private val homePressCounter = mutableIntStateOf(0)
+    private lateinit var appWidgetManager: AppWidgetManager
+    private lateinit var appWidgetHost: AppWidgetHost
+    private var pendingWidgetId: Int = AppWidgetManager.INVALID_APPWIDGET_ID
+    private var pendingWidgetPage: Int = 0
+    private var pendingWidgetInfo: AppWidgetProviderInfo? = null
+
+    private val notificationPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { }
+
+    private val bindWidgetLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val id = pendingWidgetId
+        val info = pendingWidgetInfo
+        if (result.resultCode == RESULT_OK && id != AppWidgetManager.INVALID_APPWIDGET_ID) {
+            configureOrAttachWidget(id, info, pendingWidgetPage)
+        } else if (id != AppWidgetManager.INVALID_APPWIDGET_ID) {
+            appWidgetHost.deleteAppWidgetId(id)
+        }
+        pendingWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID
+        pendingWidgetInfo = null
+    }
+
+    private val configureWidgetLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val id = pendingWidgetId
+        if (result.resultCode == RESULT_OK && id != AppWidgetManager.INVALID_APPWIDGET_ID) {
+            viewModel.addHomeWidget(id, pendingWidgetPage)
+        } else if (id != AppWidgetManager.INVALID_APPWIDGET_ID) {
+            appWidgetHost.deleteAppWidgetId(id)
+        }
+        pendingWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID
+        pendingWidgetInfo = null
+    }
 
     private val defaultLauncherPicker = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -76,6 +119,15 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
+        appWidgetManager = AppWidgetManager.getInstance(this)
+        appWidgetHost = AppWidgetHost(this, APPWIDGET_HOST_ID)
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+
         val filter = IntentFilter().apply {
             addAction(Intent.ACTION_PACKAGE_ADDED)
             addAction(Intent.ACTION_PACKAGE_REMOVED)
@@ -93,6 +145,7 @@ class MainActivity : ComponentActivity() {
                 val uiState by viewModel.uiState.collectAsState()
                 var currentRoute by remember { mutableStateOf(LauncherRoute.HOME) }
                 var previousRouteBeforeSettings by remember { mutableStateOf(LauncherRoute.HOME) }
+                var widgetPickerTargetPage by remember { mutableStateOf<Int?>(null) }
                 val homePressCount by homePressCounter
 
                 CompositionLocalProvider(
@@ -171,11 +224,22 @@ class MainActivity : ComponentActivity() {
                         when (currentRoute) {
                             LauncherRoute.HOME -> HomeScreen(
                                 uiState = uiState,
+                                appWidgetHost = appWidgetHost,
                                 onOpenDrawer = { currentRoute = LauncherRoute.DRAWER },
                                 onOpenSettings = openSettings,
-                                onEditMainApps = openSettings,
                                 onLaunchApp = handleAppLaunch,
                                 onUnpinApp = viewModel::togglePin,
+                                onAddWidgetForPage = { page -> widgetPickerTargetPage = page },
+                                onRemoveWidget = { id ->
+                                    appWidgetHost.deleteAppWidgetId(id)
+                                    viewModel.removeHomeWidget(id)
+                                },
+                                onAddPage = viewModel::addHomePage,
+                                onRemovePage = { page ->
+                                    val removedIds = viewModel.removeHomePage(page)
+                                    removedIds.forEach { appWidgetHost.deleteAppWidgetId(it) }
+                                },
+                                onDownloadUpdate = viewModel::downloadAndInstallUpdate,
                                 onGesture = { action ->
                                     when (action) {
                                         GestureAction.OPEN_DRAWER -> currentRoute = LauncherRoute.DRAWER
@@ -245,10 +309,75 @@ class MainActivity : ComponentActivity() {
                                 }
                             )
                         }
+
+                        widgetPickerTargetPage?.let { targetPage ->
+                            WidgetPickerDialog(
+                                onDismiss = { widgetPickerTargetPage = null },
+                                onSelectProvider = { info ->
+                                    widgetPickerTargetPage = null
+                                    startAddWidgetFlow(info, targetPage)
+                                }
+                            )
+                        }
                     }
                 }
                 }
             }
+        }
+    }
+
+    private fun startAddWidgetFlow(info: AppWidgetProviderInfo, pageIndex: Int) {
+        val widgetId = appWidgetHost.allocateAppWidgetId()
+        pendingWidgetId = widgetId
+        pendingWidgetPage = pageIndex
+        pendingWidgetInfo = info
+
+        val bound = appWidgetManager.bindAppWidgetIdIfAllowed(widgetId, info.provider)
+        if (bound) {
+            configureOrAttachWidget(widgetId, info, pageIndex)
+        } else {
+            val bindIntent = Intent(AppWidgetManager.ACTION_APPWIDGET_BIND).apply {
+                putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
+                putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER, info.provider)
+            }
+            bindWidgetLauncher.launch(bindIntent)
+        }
+    }
+
+    private fun configureOrAttachWidget(
+        widgetId: Int,
+        info: AppWidgetProviderInfo?,
+        pageIndex: Int
+    ) {
+        if (info?.configure != null) {
+            val configIntent = Intent(AppWidgetManager.ACTION_APPWIDGET_CONFIGURE).apply {
+                component = info.configure
+                putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
+            }
+            try {
+                configureWidgetLauncher.launch(configIntent)
+                return
+            } catch (_: Exception) {
+            }
+        }
+        viewModel.addHomeWidget(widgetId, pageIndex)
+        pendingWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID
+        pendingWidgetInfo = null
+    }
+
+    override fun onStart() {
+        super.onStart()
+        try {
+            appWidgetHost.startListening()
+        } catch (_: Exception) {
+        }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        try {
+            appWidgetHost.stopListening()
+        } catch (_: Exception) {
         }
     }
 
@@ -281,5 +410,9 @@ class MainActivity : ComponentActivity() {
             unregisterReceiver(packageReceiver)
         } catch (_: IllegalArgumentException) {
         }
+    }
+
+    companion object {
+        private const val APPWIDGET_HOST_ID = 1024
     }
 }
