@@ -45,12 +45,16 @@ class LauncherStorage(context: Context) {
         val useHomeSubgrid = prefs.getBoolean(KEY_USE_HOME_SUBGRID, false)
         val allowHomeOverlap = prefs.getBoolean(KEY_ALLOW_HOME_OVERLAP, false)
         val autoAddNewAppsToHome = prefs.getBoolean(KEY_AUTO_ADD_NEW_APPS_HOME, true)
-        val homeFreeMode = prefs.getBoolean(KEY_HOME_FREE_MODE, false)
+        val homeFreeMode = prefs.getBoolean(KEY_HOME_FREE_MODE, true)
         val homeAppPositions = parseHomeAppPositions(prefs.getString(KEY_HOME_APP_POSITIONS, null))
+        val homeFolders = parseHomeFolders(prefs.getString(KEY_HOME_FOLDERS, null))
         val useDrawerFolders = prefs.getBoolean(KEY_USE_DRAWER_FOLDERS, false)
 
-        val categories = parseCategories(prefs.getString(KEY_CATEGORIES, null))
-            .ifEmpty { DefaultCategories.initial }
+        val categories = if (prefs.contains(KEY_CATEGORIES)) {
+            parseCategories(prefs.getString(KEY_CATEGORIES, null))
+        } else {
+            DefaultCategories.initial
+        }
 
         val assignments = parseStringMap(prefs.getString(KEY_ASSIGNMENTS, null))
         val pinned = parseStringList(prefs.getString(KEY_PINNED, null))
@@ -95,6 +99,7 @@ class LauncherStorage(context: Context) {
             autoAddNewAppsToHome = autoAddNewAppsToHome,
             homeFreeMode = homeFreeMode,
             homeAppPositions = homeAppPositions,
+            homeFolders = homeFolders,
             useDrawerFolders = useDrawerFolders
         )
     }
@@ -133,6 +138,7 @@ class LauncherStorage(context: Context) {
             .putBoolean(KEY_AUTO_ADD_NEW_APPS_HOME, state.autoAddNewAppsToHome)
             .putBoolean(KEY_HOME_FREE_MODE, state.homeFreeMode)
             .putString(KEY_HOME_APP_POSITIONS, serializeHomeAppPositions(state.homeAppPositions))
+            .putString(KEY_HOME_FOLDERS, serializeHomeFolders(state.homeFolders))
             .putBoolean(KEY_USE_DRAWER_FOLDERS, state.useDrawerFolders)
             .putString(KEY_CATEGORIES, serializeCategories(state.categories))
             .putString(KEY_ASSIGNMENTS, serializeStringMap(state.assignments))
@@ -311,6 +317,51 @@ class LauncherStorage(context: Context) {
         return obj.toString()
     }
 
+    private fun parseHomeFolders(raw: String?): List<HomeFolderItem> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return try {
+            val array = JSONArray(raw)
+            buildList {
+                for (i in 0 until array.length()) {
+                    val obj = array.getJSONObject(i)
+                    val id = obj.optString("id")
+                    val name = obj.optString("name", "Folder")
+                    val page = obj.optInt("page", 0).coerceAtLeast(0)
+                    val x = obj.optDouble("x", 0.5).toFloat().coerceIn(0f, 1f)
+                    val y = obj.optDouble("y", 0.5).toFloat().coerceIn(0f, 1f)
+                    val pkgArr = obj.optJSONArray("pkgs") ?: JSONArray()
+                    val pkgs = buildList {
+                        for (j in 0 until pkgArr.length()) {
+                            pkgArr.optString(j).takeIf { it.isNotBlank() }?.let { add(it) }
+                        }
+                    }
+                    if (id.isNotBlank() && pkgs.isNotEmpty()) {
+                        add(HomeFolderItem(id = id, name = name, pageIndex = page, packages = pkgs, xFraction = x, yFraction = y))
+                    }
+                }
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    private fun serializeHomeFolders(folders: List<HomeFolderItem>): String {
+        val array = JSONArray()
+        folders.forEach { f ->
+            array.put(
+                JSONObject().apply {
+                    put("id", f.id)
+                    put("name", f.name)
+                    put("page", f.pageIndex)
+                    put("x", f.xFraction.coerceIn(0f, 1f).toDouble())
+                    put("y", f.yFraction.coerceIn(0f, 1f).toDouble())
+                    put("pkgs", JSONArray(f.packages))
+                }
+            )
+        }
+        return array.toString()
+    }
+
     fun getLastNotifiedVersion(): String? = prefs.getString(KEY_LAST_NOTIFIED_VERSION, null)
 
     fun setLastNotifiedVersion(version: String) {
@@ -322,6 +373,10 @@ class LauncherStorage(context: Context) {
 
     fun setKnownInstalledPackages(packages: Set<String>) {
         prefs.edit().putString(KEY_KNOWN_PACKAGES, serializeStringList(packages.toList())).apply()
+    }
+
+    fun clearAll() {
+        prefs.edit().clear().apply()
     }
 
     companion object {
@@ -359,6 +414,7 @@ class LauncherStorage(context: Context) {
         private const val KEY_AUTO_ADD_NEW_APPS_HOME = "auto_add_new_apps_home"
         private const val KEY_HOME_FREE_MODE = "home_free_mode"
         private const val KEY_HOME_APP_POSITIONS = "home_app_positions"
+        private const val KEY_HOME_FOLDERS = "home_folders"
         private const val KEY_USE_DRAWER_FOLDERS = "use_drawer_folders"
         private const val KEY_LAST_NOTIFIED_VERSION = "last_notified_version"
         private const val KEY_KNOWN_PACKAGES = "known_installed_packages"

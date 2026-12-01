@@ -219,11 +219,19 @@ class MainActivity : ComponentActivity() {
                                 onOpenSettings = openSettings,
                                 onLaunchApp = handleAppLaunch,
                                 onUnpinApp = viewModel::togglePin,
+                                onUnpinApps = viewModel::unpinApps,
                                 onOpenAppInfo = viewModel::openAppInfo,
                                 onMoveHomeApp = viewModel::movePinnedApp,
                                 onMoveHomeAppToPage = viewModel::moveHomeAppToPage,
                                 onSetHomeAppPosition = viewModel::setHomeAppPosition,
                                 onToggleHomeFreeMode = viewModel::setHomeFreeMode,
+                                onCreateHomeFolder = viewModel::createHomeFolderWithApps,
+                                onMoveAppsToHomeFolder = viewModel::moveAppsToHomeFolder,
+                                onRemoveAppFromHomeFolder = viewModel::removeAppFromHomeFolder,
+                                onMoveHomeFolderPosition = viewModel::moveHomeFolderPosition,
+                                onRenameHomeFolder = viewModel::renameHomeFolder,
+                                onDeleteHomeFolder = viewModel::deleteHomeFolder,
+                                onToggleDockApp = viewModel::toggleDockApp,
                                 onMoveWidgetToPage = viewModel::moveHomeWidgetToPage,
                                 onAutoFillDock = viewModel::autoFillCommonDockApps,
                                 onAddWidgetForPage = { page -> widgetPickerTargetPage = page },
@@ -326,8 +334,14 @@ class MainActivity : ComponentActivity() {
                                 onAutoSortUncategorized = viewModel::autoCategorizeRemaining,
                                 onAutoSortFolders = viewModel::autoSortFolders,
                                 onResetDefaultCategories = viewModel::resetCategoriesToDefault,
+                                onDeleteAllFolders = viewModel::deleteAllFolders,
                                 onUnhideApp = viewModel::unhideApp,
                                 onRerunSetup = { viewModel.resetSetup() },
+                                onFactoryReset = {
+                                    uiState.homeWidgets.forEach { appWidgetHost.deleteAppWidgetId(it.appWidgetId) }
+                                    viewModel.resetToFactoryDefaults()
+                                    currentRoute = LauncherRoute.HOME
+                                },
                                 onSetDefaultLauncher = {
                                     defaultLauncherPicker.launch(viewModel.createSetDefaultLauncherIntent())
                                 }

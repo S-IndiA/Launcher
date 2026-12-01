@@ -11,7 +11,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.dynamicDarkColorScheme
@@ -103,7 +103,6 @@ fun AppIconImage(
 ) {
     val style = LocalIconPackStyle.current
     val context = LocalContext.current
-    val cornerRadius = (size.value * 0.26f).dp
 
     if (style.mode == IconPackMode.DEFAULT) {
         val bitmap = remember(cacheKey, drawable) {
@@ -115,10 +114,10 @@ fun AppIconImage(
                 contentDescription = contentDescription,
                 modifier = modifier
                     .size(size)
-                    .clip(RoundedCornerShape(cornerRadius))
+                    .clip(CircleShape)
             )
         } else {
-            FallbackLetterIcon(contentDescription, size, cornerRadius, modifier)
+            FallbackLetterIcon(contentDescription, size, modifier)
         }
         return
     }
@@ -153,7 +152,7 @@ fun AppIconImage(
 
     Surface(
         modifier = modifier.size(size),
-        shape = RoundedCornerShape(cornerRadius),
+        shape = CircleShape,
         color = tileColor,
         border = BorderStroke(0.75.dp, borderColor)
     ) {
@@ -186,13 +185,12 @@ fun AppIconImage(
 private fun FallbackLetterIcon(
     contentDescription: String,
     size: Dp,
-    cornerRadius: Dp,
     modifier: Modifier = Modifier
 ) {
     Box(
         modifier = modifier
             .size(size)
-            .clip(RoundedCornerShape(cornerRadius))
+            .clip(CircleShape)
             .background(SurfaceElevated),
         contentAlignment = Alignment.Center
     ) {

@@ -824,52 +824,6 @@ fun AppDrawerScreen(
                                     }
                                 }
                             }
-
-                            if (nonEmptyCategories.size > 1) {
-                                CategoryFastSwitchRail(
-                                    categories = nonEmptyCategories,
-                                    activeCategoryId = activeScrubCategory?.id ?: highlightedCategoryId,
-                                    onJumpToCategory = { idx, category ->
-                                        activeScrubCategory = category
-                                        highlightedCategoryId = category.id
-                                        val rowItemIndex = idx / foldersPerRow
-                                        drawerScope.launch {
-                                            listState.scrollToItem(rowItemIndex)
-                                        }
-                                    },
-                                    onScrubEnd = {
-                                        activeScrubCategory = null
-                                    }
-                                )
-                            }
-                        }
-
-                        activeScrubCategory?.let { scrubCat ->
-                            Surface(
-                                shape = CircleShape,
-                                color = AccentWhite,
-                                modifier = Modifier
-                                    .align(Alignment.CenterEnd)
-                                    .padding(end = 48.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(
-                                        imageVector = CategoryIcons.iconFor(scrubCat),
-                                        contentDescription = scrubCat.name,
-                                        tint = PureBlack,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text(
-                                        text = scrubCat.name,
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = PureBlack
-                                    )
-                                }
-                            }
                         }
                     }
                 }
@@ -1437,81 +1391,6 @@ fun AppDrawerScreen(
     }
 }
 
-@Composable
-private fun CategoryFastSwitchRail(
-    categories: List<AppCategory>,
-    activeCategoryId: String?,
-    onJumpToCategory: (Int, AppCategory) -> Unit,
-    onScrubEnd: () -> Unit
-) {
-    val haptic = LocalHapticFeedback.current
-    Surface(
-        shape = CircleShape,
-        color = SurfaceDark.copy(alpha = 0.72f),
-        border = BorderStroke(1.dp, HairlineBorder.copy(alpha = 0.6f)),
-        modifier = Modifier
-            .fillMaxHeight()
-            .padding(vertical = 4.dp)
-            .width(34.dp)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .pointerInput(categories) {
-                    awaitEachGesture {
-                        val down = awaitFirstDown(requireUnconsumed = false)
-                        var lastIndex = -1
-
-                        fun updateAt(y: Float) {
-                            if (categories.isEmpty() || size.height <= 0) return
-                            val idx = ((y / size.height.toFloat()) * categories.size)
-                                .toInt()
-                                .coerceIn(0, categories.lastIndex)
-                            if (idx != lastIndex) {
-                                lastIndex = idx
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                onJumpToCategory(idx, categories[idx])
-                            }
-                        }
-
-                        updateAt(down.position.y)
-                        while (true) {
-                            val event = awaitPointerEvent()
-                            val change = event.changes.firstOrNull { it.id == down.id }
-                            if (change == null || !change.pressed) {
-                                onScrubEnd()
-                                break
-                            }
-                            change.consume()
-                            updateAt(change.position.y)
-                        }
-                    }
-                }
-                .padding(vertical = 6.dp),
-            verticalArrangement = Arrangement.SpaceEvenly,
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            categories.forEach { category ->
-                val active = category.id == activeCategoryId
-                Box(
-                    modifier = Modifier
-                        .size(26.dp)
-                        .clip(CircleShape)
-                        .background(if (active) AccentWhite else Color.Transparent),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = CategoryIcons.iconFor(category),
-                        contentDescription = category.name,
-                        tint = if (active) PureBlack else TextSecondary,
-                        modifier = Modifier.size(15.dp)
-                    )
-                }
-            }
-        }
-    }
-}
-
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun LibraryCabinetCard(
@@ -1532,8 +1411,12 @@ private fun LibraryCabinetCard(
     onOpenFolder: () -> Unit,
     onLongClickFolder: () -> Unit = {}
 ) {
-    val directCount = (matrixSize * matrixSize) - 1
-    val overflowApps = remember(apps, directCount) { apps.drop(directCount) }
+    val totalSlots = matrixSize * matrixSize
+    val hasOverflow = apps.size > totalSlots
+    val directCount = if (hasOverflow) totalSlots - 1 else totalSlots
+    val overflowApps = remember(apps, directCount, hasOverflow) {
+        if (hasOverflow) apps.drop(directCount) else emptyList()
+    }
     val innerPadding = 8.dp
     val cellSpacing = if (matrixSize == 2) 6.dp else 5.dp
 
@@ -1865,23 +1748,24 @@ private fun OpenedFolderOverlay(
     ) {
         Surface(
             shape = RoundedCornerShape(24.dp),
-            color = SurfaceDark.copy(alpha = 0.94f),
-            border = BorderStroke(1.dp, HairlineBorder),
+            color = SurfaceDark.copy(alpha = 0.72f),
+            border = BorderStroke(1.dp, HairlineBorder.copy(alpha = 0.5f)),
             modifier = Modifier
-                .fillMaxWidth()
+                .fillMaxSize()
                 .onGloballyPositioned { onCardBoundsChanged(it.boundsInRoot()) }
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
-                    onClick = {}
+                    onClick = onDismiss
                 )
         ) {
             Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 18.dp, vertical = 22.dp),
+                    .fillMaxSize()
+                    .padding(horizontal = 18.dp, vertical = 24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
+                Spacer(modifier = Modifier.height(12.dp))
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.Center
@@ -1900,14 +1784,14 @@ private fun OpenedFolderOverlay(
                     )
                 }
 
-                Spacer(modifier = Modifier.height(20.dp))
+                Spacer(modifier = Modifier.height(16.dp))
 
                 val columns = if (iconSize.value >= 72f) 3 else 4
                 LazyColumn(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .height(320.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.Bottom)
                 ) {
                     items(apps.chunked(columns)) { rowApps ->
                         Row(
@@ -1965,14 +1849,6 @@ private fun OpenedFolderOverlay(
                         }
                     }
                 }
-
-                Spacer(modifier = Modifier.height(10.dp))
-                Text(
-                    text = "Long-press to select · Drag out to move to another folder",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = TextMuted,
-                    textAlign = TextAlign.Center
-                )
             }
         }
     }

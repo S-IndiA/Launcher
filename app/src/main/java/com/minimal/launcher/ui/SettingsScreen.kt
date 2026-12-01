@@ -127,14 +127,18 @@ fun SettingsScreen(
     onAutoSortUncategorized: () -> Unit,
     onAutoSortFolders: () -> Unit,
     onResetDefaultCategories: () -> Unit,
+    onDeleteAllFolders: () -> Unit = {},
     onUnhideApp: (String) -> Unit,
     onRerunSetup: () -> Unit,
+    onFactoryReset: () -> Unit = {},
     onSetDefaultLauncher: () -> Unit
 ) {
     var activeSubMenu by remember { mutableStateOf(SettingsSubMenu.ROOT) }
     var showAddCategory by remember { mutableStateOf(false) }
     var categoryToRename by remember { mutableStateOf<AppCategory?>(null) }
     var categoryForManualSort by remember { mutableStateOf<AppCategory?>(null) }
+    var showDeleteAllFoldersConfirm by remember { mutableStateOf(false) }
+    var showFactoryResetConfirm by remember { mutableStateOf(false) }
     var showWallpaperPicker by remember { mutableStateOf(false) }
     var showDrawerBgPicker by remember { mutableStateOf(false) }
     var showHomeAppsPicker by remember { mutableStateOf(false) }
@@ -417,6 +421,28 @@ fun SettingsScreen(
                                                 )
                                             }
                                         }
+                                    }
+                                }
+                            }
+                        }
+                        if (uiState.categories.isNotEmpty() || uiState.useDrawerFolders) {
+                            item {
+                                Surface(
+                                    onClick = { showDeleteAllFoldersConfirm = true },
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = SurfaceDark,
+                                    border = BorderStroke(1.dp, HairlineBorder)
+                                ) {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 16.dp, vertical = 14.dp)
+                                    ) {
+                                        Text(text = "Delete all folders", style = MaterialTheme.typography.bodyLarge)
+                                        Text(
+                                            text = "Remove all App Drawer folders and switch to All Apps mode",
+                                            style = MaterialTheme.typography.bodyMedium
+                                        )
                                     }
                                 }
                             }
@@ -734,8 +760,8 @@ fun SettingsScreen(
                         }
                         item {
                             SettingToggleCard(
-                                title = "Free placement mode",
-                                subtitle = "Drag & place Home apps anywhere on the screen",
+                                title = "Grid-wise free placement mode",
+                                subtitle = "Place & arrange Home apps and folders freely in any grid slot",
                                 checked = uiState.homeFreeMode,
                                 onCheckedChange = onToggleHomeFreeMode
                             )
@@ -885,7 +911,27 @@ fun SettingsScreen(
                                 ) {
                                     Text("Reset to default categories", style = MaterialTheme.typography.bodyLarge)
                                     Text(
-                                        text = "Restore the default categories and Other folder",
+                                        text = "Restore the default categories",
+                                        style = MaterialTheme.typography.bodyMedium
+                                    )
+                                }
+                            }
+                        }
+                        item {
+                            Surface(
+                                onClick = { showDeleteAllFoldersConfirm = true },
+                                shape = RoundedCornerShape(12.dp),
+                                color = SurfaceDark,
+                                border = BorderStroke(1.dp, HairlineBorder)
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(14.dp)
+                                ) {
+                                    Text("Delete all folders", style = MaterialTheme.typography.bodyLarge)
+                                    Text(
+                                        text = "Delete all folders and switch to All Apps drawer mode",
                                         style = MaterialTheme.typography.bodyMedium
                                     )
                                 }
@@ -1157,10 +1203,91 @@ fun SettingsScreen(
                                 }
                             }
                         }
+                        item {
+                            Surface(
+                                onClick = { showFactoryResetConfirm = true },
+                                shape = RoundedCornerShape(12.dp),
+                                color = SurfaceDark,
+                                border = BorderStroke(1.dp, HairlineBorder)
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(16.dp)
+                                ) {
+                                    Text(
+                                        text = "Reset launcher to factory settings",
+                                        style = MaterialTheme.typography.bodyLarge
+                                    )
+                                    Text(
+                                        text = "Clear all Home layouts, folders, dock, gestures, and settings",
+                                        style = MaterialTheme.typography.bodyMedium
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
         }
+    }
+
+    if (showDeleteAllFoldersConfirm) {
+        AlertDialog(
+            onDismissRequest = { showDeleteAllFoldersConfirm = false },
+            containerColor = SurfaceDark,
+            title = { Text("Delete all folders?") },
+            text = {
+                Text(
+                    text = "This will delete all App Drawer folders and switch to All Apps drawer mode. You can restore default folders later in Category Settings.",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showDeleteAllFoldersConfirm = false
+                        onDeleteAllFolders()
+                    }
+                ) {
+                    Text("Delete all", color = AccentWhite)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteAllFoldersConfirm = false }) {
+                    Text("Cancel", color = TextMuted)
+                }
+            }
+        )
+    }
+
+    if (showFactoryResetConfirm) {
+        AlertDialog(
+            onDismissRequest = { showFactoryResetConfirm = false },
+            containerColor = SurfaceDark,
+            title = { Text("Reset to factory settings?") },
+            text = {
+                Text(
+                    text = "This will erase all Home screen apps, folders, widgets, Dock apps, App Drawer folders, gestures, and settings and restart setup.",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showFactoryResetConfirm = false
+                        onFactoryReset()
+                    }
+                ) {
+                    Text("Reset", color = AccentWhite)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showFactoryResetConfirm = false }) {
+                    Text("Cancel", color = TextMuted)
+                }
+            }
+        )
     }
 
     if (showAddCategory) {

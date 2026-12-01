@@ -13,6 +13,7 @@ import com.minimal.launcher.data.DrawerBackgroundMode
 import com.minimal.launcher.data.FolderSortMode
 import com.minimal.launcher.data.GestureAction
 import com.minimal.launcher.data.HomeAppPosition
+import com.minimal.launcher.data.HomeFolderItem
 import com.minimal.launcher.data.HomeWidgetItem
 import com.minimal.launcher.data.IconPackManager
 import com.minimal.launcher.data.IconPackMode
@@ -84,10 +85,11 @@ data class LauncherUiState(
     val useHomeSubgrid: Boolean = false,
     val allowHomeOverlap: Boolean = false,
     val autoAddNewAppsToHome: Boolean = true,
-    val homeFreeMode: Boolean = false,
+    val homeFreeMode: Boolean = true,
     val homeAppPositions: Map<String, HomeAppPosition> = emptyMap(),
+    val homeFolders: List<HomeFolderItem> = emptyList(),
     val useDrawerFolders: Boolean = false,
-    val currentVersionName: String = "0.0.22-beta",
+    val currentVersionName: String = "0.0.23-beta",
     val updateStatus: UpdateUiStatus = UpdateUiStatus.Idle,
     val isDefaultLauncher: Boolean = false,
     val searchQuery: String = "",
@@ -129,8 +131,17 @@ data class LauncherUiState(
     fun appsForCategory(categoryId: String): List<InstalledApp> =
         visibleApps.filter { assignments[it.packageName] == categoryId }
 
-    fun appsForHomePage(pageIndex: Int): List<InstalledApp> =
-        pinnedApps.filter { (homeAppPages[it.packageName] ?: 0) == pageIndex }
+    fun appsForHomePage(pageIndex: Int): List<InstalledApp> {
+        val packagesInFolders = homeFolders.flatMap { it.packages }.toSet()
+        return pinnedApps.filter {
+            (homeAppPages[it.packageName] ?: 0) == pageIndex && it.packageName !in packagesInFolders
+        }
+    }
+
+    fun appsInHomeFolder(folder: HomeFolderItem): List<InstalledApp> {
+        val byPkg = visibleApps.associateBy { it.packageName }
+        return folder.packages.mapNotNull { byPkg[it] }
+    }
 
     fun suggestCategoryFor(app: InstalledApp): AppCategory? {
         val ids = categories.map { it.id }.toSet()
@@ -216,6 +227,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     autoAddNewAppsToHome = saved.autoAddNewAppsToHome,
                     homeFreeMode = saved.homeFreeMode,
                     homeAppPositions = saved.homeAppPositions,
+                    homeFolders = saved.homeFolders,
                     useDrawerFolders = saved.useDrawerFolders,
                     currentVersionName = updater.currentVersionName(),
                     isDefaultLauncher = isDefault
@@ -501,6 +513,21 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         autoCategorizeRemaining()
     }
 
+    /**
+     * Deletes all App Drawer folders and assignments, switching directly to the All Apps drawer mode.
+     */
+    fun deleteAllFolders() {
+        _uiState.update { state ->
+            state.copy(
+                categories = emptyList(),
+                assignments = emptyMap(),
+                expandedCategoryId = null,
+                useDrawerFolders = false
+            )
+        }
+        persistCurrentState()
+    }
+
     fun togglePin(packageName: String) {
         _uiState.update { state ->
             val nextPinned = if (packageName in state.pinnedPackages) {
@@ -647,9 +674,25 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 .map { item ->
                     if (item.pageIndex > pageIndex) item.copy(pageIndex = item.pageIndex - 1) else item
                 }
+            val updatedAppPages = state.homeAppPages.mapValues { (_, p) ->
+                when {
+                    p == pageIndex -> 0
+                    p > pageIndex -> p - 1
+                    else -> p
+                }
+            }
+            val updatedFolders = state.homeFolders.map { folder ->
+                when {
+                    folder.pageIndex == pageIndex -> folder.copy(pageIndex = 0)
+                    folder.pageIndex > pageIndex -> folder.copy(pageIndex = folder.pageIndex - 1)
+                    else -> folder
+                }
+            }
             state.copy(
                 homePageCount = (state.homePageCount - 1).coerceAtLeast(1),
-                homeWidgets = updatedWidgets
+                homeWidgets = updatedWidgets,
+                homeAppPages = updatedAppPages,
+                homeFolders = updatedFolders
             )
         }
         persistCurrentState()
@@ -741,8 +784,15 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun setUseDrawerFolders(enabled: Boolean) {
-        val needsAutoSort = enabled && _uiState.value.assignments.values.none { it != "other" }
-        _uiState.update { it.copy(useDrawerFolders = enabled) }
+        val current = _uiState.value
+        val shouldRestoreDefaultCategories = enabled && current.categories.isEmpty()
+        val needsAutoSort = enabled && (shouldRestoreDefaultCategories || current.assignments.values.none { it != "other" })
+        _uiState.update {
+            it.copy(
+                categories = if (shouldRestoreDefaultCategories) DefaultCategories.initial else it.categories,
+                useDrawerFolders = enabled
+            )
+        }
         if (needsAutoSort) {
             autoSortFolders()
         } else {
@@ -762,6 +812,142 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 )
             }
             state.copy(homeAppPositions = updated)
+        }
+        persistCurrentState()
+    }
+
+    fun unpinApps(packageNames: Set<String>) {
+        if (packageNames.isEmpty()) return
+        _uiState.update { state ->
+            val updatedFolders = state.homeFolders.mapNotNull { folder ->
+                val remaining = folder.packages.filterNot { it in packageNames }
+                if (remaining.isEmpty()) null else folder.copy(packages = remaining)
+            }
+            state.copy(
+                pinnedPackages = state.pinnedPackages.filterNot { it in packageNames },
+                homeFolders = updatedFolders
+            )
+        }
+        persistCurrentState()
+    }
+
+    fun createHomeFolderWithApps(
+        name: String,
+        pageIndex: Int,
+        packageNames: Set<String>,
+        xFraction: Float,
+        yFraction: Float
+    ) {
+        val cleanName = name.trim()
+        if (cleanName.isEmpty() || packageNames.isEmpty()) return
+        val folder = HomeFolderItem(
+            id = "hf_${UUID.randomUUID().toString().take(8)}",
+            name = cleanName,
+            pageIndex = pageIndex.coerceAtLeast(0),
+            packages = packageNames.toList(),
+            xFraction = xFraction.coerceIn(0f, 1f),
+            yFraction = yFraction.coerceIn(0f, 1f)
+        )
+        _uiState.update { state ->
+            val cleanedExisting = state.homeFolders.mapNotNull { existing ->
+                val rem = existing.packages.filterNot { it in packageNames }
+                if (rem.isEmpty()) null else existing.copy(packages = rem)
+            }
+            state.copy(
+                homeFolders = cleanedExisting + folder,
+                pinnedPackages = (state.pinnedPackages + packageNames.filter { it !in state.pinnedPackages })
+            )
+        }
+        persistCurrentState()
+    }
+
+    fun moveAppsToHomeFolder(packageNames: Set<String>, folderId: String) {
+        if (packageNames.isEmpty()) return
+        _uiState.update { state ->
+            val updatedFolders = state.homeFolders.mapNotNull { folder ->
+                when (folder.id) {
+                    folderId -> {
+                        val merged = (folder.packages + packageNames).distinct()
+                        folder.copy(packages = merged)
+                    }
+                    else -> {
+                        val rem = folder.packages.filterNot { it in packageNames }
+                        if (rem.isEmpty()) null else folder.copy(packages = rem)
+                    }
+                }
+            }
+            state.copy(
+                homeFolders = updatedFolders,
+                pinnedPackages = (state.pinnedPackages + packageNames.filter { it !in state.pinnedPackages })
+            )
+        }
+        persistCurrentState()
+    }
+
+    fun removeAppFromHomeFolder(folderId: String, packageName: String, pageIndex: Int, xFraction: Float, yFraction: Float) {
+        _uiState.update { state ->
+            val updatedFolders = state.homeFolders.mapNotNull { folder ->
+                if (folder.id == folderId) {
+                    val rem = folder.packages.filterNot { it == packageName }
+                    if (rem.isEmpty()) null else folder.copy(packages = rem)
+                } else {
+                    folder
+                }
+            }
+            val updatedPages = state.homeAppPages.toMutableMap().apply { put(packageName, pageIndex) }
+            val updatedPositions = state.homeAppPositions.toMutableMap().apply {
+                put(packageName, HomeAppPosition(xFraction.coerceIn(0f, 1f), yFraction.coerceIn(0f, 1f)))
+            }
+            val nextPinned = if (packageName in state.pinnedPackages) state.pinnedPackages else state.pinnedPackages + packageName
+            state.copy(
+                homeFolders = updatedFolders,
+                homeAppPages = updatedPages,
+                homeAppPositions = updatedPositions,
+                pinnedPackages = nextPinned
+            )
+        }
+        persistCurrentState()
+    }
+
+    fun moveHomeFolderPosition(folderId: String, pageIndex: Int, xFraction: Float, yFraction: Float) {
+        _uiState.update { state ->
+            val clamped = pageIndex.coerceIn(0, (state.homePageCount - 1).coerceAtLeast(0))
+            val updated = state.homeFolders.map { folder ->
+                if (folder.id == folderId) {
+                    folder.copy(
+                        pageIndex = clamped,
+                        xFraction = xFraction.coerceIn(0f, 1f),
+                        yFraction = yFraction.coerceIn(0f, 1f)
+                    )
+                } else {
+                    folder
+                }
+            }
+            state.copy(homeFolders = updated)
+        }
+        persistCurrentState()
+    }
+
+    fun renameHomeFolder(folderId: String, newName: String) {
+        val clean = newName.trim()
+        if (clean.isEmpty()) return
+        _uiState.update { state ->
+            state.copy(
+                homeFolders = state.homeFolders.map { if (it.id == folderId) it.copy(name = clean) else it }
+            )
+        }
+        persistCurrentState()
+    }
+
+    fun deleteHomeFolder(folderId: String) {
+        _uiState.update { state ->
+            val target = state.homeFolders.firstOrNull { it.id == folderId } ?: return@update state
+            val updatedPages = state.homeAppPages.toMutableMap()
+            target.packages.forEach { pkg -> updatedPages[pkg] = target.pageIndex }
+            state.copy(
+                homeFolders = state.homeFolders.filterNot { it.id == folderId },
+                homeAppPages = updatedPages
+            )
         }
         persistCurrentState()
     }
@@ -901,6 +1087,30 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         persistCurrentState()
     }
 
+    /**
+     * Resets all launcher preferences, Home screen layouts, Dock, folders, gestures,
+     * and hidden apps back to factory defaults.
+     */
+    fun resetToFactoryDefaults() {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                storage.clearAll()
+            }
+            _uiState.update {
+                LauncherUiState(
+                    isLoading = false,
+                    setupCompleted = false,
+                    categories = DefaultCategories.initial,
+                    installedApps = it.installedApps,
+                    installedIconPacks = it.installedIconPacks,
+                    currentVersionName = updater.currentVersionName(),
+                    isDefaultLauncher = repository.isDefaultLauncher()
+                )
+            }
+            refreshApps()
+        }
+    }
+
     fun launchApp(app: InstalledApp) {
         repository.launchApp(app)
     }
@@ -955,6 +1165,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             autoAddNewAppsToHome = s.autoAddNewAppsToHome,
             homeFreeMode = s.homeFreeMode,
             homeAppPositions = s.homeAppPositions,
+            homeFolders = s.homeFolders,
             useDrawerFolders = s.useDrawerFolders
         )
         viewModelScope.launch(Dispatchers.IO) {
