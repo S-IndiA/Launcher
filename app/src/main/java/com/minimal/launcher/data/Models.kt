@@ -50,9 +50,7 @@ enum class IconPackMode(
     val subtitle: String
 ) {
     DEFAULT("default", "System Icons", "Original app icons"),
-    MINIMAL_CUSTOM("minimal_custom", "Minimal Custom", "Customizable Material You & monochrome range"),
-    WHITE_ON_BLACK("white_on_black", "Noir (White on Black)", "Clean white glyphs on matte black"),
-    BLACK_ON_WHITE("black_on_white", "Ivory (Black on White)", "Crisp black glyphs on pure white");
+    MINIMAL_CUSTOM("minimal_custom", "Minimal Custom", "Customizable Material You & monochrome range");
 
     companion object {
         fun fromId(id: String?): IconPackMode =
@@ -68,6 +66,7 @@ enum class GestureAction(val id: String, val label: String) {
     OPEN_SEARCH("open_search", "Open Search"),
     OPEN_NOTIFICATIONS("open_notifications", "Expand Notifications"),
     OPEN_SETTINGS("open_settings", "Open Settings"),
+    EDIT_HOME("edit_home", "Edit Home Screen"),
     NONE("none", "None");
 
     companion object {
@@ -127,8 +126,8 @@ data class LauncherStateData(
     val swipeUpAction: GestureAction = GestureAction.OPEN_DRAWER,
     val swipeDownAction: GestureAction = GestureAction.OPEN_NOTIFICATIONS,
     val doubleTapAction: GestureAction = GestureAction.OPEN_SEARCH,
-    val pinchInAction: GestureAction = GestureAction.NONE,
-    val pinchOutAction: GestureAction = GestureAction.NONE,
+    val pinchInAction: GestureAction = GestureAction.EDIT_HOME,
+    val pinchOutAction: GestureAction = GestureAction.EDIT_HOME,
     val homePageCount: Int = 1,
     val homeAppPages: Map<String, Int> = emptyMap(),
     val homeWidgets: List<HomeWidgetItem> = emptyList(),

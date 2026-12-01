@@ -123,11 +123,7 @@ fun AppIconImage(
         return
     }
 
-    val effectiveTone = when (style.mode) {
-        IconPackMode.WHITE_ON_BLACK -> 5
-        IconPackMode.BLACK_ON_WHITE -> 96
-        else -> style.tonePercent.coerceIn(0, 100)
-    }
+    val effectiveTone = style.tonePercent.coerceIn(0, 100)
     val t = effectiveTone / 100f
 
     val tileColor: Color

@@ -74,8 +74,8 @@ data class LauncherUiState(
     val swipeUpAction: GestureAction = GestureAction.OPEN_DRAWER,
     val swipeDownAction: GestureAction = GestureAction.OPEN_NOTIFICATIONS,
     val doubleTapAction: GestureAction = GestureAction.OPEN_SEARCH,
-    val pinchInAction: GestureAction = GestureAction.NONE,
-    val pinchOutAction: GestureAction = GestureAction.NONE,
+    val pinchInAction: GestureAction = GestureAction.EDIT_HOME,
+    val pinchOutAction: GestureAction = GestureAction.EDIT_HOME,
     val homePageCount: Int = 1,
     val homeAppPages: Map<String, Int> = emptyMap(),
     val homeWidgets: List<HomeWidgetItem> = emptyList(),
@@ -83,7 +83,7 @@ data class LauncherUiState(
     val useHomeSubgrid: Boolean = false,
     val allowHomeOverlap: Boolean = false,
     val autoAddNewAppsToHome: Boolean = true,
-    val currentVersionName: String = "0.0.17-beta",
+    val currentVersionName: String = "0.0.18-beta",
     val updateStatus: UpdateUiStatus = UpdateUiStatus.Idle,
     val isDefaultLauncher: Boolean = false,
     val searchQuery: String = "",
@@ -453,14 +453,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun setIconPackMode(mode: IconPackMode) {
         val hadThirdParty = _uiState.value.thirdPartyIconPackPackage != null
         _uiState.update {
-            val nextTone = when (mode) {
-                IconPackMode.WHITE_ON_BLACK -> 5
-                IconPackMode.BLACK_ON_WHITE -> 96
-                else -> it.iconPackTonePercent
-            }
             it.copy(
                 iconPackMode = mode,
-                iconPackTonePercent = nextTone,
                 thirdPartyIconPackPackage = null
             )
         }

@@ -61,9 +61,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -71,6 +73,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -94,7 +97,9 @@ import com.minimal.launcher.ui.theme.SurfaceElevated
 import com.minimal.launcher.ui.theme.TextMuted
 import com.minimal.launcher.ui.theme.TextPrimary
 import com.minimal.launcher.ui.theme.TextSecondary
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.abs
+import kotlin.math.hypot
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -106,6 +111,8 @@ fun AppDrawerScreen(
     onSearchQueryChange: (String) -> Unit,
     onToggleCategory: (String) -> Unit,
     onAutoSortUncategorized: () -> Unit,
+    onAutoSortFolders: () -> Unit = {},
+    onRenameCategory: (String, String) -> Unit = { _, _ -> },
     onLaunchApp: (InstalledApp) -> Unit,
     onAssignCategory: (String, String) -> Unit,
     onTogglePin: (String) -> Unit,
@@ -115,6 +122,8 @@ fun AppDrawerScreen(
     onUninstallApp: (String) -> Unit
 ) {
     var selectedAppForMenu by remember { mutableStateOf<InstalledApp?>(null) }
+    var selectedFolderForMenu by remember { mutableStateOf<AppCategory?>(null) }
+    var folderToRename by remember { mutableStateOf<AppCategory?>(null) }
     var appPendingCategoryMove by remember { mutableStateOf<InstalledApp?>(null) }
     var draggingAppForHome by remember { mutableStateOf<InstalledApp?>(null) }
     var dragOverHomeDropZone by remember { mutableStateOf(false) }
@@ -401,7 +410,8 @@ fun AppDrawerScreen(
                                                     onDragPinToHome(app.packageName)
                                                 }
                                             },
-                                            onOpenFolder = { onToggleCategory(category.id) }
+                                            onOpenFolder = { onToggleCategory(category.id) },
+                                            onLongClickFolder = { selectedFolderForMenu = category }
                                         )
                                     } else {
                                         Spacer(modifier = Modifier.weight(1f))
@@ -566,6 +576,117 @@ fun AppDrawerScreen(
             }
         )
     }
+
+    selectedFolderForMenu?.let { folder ->
+        val folderAppsCount = uiState.appsForCategory(folder.id).size
+        ModalBottomSheet(
+            onDismissRequest = { selectedFolderForMenu = null },
+            containerColor = SurfaceDark
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 12.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = CategoryIcons.iconFor(folder),
+                        contentDescription = folder.name,
+                        tint = AccentWhite,
+                        modifier = Modifier.size(28.dp)
+                    )
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column {
+                        Text(text = folder.name, style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            text = "$folderAppsCount app${if (folderAppsCount == 1) "" else "s"}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = TextMuted
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+                HorizontalDivider(color = HairlineBorder)
+                Spacer(modifier = Modifier.height(8.dp))
+
+                SheetActionRow(
+                    icon = Icons.Outlined.FolderOpen,
+                    label = "Open folder",
+                    onClick = {
+                        selectedFolderForMenu = null
+                        onToggleCategory(folder.id)
+                    }
+                )
+                SheetActionRow(
+                    icon = Icons.Outlined.Settings,
+                    label = "Rename folder",
+                    onClick = {
+                        selectedFolderForMenu = null
+                        folderToRename = folder
+                    }
+                )
+                SheetActionRow(
+                    icon = Icons.Outlined.Settings,
+                    label = "Auto-sort all folders",
+                    onClick = {
+                        selectedFolderForMenu = null
+                        onAutoSortFolders()
+                    }
+                )
+                SheetActionRow(
+                    icon = Icons.Outlined.Settings,
+                    label = "Folder & Drawer settings",
+                    onClick = {
+                        selectedFolderForMenu = null
+                        onOpenSettings()
+                    }
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+            }
+        }
+    }
+
+    folderToRename?.let { folder ->
+        var newName by remember(folder.id) { mutableStateOf(folder.name) }
+        AlertDialog(
+            onDismissRequest = { folderToRename = null },
+            containerColor = SurfaceDark,
+            title = { Text("Rename Folder") },
+            text = {
+                OutlinedTextField(
+                    value = newName,
+                    onValueChange = { newName = it },
+                    singleLine = true,
+                    placeholder = { Text("Folder name") },
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = AccentWhite,
+                        unfocusedBorderColor = HairlineBorder,
+                        focusedTextColor = TextPrimary,
+                        unfocusedTextColor = TextPrimary
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        if (newName.isNotBlank()) {
+                            onRenameCategory(folder.id, newName)
+                            folderToRename = null
+                        }
+                    }
+                ) {
+                    Text("Save", color = AccentWhite)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { folderToRename = null }) {
+                    Text("Cancel", color = TextMuted)
+                }
+            }
+        )
+    }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -581,7 +702,8 @@ private fun LibraryCabinetCard(
     onDragToHomeStart: (InstalledApp) -> Unit = {},
     onDragToHomeMove: (Float) -> Unit = {},
     onDragToHomeEnd: (InstalledApp, Boolean) -> Unit = { _, _ -> },
-    onOpenFolder: () -> Unit
+    onOpenFolder: () -> Unit,
+    onLongClickFolder: () -> Unit = {}
 ) {
     val directCount = (matrixSize * matrixSize) - 1
     val overflowApps = remember(apps, directCount) { apps.drop(directCount) }
@@ -593,13 +715,17 @@ private fun LibraryCabinetCard(
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Surface(
-            onClick = onOpenFolder,
             shape = RoundedCornerShape(18.dp),
             color = SurfaceDark.copy(alpha = folderAlpha),
             border = BorderStroke(1.dp, HairlineBorder.copy(alpha = (0.8f * folderAlpha).coerceIn(0.12f, 0.8f))),
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(1f)
+                .clip(RoundedCornerShape(18.dp))
+                .combinedClickable(
+                    onClick = onOpenFolder,
+                    onLongClick = onLongClickFolder
+                )
         ) {
             Column(
                 modifier = Modifier
@@ -689,7 +815,10 @@ private fun LibraryCabinetCard(
             textAlign = TextAlign.Center,
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable(onClick = onOpenFolder)
+                .combinedClickable(
+                    onClick = onOpenFolder,
+                    onLongClick = onLongClickFolder
+                )
                 .padding(horizontal = 4.dp, vertical = 2.dp)
         )
     }
@@ -707,33 +836,69 @@ private fun CabinetAppSlot(
     onDragToHomeEnd: (InstalledApp, Boolean) -> Unit = { _, _ -> }
 ) {
     if (app != null) {
+        val haptic = LocalHapticFeedback.current
         BoxWithConstraints(
             modifier = modifier
-                .combinedClickable(
-                    onClick = { onLaunchApp(app) },
-                    onLongClick = { onLongClickApp(app) }
-                )
                 .pointerInput(app.packageName) {
-                    var totalDy = 0f
-                    detectDragGesturesAfterLongPress(
-                        onDragStart = {
-                            totalDy = 0f
-                            onDragToHomeStart(app)
-                        },
-                        onDrag = { change, dragAmount ->
-                            change.consume()
-                            totalDy += dragAmount.y
-                            onDragToHomeMove(totalDy)
-                        },
-                        onDragEnd = {
-                            onDragToHomeEnd(app, totalDy > 140f)
-                            totalDy = 0f
-                        },
-                        onDragCancel = {
-                            onDragToHomeEnd(app, false)
-                            totalDy = 0f
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        val startTime = System.currentTimeMillis()
+                        val longPressMs = viewConfiguration.longPressTimeoutMillis
+                        val touchSlop = viewConfiguration.touchSlop
+                        var totalDx = 0f
+                        var totalDy = 0f
+                        var movedBeforeLongPress = false
+                        var longPressArmed = false
+                        var dragging = false
+
+                        while (true) {
+                            val event = if (!longPressArmed && !movedBeforeLongPress) {
+                                val remaining = (longPressMs - (System.currentTimeMillis() - startTime)).coerceAtLeast(1L)
+                                val timed = withTimeoutOrNull(remaining) { awaitPointerEvent() }
+                                if (timed == null) {
+                                    longPressArmed = true
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    continue
+                                }
+                                timed
+                            } else {
+                                awaitPointerEvent()
+                            }
+
+                            val change = event.changes.firstOrNull { it.id == down.id }
+                            if (change == null || !change.pressed) {
+                                if (dragging) {
+                                    onDragToHomeEnd(app, totalDy > 140f)
+                                } else if (longPressArmed) {
+                                    onLongClickApp(app)
+                                } else if (!movedBeforeLongPress) {
+                                    onLaunchApp(app)
+                                }
+                                break
+                            }
+
+                            val delta = change.positionChange()
+                            totalDx += delta.x
+                            totalDy += delta.y
+
+                            if (!longPressArmed) {
+                                if (hypot(totalDx, totalDy) > touchSlop) {
+                                    movedBeforeLongPress = true
+                                    break
+                                }
+                            } else if (!dragging) {
+                                if (hypot(totalDx, totalDy) > touchSlop) {
+                                    dragging = true
+                                    onDragToHomeStart(app)
+                                    change.consume()
+                                    onDragToHomeMove(totalDy)
+                                }
+                            } else {
+                                change.consume()
+                                onDragToHomeMove(totalDy)
+                            }
                         }
-                    )
+                    }
                 },
             contentAlignment = Alignment.Center
         ) {

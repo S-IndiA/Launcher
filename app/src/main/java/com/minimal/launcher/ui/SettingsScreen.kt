@@ -78,6 +78,7 @@ private enum class SettingsSubMenu(val title: String) {
     HOME_SCREEN("Home Screen"),
     DOCK("Dock"),
     APP_DRAWER("App Drawer"),
+    ICON_PACK("Icon Pack"),
     CATEGORIES("Category Settings"),
     GESTURES("Gestures"),
     HIDDEN_APPS("Hidden Apps"),
@@ -131,7 +132,6 @@ fun SettingsScreen(
     var categoryToRename by remember { mutableStateOf<AppCategory?>(null) }
     var showWallpaperPicker by remember { mutableStateOf(false) }
     var showDrawerBgPicker by remember { mutableStateOf(false) }
-    var showIconPackPicker by remember { mutableStateOf(false) }
     var showHomeAppsPicker by remember { mutableStateOf(false) }
     var showDockAppsPicker by remember { mutableStateOf(false) }
     var gestureSlotToEdit by remember { mutableStateOf<Pair<String, String>?>(null) }
@@ -232,8 +232,16 @@ fun SettingsScreen(
                             SubMenuCard(
                                 icon = Icons.Outlined.Palette,
                                 title = "App Drawer",
-                                subtitle = "2×2 folders · $currentIconPackLabel · ${uiState.drawerTransparencyPercent}%",
+                                subtitle = "Drawer ${uiState.drawerTransparencyPercent}% · Folders ${uiState.folderTransparencyPercent}%",
                                 onClick = { activeSubMenu = SettingsSubMenu.APP_DRAWER }
+                            )
+                        }
+                        item {
+                            SubMenuCard(
+                                icon = Icons.Outlined.Apps,
+                                title = "Icon Pack",
+                                subtitle = currentIconPackLabel,
+                                onClick = { activeSubMenu = SettingsSubMenu.ICON_PACK }
                             )
                         }
                         item {
@@ -477,24 +485,159 @@ fun SettingsScreen(
                                 }
                             }
                         }
+                    }
+                }
+
+                SettingsSubMenu.ICON_PACK -> {
+                    val previewApps = remember(uiState.visibleApps) { uiState.visibleApps.take(4) }
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        if (previewApps.isNotEmpty()) {
+                            item {
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = SurfaceDark,
+                                    border = BorderStroke(1.dp, HairlineBorder)
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = 14.dp, horizontal = 12.dp),
+                                        horizontalArrangement = Arrangement.SpaceEvenly
+                                    ) {
+                                        previewApps.forEach { app ->
+                                            AppIconImage(
+                                                drawable = app.icon,
+                                                contentDescription = app.label,
+                                                size = 42.dp,
+                                                cacheKey = "preview_${app.packageName}"
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        item { SectionHeader("CUSTOMIZE MINIMAL PACK") }
                         item {
                             Surface(
-                                onClick = { showIconPackPicker = true },
                                 shape = RoundedCornerShape(12.dp),
                                 color = SurfaceDark,
                                 border = BorderStroke(1.dp, HairlineBorder)
                             ) {
-                                Row(
+                                Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                                    verticalAlignment = Alignment.CenterVertically
+                                        .padding(horizontal = 16.dp, vertical = 12.dp)
                                 ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(text = "Icon pack", style = MaterialTheme.typography.bodyLarge)
-                                        Text(text = currentIconPackLabel, style = MaterialTheme.typography.bodyMedium)
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text("Tone (Black ↔ White)", style = MaterialTheme.typography.bodyLarge)
+                                        Text("${uiState.iconPackTonePercent}%", style = MaterialTheme.typography.labelMedium, color = AccentWhite)
                                     }
-                                    Text(text = "Change", style = MaterialTheme.typography.labelMedium, color = AccentWhite)
+                                    Slider(
+                                        value = uiState.iconPackTonePercent.toFloat(),
+                                        onValueChange = { onIconPackToneChange(it.toInt()) },
+                                        valueRange = 0f..100f,
+                                        colors = SliderDefaults.colors(
+                                            thumbColor = AccentWhite,
+                                            activeTrackColor = AccentWhite,
+                                            inactiveTrackColor = HairlineBorder
+                                        )
+                                    )
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text("Material You color", style = MaterialTheme.typography.bodyLarge)
+                                            Text("Tint icons from wallpaper", style = MaterialTheme.typography.bodyMedium)
+                                        }
+                                        Switch(
+                                            checked = uiState.iconPackUseMaterialYou,
+                                            onCheckedChange = onIconPackMaterialYouChange
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        item {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            SectionHeader("PRESETS")
+                        }
+                        items(IconPackMode.entries, key = { it.id }) { mode ->
+                            val isSelected = uiState.thirdPartyIconPackPackage == null && mode == uiState.iconPackMode
+                            Surface(
+                                onClick = { onSelectIconPack(mode) },
+                                shape = RoundedCornerShape(12.dp),
+                                color = SurfaceDark,
+                                border = BorderStroke(
+                                    width = 1.dp,
+                                    color = if (isSelected) AccentWhite else HairlineBorder
+                                )
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                                ) {
+                                    Text(text = mode.title, style = MaterialTheme.typography.bodyLarge)
+                                    Text(text = mode.subtitle, style = MaterialTheme.typography.bodyMedium)
+                                }
+                            }
+                        }
+
+                        item {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            SectionHeader("THIRD-PARTY ICON PACKS")
+                        }
+                        if (uiState.installedIconPacks.isEmpty()) {
+                            item {
+                                Text(
+                                    text = "No third-party icon packs detected on this device.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = TextMuted,
+                                    modifier = Modifier.padding(vertical = 4.dp)
+                                )
+                            }
+                        } else {
+                            items(uiState.installedIconPacks, key = { it.packageName }) { pack ->
+                                val isSelected = uiState.thirdPartyIconPackPackage == pack.packageName
+                                Surface(
+                                    onClick = { onSelectThirdPartyIconPack(pack.packageName) },
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = SurfaceDark,
+                                    border = BorderStroke(
+                                        width = 1.dp,
+                                        color = if (isSelected) AccentWhite else HairlineBorder
+                                    )
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        AppIconImage(
+                                            drawable = pack.icon,
+                                            contentDescription = pack.label,
+                                            size = 32.dp,
+                                            cacheKey = "pack_${pack.packageName}"
+                                        )
+                                        Spacer(modifier = Modifier.width(12.dp))
+                                        Text(
+                                            text = pack.label,
+                                            style = MaterialTheme.typography.bodyLarge,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -1021,28 +1164,6 @@ fun SettingsScreen(
         )
     }
 
-    if (showIconPackPicker) {
-        IconPackPickerDialog(
-            selectedBuiltIn = uiState.iconPackMode,
-            tonePercent = uiState.iconPackTonePercent,
-            useMaterialYou = uiState.iconPackUseMaterialYou,
-            selectedThirdPartyPkg = uiState.thirdPartyIconPackPackage,
-            installedPacks = uiState.installedIconPacks,
-            previewApps = uiState.visibleApps.take(4),
-            onDismiss = { showIconPackPicker = false },
-            onSelectBuiltIn = { mode ->
-                onSelectIconPack(mode)
-                if (mode == IconPackMode.DEFAULT) showIconPackPicker = false
-            },
-            onToneChange = onIconPackToneChange,
-            onMaterialYouChange = onIconPackMaterialYouChange,
-            onSelectThirdParty = { pkg ->
-                onSelectThirdPartyIconPack(pkg)
-                showIconPackPicker = false
-            }
-        )
-    }
-
     if (showHomeAppsPicker) {
         HomeAppsPickerDialog(
             uiState = uiState,
@@ -1392,180 +1513,6 @@ private fun DrawerBackgroundPickerDialog(
         confirmButton = {
             TextButton(onClick = onDismiss) {
                 Text("Close", color = TextSecondary)
-            }
-        }
-    )
-}
-
-@Composable
-private fun IconPackPickerDialog(
-    selectedBuiltIn: IconPackMode,
-    tonePercent: Int,
-    useMaterialYou: Boolean,
-    selectedThirdPartyPkg: String?,
-    installedPacks: List<ThirdPartyIconPack>,
-    previewApps: List<com.minimal.launcher.data.InstalledApp>,
-    onDismiss: () -> Unit,
-    onSelectBuiltIn: (IconPackMode) -> Unit,
-    onToneChange: (Int) -> Unit,
-    onMaterialYouChange: (Boolean) -> Unit,
-    onSelectThirdParty: (String) -> Unit
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = SurfaceDark,
-        title = { Text("Icon Pack") },
-        text = {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (previewApps.isNotEmpty()) {
-                    item {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 4.dp),
-                            horizontalArrangement = Arrangement.SpaceEvenly
-                        ) {
-                            previewApps.forEach { app ->
-                                AppIconImage(
-                                    drawable = app.icon,
-                                    contentDescription = app.label,
-                                    size = 38.dp,
-                                    cacheKey = "preview_${app.packageName}"
-                                )
-                            }
-                        }
-                    }
-                }
-
-                item { SectionHeader("CUSTOMIZE MINIMAL PACK") }
-
-                item {
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = PureBlack,
-                        border = BorderStroke(1.dp, HairlineBorder)
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 10.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text("Tone (Black ↔ White)", style = MaterialTheme.typography.bodyLarge)
-                                Text("$tonePercent%", style = MaterialTheme.typography.labelMedium, color = AccentWhite)
-                            }
-                            Slider(
-                                value = tonePercent.toFloat(),
-                                onValueChange = { onToneChange(it.toInt()) },
-                                valueRange = 0f..100f,
-                                colors = SliderDefaults.colors(
-                                    thumbColor = AccentWhite,
-                                    activeTrackColor = AccentWhite,
-                                    inactiveTrackColor = HairlineBorder
-                                )
-                            )
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text("Material You color", style = MaterialTheme.typography.bodyLarge)
-                                    Text("Tint icons from wallpaper", style = MaterialTheme.typography.labelMedium, color = TextMuted)
-                                }
-                                Switch(
-                                    checked = useMaterialYou,
-                                    onCheckedChange = onMaterialYouChange
-                                )
-                            }
-                        }
-                    }
-                }
-
-                item {
-                    Spacer(modifier = Modifier.height(4.dp))
-                    SectionHeader("PRESETS")
-                }
-
-                items(IconPackMode.entries, key = { it.id }) { mode ->
-                    val isSelected = selectedThirdPartyPkg == null && mode == selectedBuiltIn
-                    Surface(
-                        onClick = { onSelectBuiltIn(mode) },
-                        shape = RoundedCornerShape(10.dp),
-                        color = PureBlack,
-                        border = BorderStroke(
-                            width = 1.dp,
-                            color = if (isSelected) AccentWhite else HairlineBorder
-                        )
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 10.dp)
-                        ) {
-                            Text(text = mode.title, style = MaterialTheme.typography.bodyLarge)
-                            Text(text = mode.subtitle, style = MaterialTheme.typography.labelMedium, color = TextMuted)
-                        }
-                    }
-                }
-
-                item {
-                    Spacer(modifier = Modifier.height(4.dp))
-                    SectionHeader("THIRD-PARTY ICON PACKS")
-                }
-
-                if (installedPacks.isEmpty()) {
-                    item {
-                        Text(
-                            text = "No third-party icon packs detected on this device.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = TextMuted,
-                            modifier = Modifier.padding(vertical = 4.dp)
-                        )
-                    }
-                } else {
-                    items(installedPacks, key = { it.packageName }) { pack ->
-                        val isSelected = selectedThirdPartyPkg == pack.packageName
-                        Surface(
-                            onClick = { onSelectThirdParty(pack.packageName) },
-                            shape = RoundedCornerShape(10.dp),
-                            color = PureBlack,
-                            border = BorderStroke(
-                                width = 1.dp,
-                                color = if (isSelected) AccentWhite else HairlineBorder
-                            )
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                AppIconImage(
-                                    drawable = pack.icon,
-                                    contentDescription = pack.label,
-                                    size = 28.dp,
-                                    cacheKey = "pack_${pack.packageName}"
-                                )
-                                Spacer(modifier = Modifier.width(12.dp))
-                                Text(
-                                    text = pack.label,
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Done", color = AccentWhite)
             }
         }
     )

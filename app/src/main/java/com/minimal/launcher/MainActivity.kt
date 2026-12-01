@@ -244,6 +244,7 @@ class MainActivity : ComponentActivity() {
                                         }
                                         GestureAction.OPEN_NOTIFICATIONS -> expandNotificationsPanel()
                                         GestureAction.OPEN_SETTINGS -> openSettings()
+                                        GestureAction.EDIT_HOME -> Unit
                                         GestureAction.NONE -> Unit
                                     }
                                 }
@@ -260,6 +261,8 @@ class MainActivity : ComponentActivity() {
                                 onSearchQueryChange = viewModel::updateSearchQuery,
                                 onToggleCategory = viewModel::toggleCategoryExpanded,
                                 onAutoSortUncategorized = viewModel::autoCategorizeRemaining,
+                                onAutoSortFolders = viewModel::autoSortFolders,
+                                onRenameCategory = viewModel::renameCategory,
                                 onLaunchApp = handleAppLaunch,
                                 onAssignCategory = viewModel::assignAppToCategory,
                                 onTogglePin = viewModel::togglePin,
