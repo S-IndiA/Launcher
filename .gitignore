@@ -15,6 +15,10 @@ local.properties
 *.ap_
 *.dex
 
+# Keystores (never commit signing keys)
+*.jks
+*.keystore
+
 # OS
 .DS_Store
 Thumbs.db
