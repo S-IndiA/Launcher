@@ -88,9 +88,7 @@ fun SettingsScreen(
     uiState: LauncherUiState,
     onBack: () -> Unit,
     onToggleShowIcons: (Boolean) -> Unit,
-    onToggleAutoLaunchSingle: (Boolean) -> Unit,
     onToggleBottomAlignedApps: (Boolean) -> Unit,
-    onToggleGridLayout: (Boolean) -> Unit,
     onFolderMatrixSizeChange: (Int) -> Unit,
     onDrawerTransparencyChange: (Int) -> Unit,
     onSelectDrawerBackgroundMode: (DrawerBackgroundMode) -> Unit,
@@ -255,7 +253,7 @@ fun SettingsScreen(
                             SubMenuCard(
                                 icon = Icons.Outlined.Gesture,
                                 title = "Gestures",
-                                subtitle = "Swipe Up, Swipe Down, Double Tap, Left/Right",
+                                subtitle = "Swipe Up, Swipe Down, Double Tap, Pinch In/Out",
                                 onClick = { activeSubMenu = SettingsSubMenu.GESTURES }
                             )
                         }
@@ -400,25 +398,9 @@ fun SettingsScreen(
                         item {
                             SettingToggleCard(
                                 title = "Show app icons",
-                                subtitle = "Turn off for a pure text-only list",
+                                subtitle = "Turn off for a pure text-only drawer",
                                 checked = uiState.showAppIcons,
                                 onCheckedChange = onToggleShowIcons
-                            )
-                        }
-                        item {
-                            SettingToggleCard(
-                                title = "Auto-launch single search match",
-                                subtitle = "Opens app immediately when search narrows to 1 result",
-                                checked = uiState.autoLaunchSingleResult,
-                                onCheckedChange = onToggleAutoLaunchSingle
-                            )
-                        }
-                        item {
-                            SettingToggleCard(
-                                title = "Grid layout inside opened folders",
-                                subtitle = "Switch between 4-column grid and list inside folders",
-                                checked = uiState.useGridLayout,
-                                onCheckedChange = onToggleGridLayout
                             )
                         }
                         item {
@@ -720,13 +702,13 @@ fun SettingsScreen(
                             }
                         }
                         item {
-                            GestureRow("Swipe Left", uiState.swipeLeftAction) {
-                                gestureSlotToEdit = "swipe_left" to "Swipe Left"
+                            GestureRow("Pinch In", uiState.pinchInAction) {
+                                gestureSlotToEdit = "pinch_in" to "Pinch In"
                             }
                         }
                         item {
-                            GestureRow("Swipe Right", uiState.swipeRightAction) {
-                                gestureSlotToEdit = "swipe_right" to "Swipe Right"
+                            GestureRow("Pinch Out", uiState.pinchOutAction) {
+                                gestureSlotToEdit = "pinch_out" to "Pinch Out"
                             }
                         }
                     }
@@ -1010,8 +992,8 @@ fun SettingsScreen(
             "swipe_up" -> uiState.swipeUpAction
             "swipe_down" -> uiState.swipeDownAction
             "double_tap" -> uiState.doubleTapAction
-            "swipe_left" -> uiState.swipeLeftAction
-            "swipe_right" -> uiState.swipeRightAction
+            "pinch_in" -> uiState.pinchInAction
+            "pinch_out" -> uiState.pinchOutAction
             else -> GestureAction.NONE
         }
         GesturePickerDialog(
@@ -1053,7 +1035,7 @@ private fun IconSizeSliderCard(
             Slider(
                 value = sizeDp.toFloat(),
                 onValueChange = { onSizeChange(it.toInt()) },
-                valueRange = 24f..56f,
+                valueRange = 25f..100f,
                 colors = SliderDefaults.colors(
                     thumbColor = AccentWhite,
                     activeTrackColor = AccentWhite,

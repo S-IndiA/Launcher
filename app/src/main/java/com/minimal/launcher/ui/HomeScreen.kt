@@ -99,7 +99,10 @@ fun HomeScreen(
     onOpenSettings: () -> Unit,
     onLaunchApp: (InstalledApp) -> Unit,
     onUnpinApp: (String) -> Unit,
+    onOpenAppInfo: (String) -> Unit,
     onMoveHomeApp: (Int, Int) -> Unit,
+    onMoveHomeAppToPage: (String, Int) -> Unit,
+    onMoveWidgetToPage: (Int, Int) -> Unit,
     onAutoFillDock: () -> Unit,
     onAddWidgetForPage: (Int) -> Unit,
     onRemoveWidget: (Int) -> Unit,
@@ -110,6 +113,8 @@ fun HomeScreen(
 ) {
     var currentTimeMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var showHomeMenuSheet by remember { mutableStateOf(false) }
+    var selectedHomeAppForMenu by remember { mutableStateOf<InstalledApp?>(null) }
+    var selectedWidgetForMenu by remember { mutableStateOf<HomeWidgetItem?>(null) }
     var editingWidgets by remember { mutableStateOf(false) }
     var arrangingApps by remember { mutableStateOf(false) }
 
@@ -151,10 +156,11 @@ fun HomeScreen(
                 uiState.swipeUpAction,
                 uiState.swipeDownAction,
                 uiState.doubleTapAction,
-                uiState.swipeLeftAction,
-                uiState.swipeRightAction
+                uiState.pinchInAction,
+                uiState.pinchOutAction
             ) {
                 val thresholdPx = 68.dp.toPx()
+                val pinchThresholdPx = 48.dp.toPx()
                 val tapSlopPx = 18.dp.toPx()
                 var lastTapTime = 0L
 
@@ -164,14 +170,41 @@ fun HomeScreen(
                     var totalDx = 0f
                     var totalDy = 0f
                     var swipeTriggered = false
+                    var pinchTriggered = false
                     var movedBeyondTap = false
+                    var initialPinchDist = -1f
 
                     while (true) {
                         val event = awaitPointerEvent(PointerEventPass.Initial)
+                        val pressedChanges = event.changes.filter { it.pressed }
+
+                        // Two-finger pinch detection anywhere on screen
+                        if (pressedChanges.size >= 2 && !pinchTriggered && !arrangingApps) {
+                            val p0 = pressedChanges[0].position
+                            val p1 = pressedChanges[1].position
+                            val dist = (p0 - p1).getDistance()
+                            if (initialPinchDist < 0f) {
+                                initialPinchDist = dist
+                            } else {
+                                val diff = dist - initialPinchDist
+                                if (diff < -pinchThresholdPx && dist < initialPinchDist * 0.78f) {
+                                    pinchTriggered = true
+                                    swipeTriggered = true
+                                    onGesture(uiState.pinchInAction)
+                                } else if (diff > pinchThresholdPx && dist > initialPinchDist * 1.25f) {
+                                    pinchTriggered = true
+                                    swipeTriggered = true
+                                    onGesture(uiState.pinchOutAction)
+                                }
+                            }
+                            movedBeyondTap = true
+                            continue
+                        }
+
                         val change = event.changes.firstOrNull { it.id == down.id } ?: break
                         if (!change.pressed) {
                             val elapsed = System.currentTimeMillis() - downTime
-                            if (!movedBeyondTap && !swipeTriggered) {
+                            if (!movedBeyondTap && !swipeTriggered && !pinchTriggered) {
                                 if (elapsed >= 520L && !arrangingApps) {
                                     showHomeMenuSheet = true
                                 } else if (elapsed < 300L) {
@@ -194,20 +227,13 @@ fun HomeScreen(
                             movedBeyondTap = true
                         }
 
-                        if (!swipeTriggered && !arrangingApps) {
+                        if (!swipeTriggered && !pinchTriggered && !arrangingApps && pressedChanges.size == 1) {
                             if (abs(totalDy) > thresholdPx && abs(totalDy) > abs(totalDx) * 1.15f) {
                                 swipeTriggered = true
                                 if (totalDy < 0f) {
                                     onGesture(uiState.swipeUpAction)
                                 } else {
                                     onGesture(uiState.swipeDownAction)
-                                }
-                            } else if (pageCount == 1 && abs(totalDx) > thresholdPx && abs(totalDx) > abs(totalDy) * 1.15f) {
-                                swipeTriggered = true
-                                if (totalDx < 0f) {
-                                    onGesture(uiState.swipeLeftAction)
-                                } else {
-                                    onGesture(uiState.swipeRightAction)
                                 }
                             }
                         }
@@ -340,14 +366,18 @@ fun HomeScreen(
             }
 
             // Multi-page Home content: Widgets stay top-anchored (ignore bottom-align);
-            // Main Home apps respect bottomAlignedApps.
+            // Main Home apps respect bottomAlignedApps, and any item can be dragged across pages.
             HorizontalPager(
                 state = pagerState,
-                userScrollEnabled = !arrangingApps,
+                userScrollEnabled = !arrangingApps && !editingWidgets,
                 modifier = Modifier.weight(1f)
             ) { pageIndex ->
                 val pageWidgets = uiState.homeWidgets.filter { it.pageIndex == pageIndex }
-                val shouldShowApps = pageIndex == 0 && uiState.showHomeApps && mainApps.isNotEmpty()
+                val pageApps = remember(uiState.pinnedApps, uiState.homeAppPages, pageIndex, arrangingApps) {
+                    val list = uiState.appsForHomePage(pageIndex).take(20)
+                    if (arrangingApps) list else list.sortedBy { it.label.lowercase() }
+                }
+                val shouldShowApps = uiState.showHomeApps && pageApps.isNotEmpty()
                 val homeIconSize = uiState.homeIconSizeDp.dp
 
                 val widgetsBlock: @Composable () -> Unit = {
@@ -369,6 +399,15 @@ fun HomeScreen(
                                                     widget = widget,
                                                     appWidgetHost = appWidgetHost,
                                                     editing = editingWidgets,
+                                                    canMovePage = pageCount > 1,
+                                                    onLongClick = { selectedWidgetForMenu = widget },
+                                                    onMovePage = { delta ->
+                                                        val target = (pageIndex + delta).coerceIn(0, pageCount - 1)
+                                                        if (target != pageIndex) {
+                                                            onMoveWidgetToPage(widget.appWidgetId, target)
+                                                            scope.launch { pagerState.animateScrollToPage(target) }
+                                                        }
+                                                    },
                                                     onRemove = { onRemoveWidget(widget.appWidgetId) }
                                                 )
                                             }
@@ -389,6 +428,15 @@ fun HomeScreen(
                                     widget = widget,
                                     appWidgetHost = appWidgetHost,
                                     editing = editingWidgets,
+                                    canMovePage = pageCount > 1,
+                                    onLongClick = { selectedWidgetForMenu = widget },
+                                    onMovePage = { delta ->
+                                        val target = (pageIndex + delta).coerceIn(0, pageCount - 1)
+                                        if (target != pageIndex) {
+                                            onMoveWidgetToPage(widget.appWidgetId, target)
+                                            scope.launch { pagerState.animateScrollToPage(target) }
+                                        }
+                                    },
                                     onRemove = { onRemoveWidget(widget.appWidgetId) }
                                 )
                             }
@@ -402,7 +450,7 @@ fun HomeScreen(
                             modifier = Modifier.fillMaxWidth(),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            mainApps.chunked(4).forEachIndexed { rowIdx, rowApps ->
+                            pageApps.chunked(4).forEachIndexed { rowIdx, rowApps ->
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -417,11 +465,22 @@ fun HomeScreen(
                                                 iconSize = homeIconSize,
                                                 arranging = arrangingApps,
                                                 onClick = { onLaunchApp(app) },
-                                                onLongClick = { onUnpinApp(app.packageName) },
+                                                onLongClick = { selectedHomeAppForMenu = app },
                                                 onMoveStep = { delta ->
-                                                    val target = (flatIdx + delta).coerceIn(0, mainApps.lastIndex)
-                                                    if (target != flatIdx) onMoveHomeApp(flatIdx, target)
+                                                    val globalIdx = uiState.pinnedPackages.indexOf(app.packageName)
+                                                    val target = (globalIdx + delta).coerceIn(0, uiState.pinnedPackages.lastIndex)
+                                                    if (globalIdx >= 0 && target != globalIdx) {
+                                                        onMoveHomeApp(globalIdx, target)
+                                                    }
                                                 },
+                                                onMovePage = { delta ->
+                                                    val target = (pageIndex + delta).coerceIn(0, pageCount - 1)
+                                                    if (target != pageIndex) {
+                                                        onMoveHomeAppToPage(app.packageName, target)
+                                                        scope.launch { pagerState.animateScrollToPage(target) }
+                                                    }
+                                                },
+                                                canMovePage = pageCount > 1,
                                                 modifier = Modifier.weight(1f)
                                             )
                                         } else {
@@ -436,7 +495,7 @@ fun HomeScreen(
                             modifier = Modifier.fillMaxWidth(),
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            mainApps.chunked(2).forEachIndexed { rowIdx, rowApps ->
+                            pageApps.chunked(2).forEachIndexed { rowIdx, rowApps ->
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -451,11 +510,22 @@ fun HomeScreen(
                                                 iconSize = homeIconSize,
                                                 arranging = arrangingApps,
                                                 onClick = { onLaunchApp(app) },
-                                                onLongClick = { onUnpinApp(app.packageName) },
+                                                onLongClick = { selectedHomeAppForMenu = app },
                                                 onMoveStep = { delta ->
-                                                    val target = (flatIdx + delta).coerceIn(0, mainApps.lastIndex)
-                                                    if (target != flatIdx) onMoveHomeApp(flatIdx, target)
+                                                    val globalIdx = uiState.pinnedPackages.indexOf(app.packageName)
+                                                    val target = (globalIdx + delta).coerceIn(0, uiState.pinnedPackages.lastIndex)
+                                                    if (globalIdx >= 0 && target != globalIdx) {
+                                                        onMoveHomeApp(globalIdx, target)
+                                                    }
                                                 },
+                                                onMovePage = { delta ->
+                                                    val target = (pageIndex + delta).coerceIn(0, pageCount - 1)
+                                                    if (target != pageIndex) {
+                                                        onMoveHomeAppToPage(app.packageName, target)
+                                                        scope.launch { pagerState.animateScrollToPage(target) }
+                                                    }
+                                                },
+                                                canMovePage = pageCount > 1,
                                                 modifier = Modifier.weight(1f)
                                             )
                                         } else {
@@ -648,7 +718,7 @@ fun HomeScreen(
                         onAddWidgetForPage(pagerState.currentPage)
                     }
                 )
-                if (mainApps.isNotEmpty() && pagerState.currentPage == 0) {
+                if (mainApps.isNotEmpty()) {
                     HomeMenuRow(
                         icon = Icons.Outlined.DragIndicator,
                         label = if (arrangingApps) "Finish arranging Home apps" else "Drag & drop Home apps",
@@ -710,6 +780,133 @@ fun HomeScreen(
             }
         }
     }
+
+    selectedHomeAppForMenu?.let { app ->
+        ModalBottomSheet(
+            onDismissRequest = { selectedHomeAppForMenu = null },
+            containerColor = SurfaceDark
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 10.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    AppIconImage(
+                        drawable = app.icon,
+                        contentDescription = app.label,
+                        size = 34.dp,
+                        cacheKey = app.packageName
+                    )
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Text(text = app.label, style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+                }
+                Spacer(modifier = Modifier.height(12.dp))
+                HorizontalDivider(color = HairlineBorder)
+                Spacer(modifier = Modifier.height(8.dp))
+
+                HomeMenuRow(
+                    icon = Icons.Outlined.DragIndicator,
+                    label = "Arrange Home apps (drag & drop)",
+                    onClick = {
+                        selectedHomeAppForMenu = null
+                        arrangingApps = true
+                    }
+                )
+                if (pageCount > 1) {
+                    val currentPage = pagerState.currentPage
+                    val targetPage = if (currentPage + 1 < pageCount) currentPage + 1 else currentPage - 1
+                    HomeMenuRow(
+                        icon = Icons.Outlined.Add,
+                        label = "Move to Page ${targetPage + 1}",
+                        onClick = {
+                            selectedHomeAppForMenu = null
+                            onMoveHomeAppToPage(app.packageName, targetPage)
+                            scope.launch { pagerState.animateScrollToPage(targetPage) }
+                        }
+                    )
+                }
+                HomeMenuRow(
+                    icon = Icons.Outlined.DeleteOutline,
+                    label = "Remove from Home screen",
+                    onClick = {
+                        selectedHomeAppForMenu = null
+                        onUnpinApp(app.packageName)
+                    }
+                )
+                HomeMenuRow(
+                    icon = Icons.Outlined.Widgets,
+                    label = "Edit Home page (widgets & pages)",
+                    onClick = {
+                        selectedHomeAppForMenu = null
+                        showHomeMenuSheet = true
+                    }
+                )
+                HomeMenuRow(
+                    icon = Icons.Outlined.Settings,
+                    label = "App info",
+                    onClick = {
+                        selectedHomeAppForMenu = null
+                        onOpenAppInfo(app.packageName)
+                    }
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+            }
+        }
+    }
+
+    selectedWidgetForMenu?.let { widget ->
+        ModalBottomSheet(
+            onDismissRequest = { selectedWidgetForMenu = null },
+            containerColor = SurfaceDark
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 10.dp)
+            ) {
+                Text(
+                    text = "Widget Options",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = TextPrimary
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                HorizontalDivider(color = HairlineBorder)
+                Spacer(modifier = Modifier.height(8.dp))
+
+                if (pageCount > 1) {
+                    val currentPage = pagerState.currentPage
+                    val targetPage = if (currentPage + 1 < pageCount) currentPage + 1 else currentPage - 1
+                    HomeMenuRow(
+                        icon = Icons.Outlined.Add,
+                        label = "Move widget to Page ${targetPage + 1}",
+                        onClick = {
+                            selectedWidgetForMenu = null
+                            onMoveWidgetToPage(widget.appWidgetId, targetPage)
+                            scope.launch { pagerState.animateScrollToPage(targetPage) }
+                        }
+                    )
+                }
+                HomeMenuRow(
+                    icon = Icons.Outlined.DeleteOutline,
+                    label = "Remove widget",
+                    onClick = {
+                        selectedWidgetForMenu = null
+                        onRemoveWidget(widget.appWidgetId)
+                    }
+                )
+                HomeMenuRow(
+                    icon = Icons.Outlined.Widgets,
+                    label = "Edit Home page (add widget / page)",
+                    onClick = {
+                        selectedWidgetForMenu = null
+                        showHomeMenuSheet = true
+                    }
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+            }
+        }
+    }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -722,6 +919,8 @@ private fun DraggableHomeListItem(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     onMoveStep: (Int) -> Unit,
+    onMovePage: (Int) -> Unit,
+    canMovePage: Boolean,
     modifier: Modifier = Modifier
 ) {
     var dragX by remember { mutableFloatStateOf(0f) }
@@ -732,10 +931,12 @@ private fun DraggableHomeListItem(
             .offset { IntOffset(dragX.roundToInt(), dragY.roundToInt()) }
             .then(
                 if (arranging) {
-                    Modifier.pointerInput(app.packageName) {
+                    Modifier.pointerInput(app.packageName, canMovePage) {
                         detectDragGestures(
                             onDragEnd = {
-                                if (abs(dragY) > 48f) {
+                                if (canMovePage && abs(dragX) > 150f) {
+                                    onMovePage(if (dragX > 0) 1 else -1)
+                                } else if (abs(dragY) > 48f) {
                                     onMoveStep(if (dragY > 0) 2 else -2)
                                 } else if (abs(dragX) > 48f) {
                                     onMoveStep(if (dragX > 0) 1 else -1)
@@ -803,6 +1004,8 @@ private fun DraggableHomeGridItem(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     onMoveStep: (Int) -> Unit,
+    onMovePage: (Int) -> Unit,
+    canMovePage: Boolean,
     modifier: Modifier = Modifier
 ) {
     var dragX by remember { mutableFloatStateOf(0f) }
@@ -813,10 +1016,12 @@ private fun DraggableHomeGridItem(
             .offset { IntOffset(dragX.roundToInt(), dragY.roundToInt()) }
             .then(
                 if (arranging) {
-                    Modifier.pointerInput(app.packageName) {
+                    Modifier.pointerInput(app.packageName, canMovePage) {
                         detectDragGestures(
                             onDragEnd = {
-                                if (abs(dragY) > 48f) {
+                                if (canMovePage && abs(dragX) > 150f) {
+                                    onMovePage(if (dragX > 0) 1 else -1)
+                                } else if (abs(dragY) > 48f) {
                                     onMoveStep(if (dragY > 0) 4 else -4)
                                 } else if (abs(dragX) > 48f) {
                                     onMoveStep(if (dragX > 0) 1 else -1)
@@ -865,11 +1070,15 @@ private fun DraggableHomeGridItem(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun HomeWidgetCard(
     widget: HomeWidgetItem,
     appWidgetHost: AppWidgetHost,
     editing: Boolean,
+    canMovePage: Boolean = false,
+    onLongClick: () -> Unit = {},
+    onMovePage: (Int) -> Unit = {},
     onRemove: () -> Unit
 ) {
     val context = LocalContext.current
@@ -881,8 +1090,38 @@ private fun HomeWidgetCard(
     val minHeightDp = remember(providerInfo) {
         providerInfo.minHeight.coerceIn(72, 260).dp
     }
+    var dragX by remember { mutableFloatStateOf(0f) }
 
-    Box(modifier = Modifier.fillMaxWidth()) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .offset { IntOffset(dragX.roundToInt(), 0) }
+            .combinedClickable(
+                onClick = {},
+                onLongClick = onLongClick
+            )
+            .then(
+                if (editing && canMovePage) {
+                    Modifier.pointerInput(widget.appWidgetId) {
+                        detectDragGestures(
+                            onDragEnd = {
+                                if (abs(dragX) > 130f) {
+                                    onMovePage(if (dragX > 0) 1 else -1)
+                                }
+                                dragX = 0f
+                            },
+                            onDragCancel = { dragX = 0f },
+                            onDrag = { change, dragAmount ->
+                                change.consume()
+                                dragX += dragAmount.x
+                            }
+                        )
+                    }
+                } else {
+                    Modifier
+                }
+            )
+    ) {
         AndroidView(
             factory = { ctx ->
                 appWidgetHost.createView(ctx, widget.appWidgetId, providerInfo).apply {

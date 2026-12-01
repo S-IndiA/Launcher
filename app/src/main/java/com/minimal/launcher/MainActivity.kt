@@ -229,7 +229,10 @@ class MainActivity : ComponentActivity() {
                                 onOpenSettings = openSettings,
                                 onLaunchApp = handleAppLaunch,
                                 onUnpinApp = viewModel::togglePin,
+                                onOpenAppInfo = viewModel::openAppInfo,
                                 onMoveHomeApp = viewModel::movePinnedApp,
+                                onMoveHomeAppToPage = viewModel::moveHomeAppToPage,
+                                onMoveWidgetToPage = viewModel::moveHomeWidgetToPage,
                                 onAutoFillDock = viewModel::autoFillCommonDockApps,
                                 onAddWidgetForPage = { page -> widgetPickerTargetPage = page },
                                 onRemoveWidget = { id ->
@@ -266,11 +269,17 @@ class MainActivity : ComponentActivity() {
                                 onOpenSettings = openSettings,
                                 onSearchQueryChange = viewModel::updateSearchQuery,
                                 onToggleCategory = viewModel::toggleCategoryExpanded,
-                                onToggleGridLayout = { viewModel.setUseGridLayout(!uiState.useGridLayout) },
                                 onAutoSortUncategorized = viewModel::autoCategorizeRemaining,
                                 onLaunchApp = handleAppLaunch,
                                 onAssignCategory = viewModel::assignAppToCategory,
                                 onTogglePin = viewModel::togglePin,
+                                onDragPinToHome = { pkg ->
+                                    if (pkg !in uiState.pinnedPackages) {
+                                        viewModel.togglePin(pkg)
+                                    }
+                                    viewModel.updateSearchQuery("")
+                                    currentRoute = LauncherRoute.HOME
+                                },
                                 onHideApp = viewModel::hideApp,
                                 onOpenAppInfo = viewModel::openAppInfo,
                                 onUninstallApp = viewModel::requestUninstall
@@ -280,9 +289,7 @@ class MainActivity : ComponentActivity() {
                                 uiState = uiState,
                                 onBack = { currentRoute = previousRouteBeforeSettings },
                                 onToggleShowIcons = viewModel::setShowAppIcons,
-                                onToggleAutoLaunchSingle = viewModel::setAutoLaunchSingleResult,
                                 onToggleBottomAlignedApps = viewModel::setBottomAlignedApps,
-                                onToggleGridLayout = viewModel::setUseGridLayout,
                                 onFolderMatrixSizeChange = viewModel::setFolderMatrixSize,
                                 onDrawerTransparencyChange = viewModel::setDrawerTransparencyPercent,
                                 onSelectDrawerBackgroundMode = viewModel::setDrawerBackgroundMode,

@@ -52,10 +52,8 @@ data class LauncherUiState(
     val dockPackages: List<String> = emptyList(),
     val hiddenPackages: Set<String> = emptySet(),
     val showAppIcons: Boolean = true,
-    val autoLaunchSingleResult: Boolean = false,
     val bottomAlignedApps: Boolean = false,
     val autoCheckUpdates: Boolean = true,
-    val useGridLayout: Boolean = false,
     val folderMatrixSize: Int = 2,
     val drawerTransparencyPercent: Int = 20,
     val drawerBackgroundMode: DrawerBackgroundMode = DrawerBackgroundMode.DARK,
@@ -73,15 +71,16 @@ data class LauncherUiState(
     val swipeUpAction: GestureAction = GestureAction.OPEN_DRAWER,
     val swipeDownAction: GestureAction = GestureAction.OPEN_NOTIFICATIONS,
     val doubleTapAction: GestureAction = GestureAction.OPEN_SEARCH,
-    val swipeLeftAction: GestureAction = GestureAction.NONE,
-    val swipeRightAction: GestureAction = GestureAction.NONE,
+    val pinchInAction: GestureAction = GestureAction.NONE,
+    val pinchOutAction: GestureAction = GestureAction.NONE,
     val homePageCount: Int = 1,
+    val homeAppPages: Map<String, Int> = emptyMap(),
     val homeWidgets: List<HomeWidgetItem> = emptyList(),
     val showHomeApps: Boolean = true,
     val useHomeSubgrid: Boolean = false,
     val allowHomeOverlap: Boolean = false,
     val autoAddNewAppsToHome: Boolean = true,
-    val currentVersionName: String = "0.0.14-beta",
+    val currentVersionName: String = "0.0.15-beta",
     val updateStatus: UpdateUiStatus = UpdateUiStatus.Idle,
     val isDefaultLauncher: Boolean = false,
     val searchQuery: String = "",
@@ -113,6 +112,9 @@ data class LauncherUiState(
 
     fun appsForCategory(categoryId: String): List<InstalledApp> =
         visibleApps.filter { assignments[it.packageName] == categoryId }
+
+    fun appsForHomePage(pageIndex: Int): List<InstalledApp> =
+        pinnedApps.filter { (homeAppPages[it.packageName] ?: 0) == pageIndex }
 
     fun suggestCategoryFor(app: InstalledApp): AppCategory? {
         val ids = categories.map { it.id }.toSet()
@@ -167,10 +169,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     dockPackages = saved.dockPackages,
                     hiddenPackages = saved.hiddenPackages,
                     showAppIcons = saved.showAppIcons,
-                    autoLaunchSingleResult = saved.autoLaunchSingleResult,
                     bottomAlignedApps = saved.bottomAlignedApps,
                     autoCheckUpdates = saved.autoCheckUpdates,
-                    useGridLayout = saved.useGridLayout,
                     folderMatrixSize = saved.folderMatrixSize,
                     drawerTransparencyPercent = saved.drawerTransparencyPercent,
                     drawerBackgroundMode = saved.drawerBackgroundMode,
@@ -187,9 +187,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     swipeUpAction = saved.swipeUpAction,
                     swipeDownAction = saved.swipeDownAction,
                     doubleTapAction = saved.doubleTapAction,
-                    swipeLeftAction = saved.swipeLeftAction,
-                    swipeRightAction = saved.swipeRightAction,
+                    pinchInAction = saved.pinchInAction,
+                    pinchOutAction = saved.pinchOutAction,
                     homePageCount = saved.homePageCount,
+                    homeAppPages = saved.homeAppPages,
                     homeWidgets = saved.homeWidgets,
                     showHomeApps = saved.showHomeApps,
                     useHomeSubgrid = saved.useHomeSubgrid,
@@ -266,16 +267,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     fun updateSearchQuery(query: String) {
         _uiState.update { it.copy(searchQuery = query) }
-        val state = _uiState.value
-        if (state.autoLaunchSingleResult && query.isNotBlank()) {
-            val matches = state.visibleApps.filter {
-                it.label.contains(query.trim(), ignoreCase = true)
-            }
-            if (matches.size == 1) {
-                launchApp(matches.first())
-                _uiState.update { it.copy(searchQuery = "") }
-            }
-        }
     }
 
     fun toggleCategoryExpanded(categoryId: String) {
@@ -404,18 +395,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         persistCurrentState()
     }
 
-    fun setAutoLaunchSingleResult(enabled: Boolean) {
-        _uiState.update { it.copy(autoLaunchSingleResult = enabled) }
-        persistCurrentState()
-    }
-
     fun setBottomAlignedApps(enabled: Boolean) {
         _uiState.update { it.copy(bottomAlignedApps = enabled) }
-        persistCurrentState()
-    }
-
-    fun setUseGridLayout(enabled: Boolean) {
-        _uiState.update { it.copy(useGridLayout = enabled) }
         persistCurrentState()
     }
 
@@ -610,23 +591,45 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         persistCurrentState()
     }
 
+    fun moveHomeAppToPage(packageName: String, targetPage: Int) {
+        _uiState.update { state ->
+            val clamped = targetPage.coerceIn(0, (state.homePageCount - 1).coerceAtLeast(0))
+            val updatedPages = state.homeAppPages.toMutableMap().apply {
+                put(packageName, clamped)
+            }
+            state.copy(homeAppPages = updatedPages)
+        }
+        persistCurrentState()
+    }
+
+    fun moveHomeWidgetToPage(appWidgetId: Int, targetPage: Int) {
+        _uiState.update { state ->
+            val clamped = targetPage.coerceIn(0, (state.homePageCount - 1).coerceAtLeast(0))
+            val updatedWidgets = state.homeWidgets.map { item ->
+                if (item.appWidgetId == appWidgetId) item.copy(pageIndex = clamped) else item
+            }
+            state.copy(homeWidgets = updatedWidgets)
+        }
+        persistCurrentState()
+    }
+
     fun setFolderMatrixSize(size: Int) {
         _uiState.update { it.copy(folderMatrixSize = if (size == 3) 3 else 2) }
         persistCurrentState()
     }
 
     fun setDockIconSizeDp(dp: Int) {
-        _uiState.update { it.copy(dockIconSizeDp = dp.coerceIn(24, 56)) }
+        _uiState.update { it.copy(dockIconSizeDp = dp.coerceIn(25, 100)) }
         persistCurrentState()
     }
 
     fun setHomeIconSizeDp(dp: Int) {
-        _uiState.update { it.copy(homeIconSizeDp = dp.coerceIn(24, 56)) }
+        _uiState.update { it.copy(homeIconSizeDp = dp.coerceIn(25, 100)) }
         persistCurrentState()
     }
 
     fun setDrawerIconSizeDp(dp: Int) {
-        _uiState.update { it.copy(drawerIconSizeDp = dp.coerceIn(24, 56)) }
+        _uiState.update { it.copy(drawerIconSizeDp = dp.coerceIn(25, 100)) }
         persistCurrentState()
     }
 
@@ -641,8 +644,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 "swipe_up" -> state.copy(swipeUpAction = action)
                 "swipe_down" -> state.copy(swipeDownAction = action)
                 "double_tap" -> state.copy(doubleTapAction = action)
-                "swipe_left" -> state.copy(swipeLeftAction = action)
-                "swipe_right" -> state.copy(swipeRightAction = action)
+                "pinch_in" -> state.copy(pinchInAction = action)
+                "pinch_out" -> state.copy(pinchOutAction = action)
                 else -> state
             }
         }
@@ -751,10 +754,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             dockPackages = s.dockPackages,
             hiddenPackages = s.hiddenPackages,
             showAppIcons = s.showAppIcons,
-            autoLaunchSingleResult = s.autoLaunchSingleResult,
             bottomAlignedApps = s.bottomAlignedApps,
             autoCheckUpdates = s.autoCheckUpdates,
-            useGridLayout = s.useGridLayout,
             folderMatrixSize = s.folderMatrixSize,
             drawerTransparencyPercent = s.drawerTransparencyPercent,
             drawerBackgroundMode = s.drawerBackgroundMode,
@@ -770,9 +771,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             swipeUpAction = s.swipeUpAction,
             swipeDownAction = s.swipeDownAction,
             doubleTapAction = s.doubleTapAction,
-            swipeLeftAction = s.swipeLeftAction,
-            swipeRightAction = s.swipeRightAction,
+            pinchInAction = s.pinchInAction,
+            pinchOutAction = s.pinchOutAction,
             homePageCount = s.homePageCount,
+            homeAppPages = s.homeAppPages,
             homeWidgets = s.homeWidgets,
             showHomeApps = s.showHomeApps,
             useHomeSubgrid = s.useHomeSubgrid,
