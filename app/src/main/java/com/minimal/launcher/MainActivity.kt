@@ -16,8 +16,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -42,6 +44,7 @@ private enum class LauncherRoute {
 class MainActivity : ComponentActivity() {
 
     private val viewModel: LauncherViewModel by viewModels()
+    private val homePressCounter = mutableIntStateOf(0)
 
     private val defaultLauncherPicker = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -76,6 +79,14 @@ class MainActivity : ComponentActivity() {
                 val uiState by viewModel.uiState.collectAsState()
                 var currentRoute by remember { mutableStateOf(LauncherRoute.HOME) }
                 var previousRouteBeforeSettings by remember { mutableStateOf(LauncherRoute.HOME) }
+                val homePressCount by homePressCounter
+
+                LaunchedEffect(homePressCount) {
+                    if (homePressCount > 0) {
+                        viewModel.updateSearchQuery("")
+                        currentRoute = LauncherRoute.HOME
+                    }
+                }
 
                 val openSettings: () -> Unit = {
                     if (currentRoute != LauncherRoute.SETTINGS) {
@@ -182,6 +193,13 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.hasCategory(Intent.CATEGORY_HOME)) {
+            homePressCounter.intValue += 1
         }
     }
 
