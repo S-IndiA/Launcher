@@ -38,6 +38,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.CreateNewFolder
@@ -172,6 +173,7 @@ fun HomeScreen(
     onRenameHomeFolder: (String, String) -> Unit = { _, _ -> },
     onDeleteHomeFolder: (String) -> Unit = {},
     onToggleDockApp: (String) -> Unit = {},
+    onToggleShowDock: (Boolean) -> Unit = {},
     onMoveWidgetToPage: (Int, Int) -> Unit,
     onAutoFillDock: () -> Unit,
     onAddWidgetForPage: (Int) -> Unit,
@@ -1737,6 +1739,14 @@ fun HomeScreen(
                     label = "Free placement mode: ${if (uiState.homeFreeMode) "On" else "Off"}",
                     onClick = {
                         onToggleHomeFreeMode(!uiState.homeFreeMode)
+                        showHomeMenuSheet = false
+                    }
+                )
+                HomeMenuRow(
+                    icon = Icons.Outlined.Apps,
+                    label = "Show Dock: ${if (uiState.showDock) "On" else "Off"}",
+                    onClick = {
+                        onToggleShowDock(!uiState.showDock)
                         showHomeMenuSheet = false
                     }
                 )

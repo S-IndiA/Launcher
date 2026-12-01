@@ -225,7 +225,7 @@ fun SettingsScreen(
                             SubMenuCard(
                                 icon = Icons.Outlined.Apps,
                                 title = "Home Screen",
-                                subtitle = "${uiState.pinnedApps.size.coerceAtMost(20)} / 20 apps · Subgrid, overlap, icon size",
+                                subtitle = "${uiState.pinnedApps.size.coerceAtMost(20)} / 20 apps · Subgrid, overlap, Dock toggle",
                                 onClick = { activeSubMenu = SettingsSubMenu.HOME_SCREEN }
                             )
                         }
@@ -233,7 +233,7 @@ fun SettingsScreen(
                             SubMenuCard(
                                 icon = Icons.Outlined.Apps,
                                 title = "Dock",
-                                subtitle = "${uiState.dockApps.size} / 5 common apps · Icon size ${uiState.dockIconSizeDp}dp",
+                                subtitle = "${if (uiState.showDock) "${uiState.dockApps.size} / 5 common apps" else "Hidden"} · Toggle Dock, choose apps",
                                 onClick = { activeSubMenu = SettingsSubMenu.DOCK }
                             )
                         }
@@ -249,7 +249,7 @@ fun SettingsScreen(
                             SubMenuCard(
                                 icon = Icons.Outlined.Apps,
                                 title = "Icon Pack",
-                                subtitle = currentIconPackLabel,
+                                subtitle = "$currentIconPackLabel · Dock, Home & Drawer icon sizes",
                                 onClick = { activeSubMenu = SettingsSubMenu.ICON_PACK }
                             )
                         }
@@ -353,15 +353,7 @@ fun SettingsScreen(
                                 }
                             }
                         }
-                        item {
-                            IconSizeSliderCard(
-                                title = "Dock icon size",
-                                sizeDp = uiState.dockIconSizeDp,
-                                minDp = 25,
-                                maxDp = 52,
-                                onSizeChange = onDockIconSizeChange
-                            )
-                        }
+
                     }
                 }
 
@@ -370,15 +362,6 @@ fun SettingsScreen(
                         modifier = Modifier.fillMaxSize(),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        item {
-                            IconSizeSliderCard(
-                                title = "App drawer icon size",
-                                sizeDp = uiState.drawerIconSizeDp,
-                                minDp = 25,
-                                maxDp = 64,
-                                onSizeChange = onDrawerIconSizeChange
-                            )
-                        }
                         item {
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
@@ -597,6 +580,35 @@ fun SettingsScreen(
                             }
                         }
 
+                        item { SectionHeader("ICON SIZES") }
+                        item {
+                            IconSizeSliderCard(
+                                title = "Dock icon size",
+                                sizeDp = uiState.dockIconSizeDp,
+                                minDp = 25,
+                                maxDp = 52,
+                                onSizeChange = onDockIconSizeChange
+                            )
+                        }
+                        item {
+                            IconSizeSliderCard(
+                                title = "Home icon size",
+                                sizeDp = uiState.homeIconSizeDp,
+                                minDp = 25,
+                                maxDp = 56,
+                                onSizeChange = onHomeIconSizeChange
+                            )
+                        }
+                        item {
+                            IconSizeSliderCard(
+                                title = "App drawer icon size",
+                                sizeDp = uiState.drawerIconSizeDp,
+                                minDp = 25,
+                                maxDp = 64,
+                                onSizeChange = onDrawerIconSizeChange
+                            )
+                        }
+
                         item { SectionHeader("CUSTOMIZE MINIMAL PACK") }
                         item {
                             Surface(
@@ -791,12 +803,11 @@ fun SettingsScreen(
                             )
                         }
                         item {
-                            IconSizeSliderCard(
-                                title = "Home icon size",
-                                sizeDp = uiState.homeIconSizeDp,
-                                minDp = 25,
-                                maxDp = 56,
-                                onSizeChange = onHomeIconSizeChange
+                            SettingToggleCard(
+                                title = "Show Dock on Home",
+                                subtitle = "Display up to 5 quick apps at the bottom of Home",
+                                checked = uiState.showDock,
+                                onCheckedChange = onToggleShowDock
                             )
                         }
                     }

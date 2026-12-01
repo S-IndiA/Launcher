@@ -232,6 +232,7 @@ class MainActivity : ComponentActivity() {
                                 onRenameHomeFolder = viewModel::renameHomeFolder,
                                 onDeleteHomeFolder = viewModel::deleteHomeFolder,
                                 onToggleDockApp = viewModel::toggleDockApp,
+                                onToggleShowDock = viewModel::setShowDock,
                                 onMoveWidgetToPage = viewModel::moveHomeWidgetToPage,
                                 onAutoFillDock = viewModel::autoFillCommonDockApps,
                                 onAddWidgetForPage = { page -> widgetPickerTargetPage = page },
