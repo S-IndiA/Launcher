@@ -836,11 +836,45 @@ fun AppDrawerScreen(
                     Spacer(modifier = Modifier.height(16.dp))
                     searchBar()
                 }
+                if (isSelectionMode && activeDrag == null) {
+                    Spacer(modifier = Modifier.height(92.dp))
+                }
             }
         }
 
+        // Opened folder overlay inside the same Box (fades aside cleanly during drag-out so cross-folder drop works seamlessly)
+        if (openedCategory != null) {
+            val folderApps = uiState.appsForCategory(openedCategory.id)
+            OpenedFolderOverlay(
+                category = openedCategory,
+                apps = folderApps,
+                showIcons = uiState.showAppIcons,
+                iconSize = uiState.drawerIconSizeDp.dp,
+                selectedPackages = selectedPackages,
+                isSelectionMode = isSelectionMode,
+                hiddenForDrag = isHidingOpenFolderForDrag,
+                onCardBoundsChanged = { openFolderCardBounds = it },
+                onDismiss = { onToggleCategory(openedCategory.id) },
+                onAddAppsToFolder = { categoryPendingAddApps = openedCategory },
+                onTapApp = { app ->
+                    if (isSelectionMode) {
+                        handleAppTap(app)
+                    } else {
+                        onToggleCategory(openedCategory.id)
+                        onLaunchApp(app)
+                    }
+                },
+                onSelectApp = handleSelectApp,
+                onDragStart = handleStartDrag,
+                onDragMove = { rootPos ->
+                    activeDrag = activeDrag?.copy(pointerInRoot = rootPos)
+                },
+                onDragEnd = finishDrawerDrag
+            )
+        }
+
         // One UI multi-select action bar (Create folder, Move, Pin to Home, Details)
-        if (isSelectionMode && activeDrag == null) {
+        if (isSelectionMode && activeDrag == null && !isHidingOpenFolderForDrag) {
             val singleSelectedApp = if (selectedPackages.size == 1) {
                 uiState.visibleApps.firstOrNull { it.packageName == selectedPackages.first() }
             } else {
@@ -947,37 +981,6 @@ fun AppDrawerScreen(
                     }
                 }
             }
-        }
-
-        // Opened folder overlay inside the same Box (fades aside cleanly during drag-out so cross-folder drop works seamlessly)
-        if (openedCategory != null) {
-            val folderApps = uiState.appsForCategory(openedCategory.id)
-            OpenedFolderOverlay(
-                category = openedCategory,
-                apps = folderApps,
-                showIcons = uiState.showAppIcons,
-                iconSize = uiState.drawerIconSizeDp.dp,
-                selectedPackages = selectedPackages,
-                isSelectionMode = isSelectionMode,
-                hiddenForDrag = isHidingOpenFolderForDrag,
-                onCardBoundsChanged = { openFolderCardBounds = it },
-                onDismiss = { onToggleCategory(openedCategory.id) },
-                onAddAppsToFolder = { categoryPendingAddApps = openedCategory },
-                onTapApp = { app ->
-                    if (isSelectionMode) {
-                        handleAppTap(app)
-                    } else {
-                        onToggleCategory(openedCategory.id)
-                        onLaunchApp(app)
-                    }
-                },
-                onSelectApp = handleSelectApp,
-                onDragStart = handleStartDrag,
-                onDragMove = { rootPos ->
-                    activeDrag = activeDrag?.copy(pointerInRoot = rootPos)
-                },
-                onDragEnd = finishDrawerDrag
-            )
         }
 
         // Top & bottom drop targets + floating drag ghost while dragging
@@ -1765,7 +1768,12 @@ private fun OpenedFolderOverlay(
                     )
                 }
             )
-            .padding(horizontal = 20.dp, vertical = 22.dp)
+            .padding(
+                start = 20.dp,
+                end = 20.dp,
+                top = 22.dp,
+                bottom = if (isSelectionMode && !hiddenForDrag) 96.dp else 22.dp
+            )
     ) {
         Column(
             modifier = Modifier.fillMaxSize(),
@@ -1873,11 +1881,6 @@ private fun OpenedFolderOverlay(
                                         Spacer(modifier = Modifier.weight(1f))
                                     }
                                 }
-                            }
-                        }
-                        if (isSelectionMode) {
-                            item {
-                                Spacer(modifier = Modifier.height(76.dp))
                             }
                         }
                     }

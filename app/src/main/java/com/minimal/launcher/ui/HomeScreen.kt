@@ -1499,6 +1499,12 @@ fun HomeScreen(
             } else {
                 dockDropBounds = null
             }
+
+            val showBottomToolbarInset = (isHomeSelectionMode && activeHomeDrag == null && !isHidingOpenFolderForDrag) ||
+                ((arrangingApps || editingWidgets) && !isHomeSelectionMode && activeHomeDrag == null && activeWidgetResizeId == null)
+            if (showBottomToolbarInset) {
+                Spacer(modifier = Modifier.height(92.dp))
+            }
         }
 
         // Home Edit Bottom Canvas Toolbar (when pinched / editing)
@@ -2855,7 +2861,12 @@ private fun OpenedHomeFolderOverlay(
                     )
                 }
             )
-            .padding(horizontal = 20.dp, vertical = 22.dp)
+            .padding(
+                start = 20.dp,
+                end = 20.dp,
+                top = 22.dp,
+                bottom = if (isSelectionMode && !hiddenForDrag) 96.dp else 22.dp
+            )
     ) {
         Column(
             modifier = Modifier.fillMaxSize(),
@@ -3009,11 +3020,6 @@ private fun OpenedHomeFolderOverlay(
                                         Spacer(modifier = Modifier.weight(1f))
                                     }
                                 }
-                            }
-                        }
-                        if (isSelectionMode) {
-                            item {
-                                Spacer(modifier = Modifier.height(76.dp))
                             }
                         }
                     }

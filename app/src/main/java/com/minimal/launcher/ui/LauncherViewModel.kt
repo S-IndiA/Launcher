@@ -89,7 +89,7 @@ data class LauncherUiState(
     val homeAppPositions: Map<String, HomeAppPosition> = emptyMap(),
     val homeFolders: List<HomeFolderItem> = emptyList(),
     val useDrawerFolders: Boolean = false,
-    val currentVersionName: String = "0.0.25-beta",
+    val currentVersionName: String = "0.0.26-beta",
     val updateStatus: UpdateUiStatus = UpdateUiStatus.Idle,
     val isDefaultLauncher: Boolean = false,
     val searchQuery: String = "",
