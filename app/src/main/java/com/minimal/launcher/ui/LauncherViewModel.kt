@@ -1,0 +1,288 @@
+package com.minimal.launcher.ui
+
+import android.app.Application
+import android.content.Intent
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.minimal.launcher.data.AppCategorizer
+import com.minimal.launcher.data.AppCategory
+import com.minimal.launcher.data.AppRepository
+import com.minimal.launcher.data.InstalledApp
+import com.minimal.launcher.data.LauncherStateData
+import com.minimal.launcher.data.LauncherStorage
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.util.UUID
+
+data class LauncherUiState(
+    val isLoading: Boolean = true,
+    val setupCompleted: Boolean = false,
+    val categories: List<AppCategory> = emptyList(),
+    val installedApps: List<InstalledApp> = emptyList(),
+    val assignments: Map<String, String> = emptyMap(),
+    val pinnedPackages: List<String> = emptyList(),
+    val hiddenPackages: Set<String> = emptySet(),
+    val showAppIcons: Boolean = true,
+    val autoLaunchSingleResult: Boolean = false,
+    val isDefaultLauncher: Boolean = false,
+    val searchQuery: String = "",
+    val expandedCategoryId: String? = null
+) {
+    val visibleApps: List<InstalledApp>
+        get() = installedApps.filter { it.packageName !in hiddenPackages }
+
+    val uncategorizedApps: List<InstalledApp>
+        get() {
+            val validCategoryIds = categories.map { it.id }.toSet()
+            return visibleApps.filter { app ->
+                val assigned = assignments[app.packageName]
+                assigned == null || assigned !in validCategoryIds
+            }
+        }
+
+    val pinnedApps: List<InstalledApp>
+        get() {
+            val byPkg = visibleApps.associateBy { it.packageName }
+            return pinnedPackages.mapNotNull { byPkg[it] }
+        }
+
+    fun appsForCategory(categoryId: String): List<InstalledApp> =
+        visibleApps.filter { assignments[it.packageName] == categoryId }
+
+    fun suggestCategoryFor(app: InstalledApp): AppCategory? {
+        val ids = categories.map { it.id }.toSet()
+        val suggestedId = AppCategorizer.suggestCategoryId(
+            packageName = app.packageName,
+            label = app.label,
+            androidCategory = app.androidCategory,
+            availableCategoryIds = ids
+        ) ?: return null
+        return categories.firstOrNull { it.id == suggestedId }
+    }
+}
+
+class LauncherViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val storage = LauncherStorage(application)
+    private val repository = AppRepository(application)
+
+    private val _uiState = MutableStateFlow(LauncherUiState())
+    val uiState: StateFlow<LauncherUiState> = _uiState.asStateFlow()
+
+    init {
+        loadAll()
+    }
+
+    fun loadAll() {
+        viewModelScope.launch {
+            val saved = withContext(Dispatchers.IO) { storage.load() }
+            val apps = withContext(Dispatchers.IO) { repository.loadInstalledApps() }
+            val isDefault = repository.isDefaultLauncher()
+
+            _uiState.update {
+                it.copy(
+                    isLoading = false,
+                    setupCompleted = saved.setupCompleted,
+                    categories = saved.categories,
+                    installedApps = apps,
+                    assignments = saved.assignments,
+                    pinnedPackages = saved.pinnedPackages,
+                    hiddenPackages = saved.hiddenPackages,
+                    showAppIcons = saved.showAppIcons,
+                    autoLaunchSingleResult = saved.autoLaunchSingleResult,
+                    isDefaultLauncher = isDefault
+                )
+            }
+        }
+    }
+
+    fun refreshApps() {
+        viewModelScope.launch {
+            val apps = withContext(Dispatchers.IO) { repository.loadInstalledApps() }
+            val isDefault = repository.isDefaultLauncher()
+            _uiState.update {
+                it.copy(
+                    installedApps = apps,
+                    isDefaultLauncher = isDefault
+                )
+            }
+        }
+    }
+
+    fun updateSearchQuery(query: String) {
+        _uiState.update { it.copy(searchQuery = query) }
+        val state = _uiState.value
+        if (state.autoLaunchSingleResult && query.isNotBlank()) {
+            val matches = state.visibleApps.filter {
+                it.label.contains(query.trim(), ignoreCase = true)
+            }
+            if (matches.size == 1) {
+                launchApp(matches.first())
+                _uiState.update { it.copy(searchQuery = "") }
+            }
+        }
+    }
+
+    fun toggleCategoryExpanded(categoryId: String) {
+        _uiState.update { state ->
+            val next = if (state.expandedCategoryId == categoryId) null else categoryId
+            state.copy(expandedCategoryId = next)
+        }
+    }
+
+    fun assignAppToCategory(packageName: String, categoryId: String) {
+        _uiState.update { state ->
+            val updated = state.assignments.toMutableMap().apply {
+                put(packageName, categoryId)
+            }
+            state.copy(
+                assignments = updated,
+                hiddenPackages = state.hiddenPackages - packageName
+            )
+        }
+        persistCurrentState()
+    }
+
+    fun autoCategorizeRemaining() {
+        _uiState.update { state ->
+            val availableIds = state.categories.map { it.id }.toSet()
+            val fallbackId = state.categories.lastOrNull()?.id
+            val updated = state.assignments.toMutableMap()
+            for (app in state.uncategorizedApps) {
+                val suggested = AppCategorizer.suggestCategoryId(
+                    packageName = app.packageName,
+                    label = app.label,
+                    androidCategory = app.androidCategory,
+                    availableCategoryIds = availableIds
+                ) ?: fallbackId
+                if (suggested != null) {
+                    updated[app.packageName] = suggested
+                }
+            }
+            state.copy(assignments = updated)
+        }
+        persistCurrentState()
+    }
+
+    fun addCategory(name: String, description: String = "") {
+        val cleanName = name.trim()
+        if (cleanName.isEmpty()) return
+        val newCategory = AppCategory(
+            id = "custom_${UUID.randomUUID().toString().take(8)}",
+            name = cleanName,
+            description = description.trim()
+        )
+        _uiState.update { state ->
+            state.copy(categories = state.categories + newCategory)
+        }
+        persistCurrentState()
+    }
+
+    fun renameCategory(categoryId: String, newName: String) {
+        val cleanName = newName.trim()
+        if (cleanName.isEmpty()) return
+        _uiState.update { state ->
+            state.copy(
+                categories = state.categories.map { cat ->
+                    if (cat.id == categoryId) cat.copy(name = cleanName) else cat
+                }
+            )
+        }
+        persistCurrentState()
+    }
+
+    fun deleteCategory(categoryId: String) {
+        _uiState.update { state ->
+            state.copy(
+                categories = state.categories.filterNot { it.id == categoryId },
+                assignments = state.assignments.filterValues { it != categoryId },
+                expandedCategoryId = if (state.expandedCategoryId == categoryId) null else state.expandedCategoryId
+            )
+        }
+        persistCurrentState()
+    }
+
+    fun togglePin(packageName: String) {
+        _uiState.update { state ->
+            val nextPinned = if (packageName in state.pinnedPackages) {
+                state.pinnedPackages - packageName
+            } else {
+                state.pinnedPackages + packageName
+            }
+            state.copy(pinnedPackages = nextPinned)
+        }
+        persistCurrentState()
+    }
+
+    fun hideApp(packageName: String) {
+        _uiState.update { state ->
+            state.copy(
+                hiddenPackages = state.hiddenPackages + packageName,
+                pinnedPackages = state.pinnedPackages - packageName
+            )
+        }
+        persistCurrentState()
+    }
+
+    fun unhideApp(packageName: String) {
+        _uiState.update { state ->
+            state.copy(hiddenPackages = state.hiddenPackages - packageName)
+        }
+        persistCurrentState()
+    }
+
+    fun setShowAppIcons(show: Boolean) {
+        _uiState.update { it.copy(showAppIcons = show) }
+        persistCurrentState()
+    }
+
+    fun setAutoLaunchSingleResult(enabled: Boolean) {
+        _uiState.update { it.copy(autoLaunchSingleResult = enabled) }
+        persistCurrentState()
+    }
+
+    fun completeSetup() {
+        _uiState.update { it.copy(setupCompleted = true) }
+        persistCurrentState()
+    }
+
+    fun resetSetup() {
+        _uiState.update { it.copy(setupCompleted = false) }
+        persistCurrentState()
+    }
+
+    fun launchApp(app: InstalledApp) {
+        repository.launchApp(app)
+    }
+
+    fun openAppInfo(packageName: String) {
+        repository.openAppInfo(packageName)
+    }
+
+    fun requestUninstall(packageName: String) {
+        repository.requestUninstall(packageName)
+    }
+
+    fun createSetDefaultLauncherIntent(): Intent = repository.createSetDefaultLauncherIntent()
+
+    private fun persistCurrentState() {
+        val s = _uiState.value
+        val data = LauncherStateData(
+            setupCompleted = s.setupCompleted,
+            categories = s.categories,
+            assignments = s.assignments,
+            pinnedPackages = s.pinnedPackages,
+            hiddenPackages = s.hiddenPackages,
+            showAppIcons = s.showAppIcons,
+            autoLaunchSingleResult = s.autoLaunchSingleResult
+        )
+        viewModelScope.launch(Dispatchers.IO) {
+            storage.save(data)
+        }
+    }
+}

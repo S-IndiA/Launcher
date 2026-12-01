@@ -1,0 +1,379 @@
+package com.minimal.launcher.ui
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.minimal.launcher.data.AppCategory
+import com.minimal.launcher.ui.theme.AccentWhite
+import com.minimal.launcher.ui.theme.HairlineBorder
+import com.minimal.launcher.ui.theme.PureBlack
+import com.minimal.launcher.ui.theme.SurfaceDark
+import com.minimal.launcher.ui.theme.TextMuted
+import com.minimal.launcher.ui.theme.TextPrimary
+import com.minimal.launcher.ui.theme.TextSecondary
+
+@Composable
+fun SettingsScreen(
+    uiState: LauncherUiState,
+    onBack: () -> Unit,
+    onToggleShowIcons: (Boolean) -> Unit,
+    onToggleAutoLaunchSingle: (Boolean) -> Unit,
+    onAddCategory: (String, String) -> Unit,
+    onRenameCategory: (String, String) -> Unit,
+    onDeleteCategory: (String) -> Unit,
+    onUnhideApp: (String) -> Unit,
+    onRerunSetup: () -> Unit,
+    onSetDefaultLauncher: () -> Unit
+) {
+    var showAddCategory by remember { mutableStateOf(false) }
+    var categoryToRename by remember { mutableStateOf<AppCategory?>(null) }
+
+    val hiddenApps = remember(uiState.installedApps, uiState.hiddenPackages) {
+        uiState.installedApps.filter { it.packageName in uiState.hiddenPackages }
+    }
+
+    Surface(
+        modifier = Modifier
+            .fillMaxSize()
+            .systemBarsPadding(),
+        color = PureBlack
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 20.dp, vertical = 14.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(onClick = onBack) {
+                    Icon(
+                        imageVector = Icons.Outlined.ArrowBack,
+                        contentDescription = "Back",
+                        tint = TextSecondary
+                    )
+                }
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "Launcher Settings",
+                    style = MaterialTheme.typography.headlineMedium
+                )
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                item {
+                    SectionHeader("MINIMALIST DISPLAY")
+                }
+
+                item {
+                    SettingToggleCard(
+                        title = "Show app icons",
+                        subtitle = "Turn off for a pure text-only drawer",
+                        checked = uiState.showAppIcons,
+                        onCheckedChange = onToggleShowIcons
+                    )
+                }
+
+                item {
+                    SettingToggleCard(
+                        title = "Auto-launch single search match",
+                        subtitle = "Opens app immediately when search narrows to 1 result",
+                        checked = uiState.autoLaunchSingleResult,
+                        onCheckedChange = onToggleAutoLaunchSingle
+                    )
+                }
+
+                item {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        SectionHeader("CATEGORIES (${uiState.categories.size})")
+                        TextButton(onClick = { showAddCategory = true }) {
+                            Icon(
+                                imageVector = Icons.Outlined.Add,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                                tint = AccentWhite
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Add", color = AccentWhite)
+                        }
+                    }
+                }
+
+                items(uiState.categories, key = { it.id }) { category ->
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = SurfaceDark,
+                        border = BorderStroke(1.dp, HairlineBorder)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = category.name,
+                                    style = MaterialTheme.typography.bodyLarge
+                                )
+                                val count = uiState.appsForCategory(category.id).size
+                                Text(
+                                    text = "$count app${if (count == 1) "" else "s"}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = TextMuted
+                                )
+                            }
+                            IconButton(onClick = { categoryToRename = category }) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Edit,
+                                    contentDescription = "Rename ${category.name}",
+                                    tint = TextSecondary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            if (uiState.categories.size > 1) {
+                                IconButton(onClick = { onDeleteCategory(category.id) }) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Close,
+                                        contentDescription = "Delete ${category.name}",
+                                        tint = TextMuted,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (hiddenApps.isNotEmpty()) {
+                    item {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        SectionHeader("HIDDEN APPS (${hiddenApps.size})")
+                    }
+                    items(hiddenApps, key = { it.packageName }) { app ->
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = SurfaceDark,
+                            border = BorderStroke(1.dp, HairlineBorder)
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = app.label,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                TextButton(onClick = { onUnhideApp(app.packageName) }) {
+                                    Text("Unhide", color = AccentWhite)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                item {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    SectionHeader("SETUP & SYSTEM")
+                }
+
+                item {
+                    Surface(
+                        onClick = onRerunSetup,
+                        shape = RoundedCornerShape(12.dp),
+                        color = SurfaceDark,
+                        border = BorderStroke(1.dp, HairlineBorder)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp)
+                        ) {
+                            Text(
+                                text = "Re-run categorization setup",
+                                style = MaterialTheme.typography.bodyLarge
+                            )
+                            Text(
+                                text = "Walk through your apps and organize them by core nature",
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                        }
+                    }
+                }
+
+                item {
+                    Surface(
+                        onClick = onSetDefaultLauncher,
+                        shape = RoundedCornerShape(12.dp),
+                        color = SurfaceDark,
+                        border = BorderStroke(1.dp, HairlineBorder)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp)
+                        ) {
+                            Text(
+                                text = if (uiState.isDefaultLauncher) "Default Home App (Active)" else "Set as Default Home App",
+                                style = MaterialTheme.typography.bodyLarge
+                            )
+                            Text(
+                                text = "Configure Android's default launcher setting",
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                        }
+                    }
+                }
+
+                item { Spacer(modifier = Modifier.height(24.dp)) }
+            }
+        }
+    }
+
+    if (showAddCategory) {
+        AddCategoryDialog(
+            onDismiss = { showAddCategory = false },
+            onConfirm = { name, desc ->
+                onAddCategory(name, desc)
+                showAddCategory = false
+            }
+        )
+    }
+
+    categoryToRename?.let { cat ->
+        RenameCategoryDialog(
+            currentName = cat.name,
+            onDismiss = { categoryToRename = null },
+            onConfirm = { newName ->
+                onRenameCategory(cat.id, newName)
+                categoryToRename = null
+            }
+        )
+    }
+}
+
+@Composable
+private fun SectionHeader(title: String) {
+    Text(
+        text = title,
+        style = MaterialTheme.typography.labelMedium,
+        color = TextMuted
+    )
+}
+
+@Composable
+private fun SettingToggleCard(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = SurfaceDark,
+        border = BorderStroke(1.dp, HairlineBorder),
+        modifier = Modifier.clickable { onCheckedChange(!checked) }
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(text = title, style = MaterialTheme.typography.bodyLarge, color = TextPrimary)
+                Text(text = subtitle, style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            Switch(
+                checked = checked,
+                onCheckedChange = onCheckedChange
+            )
+        }
+    }
+}
+
+@Composable
+private fun RenameCategoryDialog(
+    currentName: String,
+    onDismiss: () -> Unit,
+    onConfirm: (String) -> Unit
+) {
+    var name by remember { mutableStateOf(currentName) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = SurfaceDark,
+        title = { Text("Rename Category") },
+        text = {
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { onConfirm(name) },
+                enabled = name.trim().isNotEmpty()
+            ) {
+                Text("Save", color = AccentWhite)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel", color = TextSecondary)
+            }
+        }
+    )
+}

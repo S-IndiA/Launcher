@@ -1,0 +1,532 @@
+package com.minimal.launcher.ui
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.PushPin
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.minimal.launcher.data.AppCategory
+import com.minimal.launcher.data.InstalledApp
+import com.minimal.launcher.ui.components.AppIconImage
+import com.minimal.launcher.ui.theme.HairlineBorder
+import com.minimal.launcher.ui.theme.PureBlack
+import com.minimal.launcher.ui.theme.SurfaceDark
+import com.minimal.launcher.ui.theme.SurfaceElevated
+import com.minimal.launcher.ui.theme.TextMuted
+import com.minimal.launcher.ui.theme.TextPrimary
+import com.minimal.launcher.ui.theme.TextSecondary
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AppDrawerScreen(
+    uiState: LauncherUiState,
+    selfPackageName: String,
+    onBackHome: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onSearchQueryChange: (String) -> Unit,
+    onToggleCategory: (String) -> Unit,
+    onLaunchApp: (InstalledApp) -> Unit,
+    onAssignCategory: (String, String) -> Unit,
+    onTogglePin: (String) -> Unit,
+    onHideApp: (String) -> Unit,
+    onOpenAppInfo: (String) -> Unit,
+    onUninstallApp: (String) -> Unit
+) {
+    var selectedAppForMenu by remember { mutableStateOf<InstalledApp?>(null) }
+    var appPendingCategoryMove by remember { mutableStateOf<InstalledApp?>(null) }
+
+    Surface(
+        modifier = Modifier
+            .fillMaxSize()
+            .systemBarsPadding(),
+        color = PureBlack
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 20.dp, vertical = 14.dp)
+        ) {
+            // Top bar: Back to Home + Search + Settings
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(onClick = onBackHome) {
+                    Icon(
+                        imageVector = Icons.Outlined.ArrowBack,
+                        contentDescription = "Back to Home",
+                        tint = TextSecondary
+                    )
+                }
+
+                OutlinedTextField(
+                    value = uiState.searchQuery,
+                    onValueChange = onSearchQueryChange,
+                    placeholder = { Text("Search apps...", color = TextMuted) },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Outlined.Search,
+                            contentDescription = null,
+                            tint = TextMuted,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    },
+                    trailingIcon = {
+                        if (uiState.searchQuery.isNotEmpty()) {
+                            IconButton(onClick = { onSearchQueryChange("") }) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Close,
+                                    contentDescription = "Clear search",
+                                    tint = TextMuted,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = SurfaceDark,
+                        unfocusedContainerColor = SurfaceDark,
+                        focusedBorderColor = HairlineBorder,
+                        unfocusedBorderColor = HairlineBorder,
+                        focusedTextColor = TextPrimary,
+                        unfocusedTextColor = TextPrimary
+                    ),
+                    modifier = Modifier.weight(1f)
+                )
+
+                IconButton(onClick = onOpenSettings) {
+                    Icon(
+                        imageVector = Icons.Outlined.Settings,
+                        contentDescription = "Launcher Settings",
+                        tint = TextMuted
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            val query = uiState.searchQuery.trim()
+            if (query.isNotEmpty()) {
+                val filteredApps = uiState.visibleApps.filter {
+                    it.label.contains(query, ignoreCase = true)
+                }
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    if (filteredApps.isEmpty()) {
+                        item {
+                            Text(
+                                text = "No apps matching \"$query\"",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = TextMuted,
+                                modifier = Modifier.padding(16.dp)
+                            )
+                        }
+                    } else {
+                        items(filteredApps, key = { it.packageName }) { app ->
+                            val categoryName = uiState.categories
+                                .firstOrNull { it.id == uiState.assignments[app.packageName] }
+                                ?.name
+                            AppDrawerRow(
+                                app = app,
+                                showIcon = uiState.showAppIcons,
+                                subtitle = if (app.packageName == selfPackageName) {
+                                    "Launcher Settings"
+                                } else {
+                                    categoryName
+                                },
+                                onClick = { onLaunchApp(app) },
+                                onLongClick = { selectedAppForMenu = app }
+                            )
+                        }
+                    }
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    // Uncategorized section if any new/unassigned apps exist
+                    if (uiState.uncategorizedApps.isNotEmpty()) {
+                        item(key = "uncategorized_header") {
+                            CategoryFolderCard(
+                                title = "Uncategorized",
+                                count = uiState.uncategorizedApps.size,
+                                isExpanded = uiState.expandedCategoryId == UNCATEGORIZED_ID,
+                                onToggle = { onToggleCategory(UNCATEGORIZED_ID) },
+                                apps = uiState.uncategorizedApps,
+                                showIcons = uiState.showAppIcons,
+                                selfPackageName = selfPackageName,
+                                onLaunchApp = onLaunchApp,
+                                onLongClickApp = { selectedAppForMenu = it }
+                            )
+                        }
+                    }
+
+                    // User's Category Folders
+                    items(uiState.categories, key = { it.id }) { category ->
+                        val apps = uiState.appsForCategory(category.id)
+                        if (apps.isNotEmpty()) {
+                            CategoryFolderCard(
+                                title = category.name,
+                                count = apps.size,
+                                isExpanded = uiState.expandedCategoryId == category.id,
+                                onToggle = { onToggleCategory(category.id) },
+                                apps = apps,
+                                showIcons = uiState.showAppIcons,
+                                selfPackageName = selfPackageName,
+                                onLaunchApp = onLaunchApp,
+                                onLongClickApp = { selectedAppForMenu = it }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    selectedAppForMenu?.let { app ->
+        val isPinned = app.packageName in uiState.pinnedPackages
+        val isSelf = app.packageName == selfPackageName
+
+        ModalBottomSheet(
+            onDismissRequest = { selectedAppForMenu = null },
+            containerColor = SurfaceDark
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 12.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    AppIconImage(
+                        drawable = app.icon,
+                        contentDescription = app.label,
+                        size = 36.dp
+                    )
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column {
+                        Text(text = app.label, style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            text = if (isSelf) "Opens Launcher Settings" else app.packageName,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = TextMuted
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+                HorizontalDivider(color = HairlineBorder)
+                Spacer(modifier = Modifier.height(8.dp))
+
+                SheetActionRow(
+                    icon = Icons.Outlined.FolderOpen,
+                    label = "Move to category",
+                    onClick = {
+                        selectedAppForMenu = null
+                        appPendingCategoryMove = app
+                    }
+                )
+                SheetActionRow(
+                    icon = Icons.Outlined.PushPin,
+                    label = if (isPinned) "Unpin from Home" else "Pin to Home",
+                    onClick = {
+                        onTogglePin(app.packageName)
+                        selectedAppForMenu = null
+                    }
+                )
+                if (!isSelf) {
+                    SheetActionRow(
+                        icon = Icons.Outlined.VisibilityOff,
+                        label = "Hide from drawer",
+                        onClick = {
+                            onHideApp(app.packageName)
+                            selectedAppForMenu = null
+                        }
+                    )
+                    SheetActionRow(
+                        icon = Icons.Outlined.Info,
+                        label = "App info",
+                        onClick = {
+                            onOpenAppInfo(app.packageName)
+                            selectedAppForMenu = null
+                        }
+                    )
+                    if (!app.isSystemApp) {
+                        SheetActionRow(
+                            icon = Icons.Outlined.DeleteOutline,
+                            label = "Uninstall",
+                            onClick = {
+                                onUninstallApp(app.packageName)
+                                selectedAppForMenu = null
+                            }
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(16.dp))
+            }
+        }
+    }
+
+    appPendingCategoryMove?.let { app ->
+        MoveCategoryDialog(
+            app = app,
+            categories = uiState.categories,
+            currentCategoryId = uiState.assignments[app.packageName],
+            onDismiss = { appPendingCategoryMove = null },
+            onSelectCategory = { categoryId ->
+                onAssignCategory(app.packageName, categoryId)
+                appPendingCategoryMove = null
+            }
+        )
+    }
+}
+
+@Composable
+private fun CategoryFolderCard(
+    title: String,
+    count: Int,
+    isExpanded: Boolean,
+    onToggle: () -> Unit,
+    apps: List<InstalledApp>,
+    showIcons: Boolean,
+    selfPackageName: String,
+    onLaunchApp: (InstalledApp) -> Unit,
+    onLongClickApp: (InstalledApp) -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = SurfaceDark,
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (isExpanded) TextMuted else HairlineBorder
+        )
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onToggle)
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.weight(1f)
+                )
+                Text(
+                    text = count.toString(),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = TextMuted
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Icon(
+                    imageVector = if (isExpanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                    contentDescription = if (isExpanded) "Collapse" else "Expand",
+                    tint = TextSecondary,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+
+            AnimatedVisibility(visible = isExpanded) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 8.dp, end = 8.dp, bottom = 10.dp)
+                ) {
+                    HorizontalDivider(
+                        color = HairlineBorder,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
+                    apps.forEach { app ->
+                        AppDrawerRow(
+                            app = app,
+                            showIcon = showIcons,
+                            subtitle = if (app.packageName == selfPackageName) "Launcher Settings" else null,
+                            onClick = { onLaunchApp(app) },
+                            onLongClick = { onLongClickApp(app) }
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun AppDrawerRow(
+    app: InstalledApp,
+    showIcon: Boolean,
+    subtitle: String?,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = onLongClick
+            )
+            .padding(horizontal = 10.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (showIcon) {
+            AppIconImage(
+                drawable = app.icon,
+                contentDescription = app.label,
+                size = 32.dp
+            )
+            Spacer(modifier = Modifier.width(14.dp))
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = app.label,
+                style = MaterialTheme.typography.bodyLarge,
+                color = TextPrimary
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = TextMuted
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SheetActionRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = TextSecondary,
+            modifier = Modifier.size(20.dp)
+        )
+        Spacer(modifier = Modifier.width(14.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyLarge,
+            color = TextPrimary
+        )
+    }
+}
+
+@Composable
+private fun MoveCategoryDialog(
+    app: InstalledApp,
+    categories: List<AppCategory>,
+    currentCategoryId: String?,
+    onDismiss: () -> Unit,
+    onSelectCategory: (String) -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = SurfaceDark,
+        title = { Text("Categorize ${app.label}") },
+        text = {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                items(categories, key = { it.id }) { category ->
+                    val isSelected = category.id == currentCategoryId
+                    Surface(
+                        onClick = { onSelectCategory(category.id) },
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (isSelected) SurfaceElevated else PureBlack,
+                        border = BorderStroke(1.dp, HairlineBorder)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = category.name,
+                                style = MaterialTheme.typography.bodyLarge,
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (isSelected) {
+                                Text(
+                                    text = "Current",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = TextSecondary
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Close", color = TextSecondary)
+            }
+        }
+    )
+}
+
+private const val UNCATEGORIZED_ID = "__uncategorized__"

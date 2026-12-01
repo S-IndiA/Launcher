@@ -1,0 +1,144 @@
+package com.minimal.launcher.data
+
+import android.content.Context
+import android.content.SharedPreferences
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * Lightweight JSON-backed persistence over SharedPreferences for launcher categories,
+ * app-to-category assignments, pinned apps, hidden apps, and minimalist preferences.
+ */
+class LauncherStorage(context: Context) {
+
+    private val prefs: SharedPreferences =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    fun load(): LauncherStateData {
+        val setupCompleted = prefs.getBoolean(KEY_SETUP_COMPLETED, false)
+        val showAppIcons = prefs.getBoolean(KEY_SHOW_APP_ICONS, true)
+        val autoLaunchSingle = prefs.getBoolean(KEY_AUTO_LAUNCH_SINGLE, false)
+
+        val categories = parseCategories(prefs.getString(KEY_CATEGORIES, null))
+            .ifEmpty { DefaultCategories.initial }
+
+        val assignments = parseStringMap(prefs.getString(KEY_ASSIGNMENTS, null))
+        val pinned = parseStringList(prefs.getString(KEY_PINNED, null))
+        val hidden = parseStringList(prefs.getString(KEY_HIDDEN, null)).toSet()
+
+        return LauncherStateData(
+            setupCompleted = setupCompleted,
+            categories = categories,
+            assignments = assignments,
+            pinnedPackages = pinned,
+            hiddenPackages = hidden,
+            showAppIcons = showAppIcons,
+            autoLaunchSingleResult = autoLaunchSingle
+        )
+    }
+
+    fun save(state: LauncherStateData) {
+        prefs.edit()
+            .putBoolean(KEY_SETUP_COMPLETED, state.setupCompleted)
+            .putBoolean(KEY_SHOW_APP_ICONS, state.showAppIcons)
+            .putBoolean(KEY_AUTO_LAUNCH_SINGLE, state.autoLaunchSingleResult)
+            .putString(KEY_CATEGORIES, serializeCategories(state.categories))
+            .putString(KEY_ASSIGNMENTS, serializeStringMap(state.assignments))
+            .putString(KEY_PINNED, serializeStringList(state.pinnedPackages))
+            .putString(KEY_HIDDEN, serializeStringList(state.hiddenPackages.toList()))
+            .apply()
+    }
+
+    private fun parseCategories(raw: String?): List<AppCategory> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return try {
+            val array = JSONArray(raw)
+            buildList(array.length()) {
+                for (i in 0 until array.length()) {
+                    val obj = array.getJSONObject(i)
+                    val id = obj.optString("id").trim()
+                    val name = obj.optString("name").trim()
+                    if (id.isNotEmpty() && name.isNotEmpty()) {
+                        add(
+                            AppCategory(
+                                id = id,
+                                name = name,
+                                description = obj.optString("description", "")
+                            )
+                        )
+                    }
+                }
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    private fun serializeCategories(categories: List<AppCategory>): String {
+        val array = JSONArray()
+        categories.forEach { category ->
+            array.put(
+                JSONObject().apply {
+                    put("id", category.id)
+                    put("name", category.name)
+                    put("description", category.description)
+                }
+            )
+        }
+        return array.toString()
+    }
+
+    private fun parseStringMap(raw: String?): Map<String, String> {
+        if (raw.isNullOrBlank()) return emptyMap()
+        return try {
+            val obj = JSONObject(raw)
+            buildMap {
+                val keys = obj.keys()
+                while (keys.hasNext()) {
+                    val key = keys.next()
+                    put(key, obj.getString(key))
+                }
+            }
+        } catch (_: Exception) {
+            emptyMap()
+        }
+    }
+
+    private fun serializeStringMap(map: Map<String, String>): String {
+        val obj = JSONObject()
+        map.forEach { (k, v) -> obj.put(k, v) }
+        return obj.toString()
+    }
+
+    private fun parseStringList(raw: String?): List<String> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return try {
+            val array = JSONArray(raw)
+            buildList(array.length()) {
+                for (i in 0 until array.length()) {
+                    val value = array.optString(i).trim()
+                    if (value.isNotEmpty()) add(value)
+                }
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    private fun serializeStringList(items: List<String>): String {
+        val array = JSONArray()
+        items.forEach { array.put(it) }
+        return array.toString()
+    }
+
+    companion object {
+        private const val PREFS_NAME = "minimal_category_launcher"
+        private const val KEY_SETUP_COMPLETED = "setup_completed"
+        private const val KEY_SHOW_APP_ICONS = "show_app_icons"
+        private const val KEY_AUTO_LAUNCH_SINGLE = "auto_launch_single"
+        private const val KEY_CATEGORIES = "categories"
+        private const val KEY_ASSIGNMENTS = "assignments"
+        private const val KEY_PINNED = "pinned_packages"
+        private const val KEY_HIDDEN = "hidden_packages"
+    }
+}
