@@ -68,7 +68,7 @@ data class LauncherUiState(
     val doubleTapAction: GestureAction = GestureAction.OPEN_SEARCH,
     val swipeLeftAction: GestureAction = GestureAction.NONE,
     val swipeRightAction: GestureAction = GestureAction.NONE,
-    val currentVersionName: String = "0.0.10-beta",
+    val currentVersionName: String = "0.0.11-beta",
     val updateStatus: UpdateUiStatus = UpdateUiStatus.Idle,
     val isDefaultLauncher: Boolean = false,
     val searchQuery: String = "",

@@ -378,22 +378,30 @@ fun AppDrawerScreen(
                     val sortedCategories = uiState.categories.sortedWith(
                         compareBy<AppCategory> { it.id == "other" }.thenBy { it.name.lowercase() }
                     )
-                    items(sortedCategories, key = { it.id }) { category ->
-                        val apps = uiState.appsForCategory(category.id)
-                        if (apps.isNotEmpty()) {
-                            CategoryFolderCard(
-                                title = category.name,
-                                icon = CategoryIcons.iconFor(category),
-                                count = apps.size,
-                                isExpanded = uiState.expandedCategoryId == category.id,
-                                onToggle = { onToggleCategory(category.id) },
-                                apps = apps,
-                                showIcons = uiState.showAppIcons,
-                                useGridLayout = uiState.useGridLayout,
-                                selfPackageName = selfPackageName,
-                                onLaunchApp = onLaunchApp,
-                                onLongClickApp = { selectedAppForMenu = it }
-                            )
+                    val nonEmptyCategories = sortedCategories.filter {
+                        uiState.appsForCategory(it.id).isNotEmpty()
+                    }
+                    items(nonEmptyCategories.chunked(2)) { rowCategories ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            for (i in 0 until 2) {
+                                val category = rowCategories.getOrNull(i)
+                                if (category != null) {
+                                    val apps = uiState.appsForCategory(category.id)
+                                    LibraryCabinetCard(
+                                        title = category.name,
+                                        apps = apps,
+                                        modifier = Modifier.weight(1f),
+                                        onLaunchApp = onLaunchApp,
+                                        onLongClickApp = { selectedAppForMenu = it },
+                                        onOpenFolder = { onToggleCategory(category.id) }
+                                    )
+                                } else {
+                                    Spacer(modifier = Modifier.weight(1f))
+                                }
+                            }
                         }
                     }
                 }
@@ -503,6 +511,236 @@ fun AppDrawerScreen(
             }
         )
     }
+
+    val openedCategory = uiState.categories.firstOrNull { it.id == uiState.expandedCategoryId }
+    if (openedCategory != null) {
+        val folderApps = uiState.appsForCategory(openedCategory.id)
+        OpenedFolderDialog(
+            category = openedCategory,
+            apps = folderApps,
+            showIcons = uiState.showAppIcons,
+            useGridLayout = uiState.useGridLayout,
+            selfPackageName = selfPackageName,
+            onDismiss = { onToggleCategory(openedCategory.id) },
+            onLaunchApp = { app ->
+                onToggleCategory(openedCategory.id)
+                onLaunchApp(app)
+            },
+            onLongClickApp = { app ->
+                selectedAppForMenu = app
+            }
+        )
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun LibraryCabinetCard(
+    title: String,
+    apps: List<InstalledApp>,
+    modifier: Modifier = Modifier,
+    onLaunchApp: (InstalledApp) -> Unit,
+    onLongClickApp: (InstalledApp) -> Unit,
+    onOpenFolder: () -> Unit
+) {
+    val overflowApps = remember(apps) { apps.drop(3) }
+
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Surface(
+            shape = RoundedCornerShape(18.dp),
+            color = SurfaceDark.copy(alpha = 0.78f),
+            border = BorderStroke(1.dp, HairlineBorder.copy(alpha = 0.8f)),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                // Row 1: App 0 (left) & App 1 (right)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    CabinetAppSlot(
+                        app = apps.getOrNull(0),
+                        onLaunchApp = onLaunchApp,
+                        onLongClickApp = onLongClickApp
+                    )
+                    CabinetAppSlot(
+                        app = apps.getOrNull(1),
+                        onLaunchApp = onLaunchApp,
+                        onLongClickApp = onLongClickApp
+                    )
+                }
+
+                // Row 2: App 2 (left) & Mini 2x2 folder cluster (right) if > 3 apps
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    CabinetAppSlot(
+                        app = apps.getOrNull(2),
+                        onLaunchApp = onLaunchApp,
+                        onLongClickApp = onLongClickApp
+                    )
+
+                    if (overflowApps.isNotEmpty()) {
+                        Surface(
+                            onClick = onOpenFolder,
+                            shape = RoundedCornerShape(12.dp),
+                            color = SurfaceElevated.copy(alpha = 0.7f),
+                            border = BorderStroke(0.75.dp, HairlineBorder),
+                            modifier = Modifier.size(48.dp)
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(5.dp),
+                                verticalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    MiniClusterIcon(overflowApps.getOrNull(0))
+                                    MiniClusterIcon(overflowApps.getOrNull(1))
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    MiniClusterIcon(overflowApps.getOrNull(2))
+                                    MiniClusterIcon(overflowApps.getOrNull(3))
+                                }
+                            }
+                        }
+                    } else {
+                        Spacer(modifier = Modifier.size(48.dp))
+                    }
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text = title,
+            style = MaterialTheme.typography.bodyMedium,
+            color = TextPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onOpenFolder)
+                .padding(horizontal = 4.dp, vertical = 2.dp)
+        )
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun CabinetAppSlot(
+    app: InstalledApp?,
+    onLaunchApp: (InstalledApp) -> Unit,
+    onLongClickApp: (InstalledApp) -> Unit
+) {
+    if (app != null) {
+        Box(
+            modifier = Modifier
+                .size(48.dp)
+                .combinedClickable(
+                    onClick = { onLaunchApp(app) },
+                    onLongClick = { onLongClickApp(app) }
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            AppIconImage(
+                drawable = app.icon,
+                contentDescription = app.label,
+                size = 44.dp,
+                cacheKey = app.packageName
+            )
+        }
+    } else {
+        Spacer(modifier = Modifier.size(48.dp))
+    }
+}
+
+@Composable
+private fun MiniClusterIcon(app: InstalledApp?) {
+    if (app != null) {
+        AppIconImage(
+            drawable = app.icon,
+            contentDescription = app.label,
+            size = 16.dp,
+            cacheKey = app.packageName
+        )
+    } else {
+        Spacer(modifier = Modifier.size(16.dp))
+    }
+}
+
+@Composable
+private fun OpenedFolderDialog(
+    category: AppCategory,
+    apps: List<InstalledApp>,
+    showIcons: Boolean,
+    useGridLayout: Boolean,
+    selfPackageName: String,
+    onDismiss: () -> Unit,
+    onLaunchApp: (InstalledApp) -> Unit,
+    onLongClickApp: (InstalledApp) -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = SurfaceDark,
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = CategoryIcons.iconFor(category),
+                    contentDescription = category.name,
+                    tint = TextSecondary,
+                    modifier = Modifier.size(20.dp)
+                )
+                Spacer(modifier = Modifier.width(10.dp))
+                Text(text = category.name, modifier = Modifier.weight(1f))
+            }
+        },
+        text = {
+            LazyColumn(
+                verticalArrangement = Arrangement.spacedBy(if (useGridLayout) 10.dp else 4.dp)
+            ) {
+                if (useGridLayout) {
+                    items(apps.chunked(4)) { rowApps ->
+                        AppGridRow(
+                            apps = rowApps,
+                            showIcons = showIcons,
+                            onLaunchApp = onLaunchApp,
+                            onLongClickApp = onLongClickApp
+                        )
+                    }
+                } else {
+                    items(apps, key = { it.packageName }) { app ->
+                        AppDrawerRow(
+                            app = app,
+                            showIcon = showIcons,
+                            subtitle = if (app.packageName == selfPackageName) "Launcher Settings" else null,
+                            onClick = { onLaunchApp(app) },
+                            onLongClick = { onLongClickApp(app) }
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Close", color = AccentWhite)
+            }
+        }
+    )
 }
 
 @Composable
@@ -551,11 +789,6 @@ private fun CategoryFolderCard(
                     Text("Auto-sort", color = AccentWhite)
                 }
             }
-            Text(
-                text = count.toString(),
-                style = MaterialTheme.typography.labelMedium,
-                color = TextMuted
-            )
         }
 
         // First 3 apps are always visible and directly interactable (library cabinet shelf)
