@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -70,6 +71,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import com.minimal.launcher.data.AppCategory
@@ -326,6 +328,7 @@ fun AppDrawerScreen(
                             AppGridRow(
                                 apps = rowApps,
                                 showIcons = uiState.showAppIcons,
+                                iconSize = uiState.drawerIconSizeDp.dp,
                                 onLaunchApp = onLaunchApp,
                                 onLongClickApp = { selectedAppForMenu = it }
                             )
@@ -338,6 +341,7 @@ fun AppDrawerScreen(
                             AppDrawerRow(
                                 app = app,
                                 showIcon = uiState.showAppIcons,
+                                iconSize = uiState.drawerIconSizeDp.dp,
                                 subtitle = if (app.packageName == selfPackageName) {
                                     "Launcher Settings"
                                 } else {
@@ -381,18 +385,22 @@ fun AppDrawerScreen(
                     val nonEmptyCategories = sortedCategories.filter {
                         uiState.appsForCategory(it.id).isNotEmpty()
                     }
-                    items(nonEmptyCategories.chunked(2)) { rowCategories ->
+                    val matrixSize = if (uiState.folderMatrixSize == 3) 3 else 2
+                    val foldersPerRow = if (matrixSize == 2) 3 else 2
+                    items(nonEmptyCategories.chunked(foldersPerRow)) { rowCategories ->
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(14.dp)
+                            horizontalArrangement = Arrangement.spacedBy(if (foldersPerRow == 3) 10.dp else 14.dp)
                         ) {
-                            for (i in 0 until 2) {
+                            for (i in 0 until foldersPerRow) {
                                 val category = rowCategories.getOrNull(i)
                                 if (category != null) {
                                     val apps = uiState.appsForCategory(category.id)
                                     LibraryCabinetCard(
                                         title = category.name,
                                         apps = apps,
+                                        matrixSize = matrixSize,
+                                        drawerIconSizeDp = uiState.drawerIconSizeDp,
                                         modifier = Modifier.weight(1f),
                                         onLaunchApp = onLaunchApp,
                                         onLongClickApp = { selectedAppForMenu = it },
@@ -519,6 +527,7 @@ fun AppDrawerScreen(
             category = openedCategory,
             apps = folderApps,
             showIcons = uiState.showAppIcons,
+            iconSize = uiState.drawerIconSizeDp.dp,
             useGridLayout = uiState.useGridLayout,
             selfPackageName = selfPackageName,
             onDismiss = { onToggleCategory(openedCategory.id) },
@@ -538,12 +547,20 @@ fun AppDrawerScreen(
 private fun LibraryCabinetCard(
     title: String,
     apps: List<InstalledApp>,
+    matrixSize: Int,
+    drawerIconSizeDp: Int,
     modifier: Modifier = Modifier,
     onLaunchApp: (InstalledApp) -> Unit,
     onLongClickApp: (InstalledApp) -> Unit,
     onOpenFolder: () -> Unit
 ) {
-    val overflowApps = remember(apps) { apps.drop(3) }
+    val directCount = (matrixSize * matrixSize) - 1 // 3 for 2x2, 8 for 3x3
+    val overflowApps = remember(apps, directCount) { apps.drop(directCount) }
+    val slotSize = if (matrixSize == 2) {
+        drawerIconSizeDp.coerceIn(24, 38).dp
+    } else {
+        drawerIconSizeDp.coerceIn(24, 34).dp
+    }
 
     Column(
         modifier = modifier,
@@ -553,72 +570,67 @@ private fun LibraryCabinetCard(
             shape = RoundedCornerShape(18.dp),
             color = SurfaceDark.copy(alpha = 0.78f),
             border = BorderStroke(1.dp, HairlineBorder.copy(alpha = 0.8f)),
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(1f)
         ) {
             Column(
-                modifier = Modifier.padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(if (matrixSize == 2) 10.dp else 11.dp),
+                verticalArrangement = Arrangement.SpaceBetween
             ) {
-                // Row 1: App 0 (left) & App 1 (right)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    CabinetAppSlot(
-                        app = apps.getOrNull(0),
-                        onLaunchApp = onLaunchApp,
-                        onLongClickApp = onLongClickApp
-                    )
-                    CabinetAppSlot(
-                        app = apps.getOrNull(1),
-                        onLaunchApp = onLaunchApp,
-                        onLongClickApp = onLongClickApp
-                    )
-                }
-
-                // Row 2: App 2 (left) & Mini 2x2 folder cluster (right) if > 3 apps
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    CabinetAppSlot(
-                        app = apps.getOrNull(2),
-                        onLaunchApp = onLaunchApp,
-                        onLongClickApp = onLongClickApp
-                    )
-
-                    if (overflowApps.isNotEmpty()) {
-                        Surface(
-                            onClick = onOpenFolder,
-                            shape = RoundedCornerShape(12.dp),
-                            color = SurfaceElevated.copy(alpha = 0.7f),
-                            border = BorderStroke(0.75.dp, HairlineBorder),
-                            modifier = Modifier.size(48.dp)
-                        ) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(5.dp),
-                                verticalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween
+                for (row in 0 until matrixSize) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        for (col in 0 until matrixSize) {
+                            val index = row * matrixSize + col
+                            val isLastSlot = (row == matrixSize - 1 && col == matrixSize - 1)
+                            if (isLastSlot && overflowApps.isNotEmpty()) {
+                                val miniSize = ((slotSize.value * 0.36f).coerceIn(10f, 15f)).dp
+                                Surface(
+                                    onClick = onOpenFolder,
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = SurfaceElevated.copy(alpha = 0.7f),
+                                    border = BorderStroke(0.75.dp, HairlineBorder),
+                                    modifier = Modifier.size(slotSize)
                                 ) {
-                                    MiniClusterIcon(overflowApps.getOrNull(0))
-                                    MiniClusterIcon(overflowApps.getOrNull(1))
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .padding(3.dp),
+                                        verticalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            MiniClusterIcon(overflowApps.getOrNull(0), miniSize)
+                                            MiniClusterIcon(overflowApps.getOrNull(1), miniSize)
+                                        }
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            MiniClusterIcon(overflowApps.getOrNull(2), miniSize)
+                                            MiniClusterIcon(overflowApps.getOrNull(3), miniSize)
+                                        }
+                                    }
                                 }
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    MiniClusterIcon(overflowApps.getOrNull(2))
-                                    MiniClusterIcon(overflowApps.getOrNull(3))
-                                }
+                            } else if (index < directCount) {
+                                CabinetAppSlot(
+                                    app = apps.getOrNull(index),
+                                    slotSize = slotSize,
+                                    onLaunchApp = onLaunchApp,
+                                    onLongClickApp = onLongClickApp
+                                )
+                            } else {
+                                Spacer(modifier = Modifier.size(slotSize))
                             }
                         }
-                    } else {
-                        Spacer(modifier = Modifier.size(48.dp))
                     }
                 }
             }
@@ -627,7 +639,7 @@ private fun LibraryCabinetCard(
         Spacer(modifier = Modifier.height(6.dp))
         Text(
             text = title,
-            style = MaterialTheme.typography.bodyMedium,
+            style = MaterialTheme.typography.labelMedium,
             color = TextPrimary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -644,13 +656,14 @@ private fun LibraryCabinetCard(
 @Composable
 private fun CabinetAppSlot(
     app: InstalledApp?,
+    slotSize: Dp,
     onLaunchApp: (InstalledApp) -> Unit,
     onLongClickApp: (InstalledApp) -> Unit
 ) {
     if (app != null) {
         Box(
             modifier = Modifier
-                .size(48.dp)
+                .size(slotSize)
                 .combinedClickable(
                     onClick = { onLaunchApp(app) },
                     onLongClick = { onLongClickApp(app) }
@@ -660,26 +673,26 @@ private fun CabinetAppSlot(
             AppIconImage(
                 drawable = app.icon,
                 contentDescription = app.label,
-                size = 44.dp,
+                size = slotSize,
                 cacheKey = app.packageName
             )
         }
     } else {
-        Spacer(modifier = Modifier.size(48.dp))
+        Spacer(modifier = Modifier.size(slotSize))
     }
 }
 
 @Composable
-private fun MiniClusterIcon(app: InstalledApp?) {
+private fun MiniClusterIcon(app: InstalledApp?, size: Dp) {
     if (app != null) {
         AppIconImage(
             drawable = app.icon,
             contentDescription = app.label,
-            size = 16.dp,
+            size = size,
             cacheKey = app.packageName
         )
     } else {
-        Spacer(modifier = Modifier.size(16.dp))
+        Spacer(modifier = Modifier.size(size))
     }
 }
 
@@ -688,6 +701,7 @@ private fun OpenedFolderDialog(
     category: AppCategory,
     apps: List<InstalledApp>,
     showIcons: Boolean,
+    iconSize: Dp,
     useGridLayout: Boolean,
     selfPackageName: String,
     onDismiss: () -> Unit,
@@ -718,6 +732,7 @@ private fun OpenedFolderDialog(
                         AppGridRow(
                             apps = rowApps,
                             showIcons = showIcons,
+                            iconSize = iconSize,
                             onLaunchApp = onLaunchApp,
                             onLongClickApp = onLongClickApp
                         )
@@ -727,6 +742,7 @@ private fun OpenedFolderDialog(
                         AppDrawerRow(
                             app = app,
                             showIcon = showIcons,
+                            iconSize = iconSize,
                             subtitle = if (app.packageName == selfPackageName) "Launcher Settings" else null,
                             onClick = { onLaunchApp(app) },
                             onLongClick = { onLongClickApp(app) }
@@ -884,6 +900,7 @@ private fun CategoryFolderCard(
 private fun AppGridRow(
     apps: List<InstalledApp>,
     showIcons: Boolean,
+    iconSize: Dp = 44.dp,
     onLaunchApp: (InstalledApp) -> Unit,
     onLongClickApp: (InstalledApp) -> Unit
 ) {
@@ -908,7 +925,7 @@ private fun AppGridRow(
                         AppIconImage(
                             drawable = app.icon,
                             contentDescription = app.label,
-                            size = 44.dp,
+                            size = iconSize,
                             cacheKey = app.packageName
                         )
                         Spacer(modifier = Modifier.height(6.dp))
@@ -934,6 +951,7 @@ private fun AppGridRow(
 private fun AppDrawerRow(
     app: InstalledApp,
     showIcon: Boolean,
+    iconSize: Dp = 32.dp,
     subtitle: String?,
     onClick: () -> Unit,
     onLongClick: () -> Unit
@@ -952,7 +970,8 @@ private fun AppDrawerRow(
             AppIconImage(
                 drawable = app.icon,
                 contentDescription = app.label,
-                size = 32.dp
+                size = iconSize,
+                cacheKey = app.packageName
             )
             Spacer(modifier = Modifier.width(14.dp))
         }

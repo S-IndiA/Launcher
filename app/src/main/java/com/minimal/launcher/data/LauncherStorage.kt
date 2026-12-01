@@ -21,12 +21,17 @@ class LauncherStorage(context: Context) {
         val bottomAlignedApps = prefs.getBoolean(KEY_BOTTOM_ALIGNED_APPS, false)
         val autoCheckUpdates = prefs.getBoolean(KEY_AUTO_CHECK_UPDATES, true)
         val useGridLayout = prefs.getBoolean(KEY_USE_GRID_LAYOUT, false)
+        val folderMatrixSize = prefs.getInt(KEY_FOLDER_MATRIX_SIZE, 2).let { if (it == 3) 3 else 2 }
         val drawerTransparencyPercent = prefs.getInt(KEY_DRAWER_TRANSPARENCY, 20).coerceIn(0, 100)
         val drawerBackgroundMode = DrawerBackgroundMode.fromId(prefs.getString(KEY_DRAWER_BG_MODE, null))
         val iconPackMode = IconPackMode.fromId(prefs.getString(KEY_ICON_PACK_MODE, null))
         val iconPackTonePercent = prefs.getInt(KEY_ICON_PACK_TONE, 8).coerceIn(0, 100)
         val iconPackUseMaterialYou = prefs.getBoolean(KEY_ICON_PACK_MATERIAL_YOU, false)
         val thirdPartyIconPack = prefs.getString(KEY_THIRD_PARTY_ICON_PACK, null)?.takeIf { it.isNotBlank() }
+        val dockIconSizeDp = prefs.getInt(KEY_DOCK_ICON_SIZE, 40).coerceIn(24, 56)
+        val homeIconSizeDp = prefs.getInt(KEY_HOME_ICON_SIZE, 34).coerceIn(24, 56)
+        val drawerIconSizeDp = prefs.getInt(KEY_DRAWER_ICON_SIZE, 40).coerceIn(24, 56)
+        val showDock = prefs.getBoolean(KEY_SHOW_DOCK, true)
         val wallpaperId = prefs.getString(KEY_WALLPAPER_ID, "system") ?: "system"
         val swipeUp = GestureAction.fromId(prefs.getString(KEY_SWIPE_UP, null), GestureAction.OPEN_DRAWER)
         val swipeDown = GestureAction.fromId(prefs.getString(KEY_SWIPE_DOWN, null), GestureAction.OPEN_NOTIFICATIONS)
@@ -45,6 +50,7 @@ class LauncherStorage(context: Context) {
 
         val assignments = parseStringMap(prefs.getString(KEY_ASSIGNMENTS, null))
         val pinned = parseStringList(prefs.getString(KEY_PINNED, null))
+        val dock = parseStringList(prefs.getString(KEY_DOCK, null)).take(5)
         val hidden = parseStringList(prefs.getString(KEY_HIDDEN, null)).toSet()
 
         return LauncherStateData(
@@ -52,18 +58,24 @@ class LauncherStorage(context: Context) {
             categories = categories,
             assignments = assignments,
             pinnedPackages = pinned,
+            dockPackages = dock,
             hiddenPackages = hidden,
             showAppIcons = showAppIcons,
             autoLaunchSingleResult = autoLaunchSingle,
             bottomAlignedApps = bottomAlignedApps,
             autoCheckUpdates = autoCheckUpdates,
             useGridLayout = useGridLayout,
+            folderMatrixSize = folderMatrixSize,
             drawerTransparencyPercent = drawerTransparencyPercent,
             drawerBackgroundMode = drawerBackgroundMode,
             iconPackMode = iconPackMode,
             iconPackTonePercent = iconPackTonePercent,
             iconPackUseMaterialYou = iconPackUseMaterialYou,
             thirdPartyIconPackPackage = thirdPartyIconPack,
+            dockIconSizeDp = dockIconSizeDp,
+            homeIconSizeDp = homeIconSizeDp,
+            drawerIconSizeDp = drawerIconSizeDp,
+            showDock = showDock,
             wallpaperId = wallpaperId,
             swipeUpAction = swipeUp,
             swipeDownAction = swipeDown,
@@ -87,12 +99,17 @@ class LauncherStorage(context: Context) {
             .putBoolean(KEY_BOTTOM_ALIGNED_APPS, state.bottomAlignedApps)
             .putBoolean(KEY_AUTO_CHECK_UPDATES, state.autoCheckUpdates)
             .putBoolean(KEY_USE_GRID_LAYOUT, state.useGridLayout)
+            .putInt(KEY_FOLDER_MATRIX_SIZE, state.folderMatrixSize)
             .putInt(KEY_DRAWER_TRANSPARENCY, state.drawerTransparencyPercent.coerceIn(0, 100))
             .putString(KEY_DRAWER_BG_MODE, state.drawerBackgroundMode.id)
             .putString(KEY_ICON_PACK_MODE, state.iconPackMode.id)
             .putInt(KEY_ICON_PACK_TONE, state.iconPackTonePercent.coerceIn(0, 100))
             .putBoolean(KEY_ICON_PACK_MATERIAL_YOU, state.iconPackUseMaterialYou)
             .putString(KEY_THIRD_PARTY_ICON_PACK, state.thirdPartyIconPackPackage ?: "")
+            .putInt(KEY_DOCK_ICON_SIZE, state.dockIconSizeDp.coerceIn(24, 56))
+            .putInt(KEY_HOME_ICON_SIZE, state.homeIconSizeDp.coerceIn(24, 56))
+            .putInt(KEY_DRAWER_ICON_SIZE, state.drawerIconSizeDp.coerceIn(24, 56))
+            .putBoolean(KEY_SHOW_DOCK, state.showDock)
             .putString(KEY_WALLPAPER_ID, state.wallpaperId)
             .putString(KEY_SWIPE_UP, state.swipeUpAction.id)
             .putString(KEY_SWIPE_DOWN, state.swipeDownAction.id)
@@ -108,6 +125,7 @@ class LauncherStorage(context: Context) {
             .putString(KEY_CATEGORIES, serializeCategories(state.categories))
             .putString(KEY_ASSIGNMENTS, serializeStringMap(state.assignments))
             .putString(KEY_PINNED, serializeStringList(state.pinnedPackages))
+            .putString(KEY_DOCK, serializeStringList(state.dockPackages.take(5)))
             .putString(KEY_HIDDEN, serializeStringList(state.hiddenPackages.toList()))
             .apply()
     }
@@ -261,6 +279,12 @@ class LauncherStorage(context: Context) {
         private const val KEY_SWIPE_RIGHT = "gesture_swipe_right"
         private const val KEY_HOME_PAGE_COUNT = "home_page_count"
         private const val KEY_HOME_WIDGETS = "home_widgets"
+        private const val KEY_DOCK = "dock_packages"
+        private const val KEY_FOLDER_MATRIX_SIZE = "folder_matrix_size"
+        private const val KEY_DOCK_ICON_SIZE = "dock_icon_size_dp"
+        private const val KEY_HOME_ICON_SIZE = "home_icon_size_dp"
+        private const val KEY_DRAWER_ICON_SIZE = "drawer_icon_size_dp"
+        private const val KEY_SHOW_DOCK = "show_dock"
         private const val KEY_SHOW_HOME_APPS = "show_home_apps"
         private const val KEY_USE_HOME_SUBGRID = "use_home_subgrid"
         private const val KEY_ALLOW_HOME_OVERLAP = "allow_home_overlap"

@@ -49,12 +49,14 @@ data class LauncherUiState(
     val installedApps: List<InstalledApp> = emptyList(),
     val assignments: Map<String, String> = emptyMap(),
     val pinnedPackages: List<String> = emptyList(),
+    val dockPackages: List<String> = emptyList(),
     val hiddenPackages: Set<String> = emptySet(),
     val showAppIcons: Boolean = true,
     val autoLaunchSingleResult: Boolean = false,
     val bottomAlignedApps: Boolean = false,
     val autoCheckUpdates: Boolean = true,
     val useGridLayout: Boolean = false,
+    val folderMatrixSize: Int = 2,
     val drawerTransparencyPercent: Int = 20,
     val drawerBackgroundMode: DrawerBackgroundMode = DrawerBackgroundMode.DARK,
     val iconPackMode: IconPackMode = IconPackMode.DEFAULT,
@@ -62,6 +64,10 @@ data class LauncherUiState(
     val iconPackUseMaterialYou: Boolean = false,
     val thirdPartyIconPackPackage: String? = null,
     val installedIconPacks: List<ThirdPartyIconPack> = emptyList(),
+    val dockIconSizeDp: Int = 40,
+    val homeIconSizeDp: Int = 34,
+    val drawerIconSizeDp: Int = 40,
+    val showDock: Boolean = true,
     val wallpaperId: String = "system",
     val wallpaperRevision: Int = 0,
     val swipeUpAction: GestureAction = GestureAction.OPEN_DRAWER,
@@ -75,7 +81,7 @@ data class LauncherUiState(
     val useHomeSubgrid: Boolean = false,
     val allowHomeOverlap: Boolean = false,
     val autoAddNewAppsToHome: Boolean = true,
-    val currentVersionName: String = "0.0.13-beta",
+    val currentVersionName: String = "0.0.14-beta",
     val updateStatus: UpdateUiStatus = UpdateUiStatus.Idle,
     val isDefaultLauncher: Boolean = false,
     val searchQuery: String = "",
@@ -97,6 +103,12 @@ data class LauncherUiState(
         get() {
             val byPkg = visibleApps.associateBy { it.packageName }
             return pinnedPackages.mapNotNull { byPkg[it] }
+        }
+
+    val dockApps: List<InstalledApp>
+        get() {
+            val byPkg = visibleApps.associateBy { it.packageName }
+            return dockPackages.mapNotNull { byPkg[it] }.take(5)
         }
 
     fun appsForCategory(categoryId: String): List<InstalledApp> =
@@ -152,12 +164,14 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     installedApps = apps,
                     assignments = saved.assignments,
                     pinnedPackages = saved.pinnedPackages,
+                    dockPackages = saved.dockPackages,
                     hiddenPackages = saved.hiddenPackages,
                     showAppIcons = saved.showAppIcons,
                     autoLaunchSingleResult = saved.autoLaunchSingleResult,
                     bottomAlignedApps = saved.bottomAlignedApps,
                     autoCheckUpdates = saved.autoCheckUpdates,
                     useGridLayout = saved.useGridLayout,
+                    folderMatrixSize = saved.folderMatrixSize,
                     drawerTransparencyPercent = saved.drawerTransparencyPercent,
                     drawerBackgroundMode = saved.drawerBackgroundMode,
                     iconPackMode = saved.iconPackMode,
@@ -165,6 +179,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     iconPackUseMaterialYou = saved.iconPackUseMaterialYou,
                     thirdPartyIconPackPackage = saved.thirdPartyIconPackPackage,
                     installedIconPacks = packs,
+                    dockIconSizeDp = saved.dockIconSizeDp,
+                    homeIconSizeDp = saved.homeIconSizeDp,
+                    drawerIconSizeDp = saved.drawerIconSizeDp,
+                    showDock = saved.showDock,
                     wallpaperId = saved.wallpaperId,
                     swipeUpAction = saved.swipeUpAction,
                     swipeDownAction = saved.swipeDownAction,
@@ -551,6 +569,72 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         persistCurrentState()
     }
 
+    fun toggleDockApp(packageName: String) {
+        _uiState.update { state ->
+            val next = if (packageName in state.dockPackages) {
+                state.dockPackages - packageName
+            } else {
+                (state.dockPackages + packageName).take(5)
+            }
+            state.copy(dockPackages = next)
+        }
+        persistCurrentState()
+    }
+
+    fun autoFillCommonDockApps() {
+        _uiState.update { state ->
+            val commonKeywords = listOf("phone", "dialer", "messages", "sms", "whatsapp", "chrome", "browser", "camera", "gmail", "mail", "maps", "spotify")
+            val candidates = state.visibleApps.filter { app ->
+                val haystack = "${app.packageName.lowercase()} ${app.label.lowercase()}"
+                commonKeywords.any { haystack.contains(it) }
+            }
+            val filled = (candidates + state.visibleApps)
+                .distinctBy { it.packageName }
+                .take(5)
+                .map { it.packageName }
+            state.copy(dockPackages = filled)
+        }
+        persistCurrentState()
+    }
+
+    fun movePinnedApp(fromIndex: Int, toIndex: Int) {
+        _uiState.update { state ->
+            val list = state.pinnedPackages.toMutableList()
+            if (fromIndex !in list.indices || toIndex !in list.indices || fromIndex == toIndex) {
+                return@update state
+            }
+            val item = list.removeAt(fromIndex)
+            list.add(toIndex, item)
+            state.copy(pinnedPackages = list)
+        }
+        persistCurrentState()
+    }
+
+    fun setFolderMatrixSize(size: Int) {
+        _uiState.update { it.copy(folderMatrixSize = if (size == 3) 3 else 2) }
+        persistCurrentState()
+    }
+
+    fun setDockIconSizeDp(dp: Int) {
+        _uiState.update { it.copy(dockIconSizeDp = dp.coerceIn(24, 56)) }
+        persistCurrentState()
+    }
+
+    fun setHomeIconSizeDp(dp: Int) {
+        _uiState.update { it.copy(homeIconSizeDp = dp.coerceIn(24, 56)) }
+        persistCurrentState()
+    }
+
+    fun setDrawerIconSizeDp(dp: Int) {
+        _uiState.update { it.copy(drawerIconSizeDp = dp.coerceIn(24, 56)) }
+        persistCurrentState()
+    }
+
+    fun setShowDock(show: Boolean) {
+        _uiState.update { it.copy(showDock = show) }
+        persistCurrentState()
+    }
+
     fun setGestureAction(slot: String, action: GestureAction) {
         _uiState.update { state ->
             when (slot) {
@@ -664,18 +748,24 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             categories = s.categories,
             assignments = s.assignments,
             pinnedPackages = s.pinnedPackages,
+            dockPackages = s.dockPackages,
             hiddenPackages = s.hiddenPackages,
             showAppIcons = s.showAppIcons,
             autoLaunchSingleResult = s.autoLaunchSingleResult,
             bottomAlignedApps = s.bottomAlignedApps,
             autoCheckUpdates = s.autoCheckUpdates,
             useGridLayout = s.useGridLayout,
+            folderMatrixSize = s.folderMatrixSize,
             drawerTransparencyPercent = s.drawerTransparencyPercent,
             drawerBackgroundMode = s.drawerBackgroundMode,
             iconPackMode = s.iconPackMode,
             iconPackTonePercent = s.iconPackTonePercent,
             iconPackUseMaterialYou = s.iconPackUseMaterialYou,
             thirdPartyIconPackPackage = s.thirdPartyIconPackPackage,
+            dockIconSizeDp = s.dockIconSizeDp,
+            homeIconSizeDp = s.homeIconSizeDp,
+            drawerIconSizeDp = s.drawerIconSizeDp,
+            showDock = s.showDock,
             wallpaperId = s.wallpaperId,
             swipeUpAction = s.swipeUpAction,
             swipeDownAction = s.swipeDownAction,

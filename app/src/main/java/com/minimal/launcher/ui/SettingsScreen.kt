@@ -74,8 +74,9 @@ import com.minimal.launcher.ui.theme.TextSecondary
 
 private enum class SettingsSubMenu(val title: String) {
     ROOT("Launcher Settings"),
-    DISPLAY("Display & Layout"),
     HOME_SCREEN("Home Screen"),
+    DOCK("Dock"),
+    APP_DRAWER("App Drawer"),
     CATEGORIES("Category Settings"),
     GESTURES("Gestures"),
     HIDDEN_APPS("Hidden Apps"),
@@ -90,12 +91,19 @@ fun SettingsScreen(
     onToggleAutoLaunchSingle: (Boolean) -> Unit,
     onToggleBottomAlignedApps: (Boolean) -> Unit,
     onToggleGridLayout: (Boolean) -> Unit,
+    onFolderMatrixSizeChange: (Int) -> Unit,
     onDrawerTransparencyChange: (Int) -> Unit,
     onSelectDrawerBackgroundMode: (DrawerBackgroundMode) -> Unit,
     onSelectIconPack: (IconPackMode) -> Unit,
     onIconPackToneChange: (Int) -> Unit,
     onIconPackMaterialYouChange: (Boolean) -> Unit,
     onSelectThirdPartyIconPack: (String) -> Unit,
+    onDockIconSizeChange: (Int) -> Unit,
+    onHomeIconSizeChange: (Int) -> Unit,
+    onDrawerIconSizeChange: (Int) -> Unit,
+    onToggleShowDock: (Boolean) -> Unit,
+    onToggleDockApp: (String) -> Unit,
+    onAutoFillDock: () -> Unit,
     onSelectWallpaper: (String) -> Unit,
     onPickCustomWallpaperImage: () -> Unit,
     onOpenSystemWallpaperPicker: () -> Unit,
@@ -124,6 +132,7 @@ fun SettingsScreen(
     var showDrawerBgPicker by remember { mutableStateOf(false) }
     var showIconPackPicker by remember { mutableStateOf(false) }
     var showHomeAppsPicker by remember { mutableStateOf(false) }
+    var showDockAppsPicker by remember { mutableStateOf(false) }
     var gestureSlotToEdit by remember { mutableStateOf<Pair<String, String>?>(null) }
 
     val hiddenApps = remember(uiState.installedApps, uiState.hiddenPackages) {
@@ -204,10 +213,26 @@ fun SettingsScreen(
                     ) {
                         item {
                             SubMenuCard(
+                                icon = Icons.Outlined.Apps,
+                                title = "Home Screen",
+                                subtitle = "${uiState.pinnedApps.size.coerceAtMost(20)} / 20 apps · Subgrid, overlap, icon size",
+                                onClick = { activeSubMenu = SettingsSubMenu.HOME_SCREEN }
+                            )
+                        }
+                        item {
+                            SubMenuCard(
+                                icon = Icons.Outlined.Apps,
+                                title = "Dock",
+                                subtitle = "${uiState.dockApps.size} / 5 common apps · Icon size ${uiState.dockIconSizeDp}dp",
+                                onClick = { activeSubMenu = SettingsSubMenu.DOCK }
+                            )
+                        }
+                        item {
+                            SubMenuCard(
                                 icon = Icons.Outlined.Palette,
-                                title = "Display & Layout",
-                                subtitle = "$currentIconPackLabel · ${uiState.drawerTransparencyPercent}% transparency",
-                                onClick = { activeSubMenu = SettingsSubMenu.DISPLAY }
+                                title = "App Drawer",
+                                subtitle = "${uiState.folderMatrixSize}×${uiState.folderMatrixSize} folders · $currentIconPackLabel · ${uiState.drawerTransparencyPercent}%",
+                                onClick = { activeSubMenu = SettingsSubMenu.APP_DRAWER }
                             )
                         }
                         item {
@@ -216,14 +241,6 @@ fun SettingsScreen(
                                 title = "Wallpaper",
                                 subtitle = currentWallpaper.title,
                                 onClick = { showWallpaperPicker = true }
-                            )
-                        }
-                        item {
-                            SubMenuCard(
-                                icon = Icons.Outlined.Apps,
-                                title = "Home Screen",
-                                subtitle = "${uiState.pinnedApps.size.coerceAtMost(20)} / 20 apps · Subgrid, overlap, auto-add",
-                                onClick = { activeSubMenu = SettingsSubMenu.HOME_SCREEN }
                             )
                         }
                         item {
@@ -261,15 +278,129 @@ fun SettingsScreen(
                     }
                 }
 
-                SettingsSubMenu.DISPLAY -> {
+                SettingsSubMenu.DOCK -> {
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         item {
                             SettingToggleCard(
+                                title = "Show Dock on Home",
+                                subtitle = "Display up to 5 quick apps at the bottom of Home",
+                                checked = uiState.showDock,
+                                onCheckedChange = onToggleShowDock
+                            )
+                        }
+                        item {
+                            Surface(
+                                onClick = { showDockAppsPicker = true },
+                                shape = RoundedCornerShape(12.dp),
+                                color = SurfaceDark,
+                                border = BorderStroke(1.dp, HairlineBorder)
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(text = "Choose Dock apps", style = MaterialTheme.typography.bodyLarge)
+                                        Text(
+                                            text = "${uiState.dockApps.size} / 5 apps selected",
+                                            style = MaterialTheme.typography.bodyMedium
+                                        )
+                                    }
+                                    Text(text = "Edit", style = MaterialTheme.typography.labelMedium, color = AccentWhite)
+                                }
+                            }
+                        }
+                        item {
+                            Surface(
+                                onClick = onAutoFillDock,
+                                shape = RoundedCornerShape(12.dp),
+                                color = SurfaceDark,
+                                border = BorderStroke(1.dp, HairlineBorder)
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(16.dp)
+                                ) {
+                                    Text(text = "Auto-fill 5 common apps", style = MaterialTheme.typography.bodyLarge)
+                                    Text(
+                                        text = "Populate Dock with your most common communication & browser apps",
+                                        style = MaterialTheme.typography.bodyMedium
+                                    )
+                                }
+                            }
+                        }
+                        item {
+                            IconSizeSliderCard(
+                                title = "Dock icon size",
+                                sizeDp = uiState.dockIconSizeDp,
+                                onSizeChange = onDockIconSizeChange
+                            )
+                        }
+                    }
+                }
+
+                SettingsSubMenu.APP_DRAWER -> {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        item {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = SurfaceDark,
+                                border = BorderStroke(1.dp, HairlineBorder)
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text("Folder matrix layout", style = MaterialTheme.typography.bodyLarge)
+                                        Text(
+                                            text = "2×2 (3 side-by-side) or 3×3 (2 side-by-side)",
+                                            style = MaterialTheme.typography.bodyMedium
+                                        )
+                                    }
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        listOf(2, 3).forEach { size ->
+                                            val selected = uiState.folderMatrixSize == size
+                                            Surface(
+                                                onClick = { onFolderMatrixSizeChange(size) },
+                                                shape = RoundedCornerShape(8.dp),
+                                                color = if (selected) AccentWhite else PureBlack,
+                                                border = BorderStroke(1.dp, HairlineBorder)
+                                            ) {
+                                                Text(
+                                                    text = "${size}×${size}",
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    color = if (selected) PureBlack else TextPrimary,
+                                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        item {
+                            IconSizeSliderCard(
+                                title = "App drawer icon size",
+                                sizeDp = uiState.drawerIconSizeDp,
+                                onSizeChange = onDrawerIconSizeChange
+                            )
+                        }
+                        item {
+                            SettingToggleCard(
                                 title = "Show app icons",
-                                subtitle = "Turn off for a pure text-only drawer",
+                                subtitle = "Turn off for a pure text-only list",
                                 checked = uiState.showAppIcons,
                                 onCheckedChange = onToggleShowIcons
                             )
@@ -284,16 +415,8 @@ fun SettingsScreen(
                         }
                         item {
                             SettingToggleCard(
-                                title = "Align apps closer to bottom",
-                                subtitle = "Places drawer folders and search within easy thumb reach",
-                                checked = uiState.bottomAlignedApps,
-                                onCheckedChange = onToggleBottomAlignedApps
-                            )
-                        }
-                        item {
-                            SettingToggleCard(
-                                title = "Grid layout in app drawer",
-                                subtitle = "Switch between compact 4-column grid and clean list",
+                                title = "Grid layout inside opened folders",
+                                subtitle = "Switch between 4-column grid and list inside folders",
                                 checked = uiState.useGridLayout,
                                 onCheckedChange = onToggleGridLayout
                             )
@@ -445,6 +568,21 @@ fun SettingsScreen(
                                 subtitle = "Automatically place newly downloaded apps on Home",
                                 checked = uiState.autoAddNewAppsToHome,
                                 onCheckedChange = onToggleAutoAddNewApps
+                            )
+                        }
+                        item {
+                            SettingToggleCard(
+                                title = "Align Home apps to bottom",
+                                subtitle = "Bottom-align apps on Home (widgets stay at top)",
+                                checked = uiState.bottomAlignedApps,
+                                onCheckedChange = onToggleBottomAlignedApps
+                            )
+                        }
+                        item {
+                            IconSizeSliderCard(
+                                title = "Home icon size",
+                                sizeDp = uiState.homeIconSizeDp,
+                                onSizeChange = onHomeIconSizeChange
                             )
                         }
                     }
@@ -859,6 +997,14 @@ fun SettingsScreen(
         )
     }
 
+    if (showDockAppsPicker) {
+        DockAppsPickerDialog(
+            uiState = uiState,
+            onToggleDockApp = onToggleDockApp,
+            onDismiss = { showDockAppsPicker = false }
+        )
+    }
+
     gestureSlotToEdit?.let { (slotKey, slotLabel) ->
         val currentAction = when (slotKey) {
             "swipe_up" -> uiState.swipeUpAction
@@ -878,6 +1024,95 @@ fun SettingsScreen(
             }
         )
     }
+}
+
+@Composable
+private fun IconSizeSliderCard(
+    title: String,
+    sizeDp: Int,
+    onSizeChange: (Int) -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = SurfaceDark,
+        border = BorderStroke(1.dp, HairlineBorder)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(text = title, style = MaterialTheme.typography.bodyLarge)
+                Text(text = "${sizeDp}dp", style = MaterialTheme.typography.labelMedium, color = AccentWhite)
+            }
+            Slider(
+                value = sizeDp.toFloat(),
+                onValueChange = { onSizeChange(it.toInt()) },
+                valueRange = 24f..56f,
+                colors = SliderDefaults.colors(
+                    thumbColor = AccentWhite,
+                    activeTrackColor = AccentWhite,
+                    inactiveTrackColor = HairlineBorder
+                )
+            )
+        }
+    }
+}
+
+@Composable
+private fun DockAppsPickerDialog(
+    uiState: LauncherUiState,
+    onToggleDockApp: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val selectedCount = uiState.dockPackages.size
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = SurfaceDark,
+        title = { Text("Dock Apps ($selectedCount / 5)") },
+        text = {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                items(uiState.visibleApps, key = { it.packageName }) { app ->
+                    val isSelected = app.packageName in uiState.dockPackages
+                    val canToggle = isSelected || selectedCount < 5
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(enabled = canToggle) { onToggleDockApp(app.packageName) }
+                            .padding(vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        AppIconImage(
+                            drawable = app.icon,
+                            contentDescription = app.label,
+                            size = 28.dp,
+                            cacheKey = app.packageName
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(
+                            text = app.label,
+                            style = MaterialTheme.typography.bodyLarge,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Checkbox(
+                            checked = isSelected,
+                            onCheckedChange = { if (canToggle) onToggleDockApp(app.packageName) }
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Done", color = AccentWhite)
+            }
+        }
+    )
 }
 
 @Composable

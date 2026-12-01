@@ -229,6 +229,8 @@ class MainActivity : ComponentActivity() {
                                 onOpenSettings = openSettings,
                                 onLaunchApp = handleAppLaunch,
                                 onUnpinApp = viewModel::togglePin,
+                                onMoveHomeApp = viewModel::movePinnedApp,
+                                onAutoFillDock = viewModel::autoFillCommonDockApps,
                                 onAddWidgetForPage = { page -> widgetPickerTargetPage = page },
                                 onRemoveWidget = { id ->
                                     appWidgetHost.deleteAppWidgetId(id)
@@ -281,12 +283,19 @@ class MainActivity : ComponentActivity() {
                                 onToggleAutoLaunchSingle = viewModel::setAutoLaunchSingleResult,
                                 onToggleBottomAlignedApps = viewModel::setBottomAlignedApps,
                                 onToggleGridLayout = viewModel::setUseGridLayout,
+                                onFolderMatrixSizeChange = viewModel::setFolderMatrixSize,
                                 onDrawerTransparencyChange = viewModel::setDrawerTransparencyPercent,
                                 onSelectDrawerBackgroundMode = viewModel::setDrawerBackgroundMode,
                                 onSelectIconPack = viewModel::setIconPackMode,
                                 onIconPackToneChange = viewModel::setIconPackTonePercent,
                                 onIconPackMaterialYouChange = viewModel::setIconPackUseMaterialYou,
                                 onSelectThirdPartyIconPack = viewModel::setThirdPartyIconPack,
+                                onDockIconSizeChange = viewModel::setDockIconSizeDp,
+                                onHomeIconSizeChange = viewModel::setHomeIconSizeDp,
+                                onDrawerIconSizeChange = viewModel::setDrawerIconSizeDp,
+                                onToggleShowDock = viewModel::setShowDock,
+                                onToggleDockApp = viewModel::toggleDockApp,
+                                onAutoFillDock = viewModel::autoFillCommonDockApps,
                                 onSelectWallpaper = viewModel::setWallpaperId,
                                 onPickCustomWallpaperImage = { customWallpaperPicker.launch("image/*") },
                                 onOpenSystemWallpaperPicker = {

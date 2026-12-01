@@ -9,7 +9,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
@@ -30,9 +31,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.DragIndicator
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material.icons.outlined.Wallpaper
@@ -48,6 +49,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -58,12 +60,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.minimal.launcher.data.GestureAction
@@ -84,6 +88,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
@@ -94,6 +99,8 @@ fun HomeScreen(
     onOpenSettings: () -> Unit,
     onLaunchApp: (InstalledApp) -> Unit,
     onUnpinApp: (String) -> Unit,
+    onMoveHomeApp: (Int, Int) -> Unit,
+    onAutoFillDock: () -> Unit,
     onAddWidgetForPage: (Int) -> Unit,
     onRemoveWidget: (Int) -> Unit,
     onAddPage: () -> Unit,
@@ -104,6 +111,7 @@ fun HomeScreen(
     var currentTimeMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var showHomeMenuSheet by remember { mutableStateOf(false) }
     var editingWidgets by remember { mutableStateOf(false) }
+    var arrangingApps by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         while (true) {
@@ -123,55 +131,79 @@ fun HomeScreen(
         LauncherWallpaper.fromId(uiState.wallpaperId)
     }
 
-    val mainApps = remember(uiState.pinnedApps) {
-        uiState.pinnedApps
-            .take(20)
-            .sortedBy { it.label.lowercase() }
+    val mainApps = remember(uiState.pinnedApps, arrangingApps) {
+        val list = uiState.pinnedApps.take(20)
+        if (arrangingApps) list else list.sortedBy { it.label.lowercase() }
     }
 
     val pageCount = uiState.homePageCount.coerceAtLeast(1)
     val pagerState = rememberPagerState(pageCount = { pageCount })
     val scope = rememberCoroutineScope()
 
+    // Unified screen-wide gesture handler on Initial pass so swipes, double-tap,
+    // and long-press work anywhere on the Home screen even over widgets/apps.
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .pointerInput(uiState.doubleTapAction) {
-                detectTapGestures(
-                    onDoubleTap = { onGesture(uiState.doubleTapAction) },
-                    onLongPress = { showHomeMenuSheet = true }
-                )
-            }
             .pointerInput(
                 pageCount,
+                arrangingApps,
                 uiState.swipeUpAction,
                 uiState.swipeDownAction,
+                uiState.doubleTapAction,
                 uiState.swipeLeftAction,
                 uiState.swipeRightAction
             ) {
-                val thresholdPx = 72.dp.toPx()
+                val thresholdPx = 68.dp.toPx()
+                val tapSlopPx = 18.dp.toPx()
+                var lastTapTime = 0L
+
                 awaitEachGesture {
-                    awaitFirstDown(requireUnconsumed = false)
+                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    val downTime = System.currentTimeMillis()
                     var totalDx = 0f
                     var totalDy = 0f
-                    var triggered = false
+                    var swipeTriggered = false
+                    var movedBeyondTap = false
+
                     while (true) {
-                        val event = awaitPointerEvent()
-                        val change = event.changes.firstOrNull() ?: break
-                        if (!change.pressed) break
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        if (!change.pressed) {
+                            val elapsed = System.currentTimeMillis() - downTime
+                            if (!movedBeyondTap && !swipeTriggered) {
+                                if (elapsed >= 520L && !arrangingApps) {
+                                    showHomeMenuSheet = true
+                                } else if (elapsed < 300L) {
+                                    val now = System.currentTimeMillis()
+                                    if (now - lastTapTime < 280L) {
+                                        lastTapTime = 0L
+                                        onGesture(uiState.doubleTapAction)
+                                    } else {
+                                        lastTapTime = now
+                                    }
+                                }
+                            }
+                            break
+                        }
+
                         val delta = change.positionChange()
                         totalDx += delta.x
                         totalDy += delta.y
-                        if (!triggered) {
-                            if (abs(totalDy) > thresholdPx && abs(totalDy) >= abs(totalDx)) {
-                                triggered = true
+                        if (abs(totalDx) > tapSlopPx || abs(totalDy) > tapSlopPx) {
+                            movedBeyondTap = true
+                        }
+
+                        if (!swipeTriggered && !arrangingApps) {
+                            if (abs(totalDy) > thresholdPx && abs(totalDy) > abs(totalDx) * 1.15f) {
+                                swipeTriggered = true
                                 if (totalDy < 0f) {
                                     onGesture(uiState.swipeUpAction)
                                 } else {
                                     onGesture(uiState.swipeDownAction)
                                 }
-                            } else if (pageCount == 1 && abs(totalDx) > thresholdPx && abs(totalDx) > abs(totalDy)) {
-                                triggered = true
+                            } else if (pageCount == 1 && abs(totalDx) > thresholdPx && abs(totalDx) > abs(totalDy) * 1.15f) {
+                                swipeTriggered = true
                                 if (totalDx < 0f) {
                                     onGesture(uiState.swipeLeftAction)
                                 } else {
@@ -225,7 +257,7 @@ fun HomeScreen(
             // Update available banner
             val availableUpdate = uiState.updateStatus as? UpdateUiStatus.Available
             if (availableUpdate != null) {
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(10.dp))
                 Surface(
                     onClick = onDownloadUpdate,
                     shape = RoundedCornerShape(10.dp),
@@ -287,16 +319,19 @@ fun HomeScreen(
                 }
             }
 
-            if (editingWidgets) {
+            if (editingWidgets || arrangingApps) {
                 Spacer(modifier = Modifier.height(8.dp))
                 Surface(
-                    onClick = { editingWidgets = false },
+                    onClick = {
+                        editingWidgets = false
+                        arrangingApps = false
+                    },
                     shape = RoundedCornerShape(10.dp),
                     color = SurfaceDark.copy(alpha = 0.85f),
                     border = BorderStroke(1.dp, AccentWhite.copy(alpha = 0.5f))
                 ) {
                     Text(
-                        text = "Editing widgets · Tap here when done",
+                        text = if (arrangingApps) "Drag apps to reorder · Tap when done" else "Editing widgets · Tap when done",
                         style = MaterialTheme.typography.labelMedium,
                         color = AccentWhite,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
@@ -304,13 +339,16 @@ fun HomeScreen(
                 }
             }
 
-            // Multi-page Home content (Widgets + Main Apps on Page 0)
+            // Multi-page Home content: Widgets stay top-anchored (ignore bottom-align);
+            // Main Home apps respect bottomAlignedApps.
             HorizontalPager(
                 state = pagerState,
+                userScrollEnabled = !arrangingApps,
                 modifier = Modifier.weight(1f)
             ) { pageIndex ->
                 val pageWidgets = uiState.homeWidgets.filter { it.pageIndex == pageIndex }
                 val shouldShowApps = pageIndex == 0 && uiState.showHomeApps && mainApps.isNotEmpty()
+                val homeIconSize = uiState.homeIconSizeDp.dp
 
                 val widgetsBlock: @Composable () -> Unit = {
                     if (uiState.useHomeSubgrid) {
@@ -364,42 +402,28 @@ fun HomeScreen(
                             modifier = Modifier.fillMaxWidth(),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            mainApps.chunked(4).forEach { rowApps ->
+                            mainApps.chunked(4).forEachIndexed { rowIdx, rowApps ->
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    for (i in 0 until 4) {
-                                        val app = rowApps.getOrNull(i)
+                                    for (colIdx in 0 until 4) {
+                                        val app = rowApps.getOrNull(colIdx)
+                                        val flatIdx = rowIdx * 4 + colIdx
                                         if (app != null) {
-                                            Column(
-                                                modifier = Modifier
-                                                    .weight(1f)
-                                                    .combinedClickable(
-                                                        onClick = { onLaunchApp(app) },
-                                                        onLongClick = { onUnpinApp(app.packageName) }
-                                                    )
-                                                    .padding(vertical = 8.dp, horizontal = 4.dp),
-                                                horizontalAlignment = Alignment.CenterHorizontally
-                                            ) {
-                                                if (uiState.showAppIcons) {
-                                                    AppIconImage(
-                                                        drawable = app.icon,
-                                                        contentDescription = app.label,
-                                                        size = 42.dp,
-                                                        cacheKey = app.packageName
-                                                    )
-                                                    Spacer(modifier = Modifier.height(6.dp))
-                                                }
-                                                Text(
-                                                    text = app.label,
-                                                    style = MaterialTheme.typography.labelMedium,
-                                                    color = TextPrimary,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                    textAlign = TextAlign.Center
-                                                )
-                                            }
+                                            DraggableHomeGridItem(
+                                                app = app,
+                                                showIcon = uiState.showAppIcons,
+                                                iconSize = homeIconSize,
+                                                arranging = arrangingApps,
+                                                onClick = { onLaunchApp(app) },
+                                                onLongClick = { onUnpinApp(app.packageName) },
+                                                onMoveStep = { delta ->
+                                                    val target = (flatIdx + delta).coerceIn(0, mainApps.lastIndex)
+                                                    if (target != flatIdx) onMoveHomeApp(flatIdx, target)
+                                                },
+                                                modifier = Modifier.weight(1f)
+                                            )
                                         } else {
                                             Spacer(modifier = Modifier.weight(1f))
                                         }
@@ -410,44 +434,30 @@ fun HomeScreen(
                     } else {
                         Column(
                             modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            mainApps.chunked(2).forEach { rowApps ->
+                            mainApps.chunked(2).forEachIndexed { rowIdx, rowApps ->
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
-                                    for (i in 0 until 2) {
-                                        val app = rowApps.getOrNull(i)
+                                    for (colIdx in 0 until 2) {
+                                        val app = rowApps.getOrNull(colIdx)
+                                        val flatIdx = rowIdx * 2 + colIdx
                                         if (app != null) {
-                                            Row(
-                                                modifier = Modifier
-                                                    .weight(1f)
-                                                    .combinedClickable(
-                                                        onClick = { onLaunchApp(app) },
-                                                        onLongClick = { onUnpinApp(app.packageName) }
-                                                    )
-                                                    .padding(vertical = 10.dp, horizontal = 4.dp),
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                if (uiState.showAppIcons) {
-                                                    AppIconImage(
-                                                        drawable = app.icon,
-                                                        contentDescription = app.label,
-                                                        size = 28.dp,
-                                                        cacheKey = app.packageName
-                                                    )
-                                                    Spacer(modifier = Modifier.width(12.dp))
-                                                }
-                                                Text(
-                                                    text = app.label,
-                                                    style = MaterialTheme.typography.titleMedium,
-                                                    fontWeight = FontWeight.Normal,
-                                                    color = TextPrimary,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                            }
+                                            DraggableHomeListItem(
+                                                app = app,
+                                                showIcon = uiState.showAppIcons,
+                                                iconSize = homeIconSize,
+                                                arranging = arrangingApps,
+                                                onClick = { onLaunchApp(app) },
+                                                onLongClick = { onUnpinApp(app.packageName) },
+                                                onMoveStep = { delta ->
+                                                    val target = (flatIdx + delta).coerceIn(0, mainApps.lastIndex)
+                                                    if (target != flatIdx) onMoveHomeApp(flatIdx, target)
+                                                },
+                                                modifier = Modifier.weight(1f)
+                                            )
                                         } else {
                                             Spacer(modifier = Modifier.weight(1f))
                                         }
@@ -464,7 +474,8 @@ fun HomeScreen(
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .align(Alignment.BottomCenter)
+                                    .align(Alignment.TopCenter)
+                                    .padding(top = 8.dp)
                             ) {
                                 widgetsBlock()
                             }
@@ -473,7 +484,8 @@ fun HomeScreen(
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .align(Alignment.BottomCenter)
+                                    .align(if (uiState.bottomAlignedApps) Alignment.BottomCenter else Alignment.TopCenter)
+                                    .padding(top = 8.dp)
                             ) {
                                 appsBlock()
                             }
@@ -494,23 +506,26 @@ fun HomeScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
-                            .verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.Bottom
+                            .verticalScroll(rememberScrollState(), enabled = !arrangingApps)
                     ) {
+                        // Widgets stay top-anchored (ignore bottomAlignedApps)
                         if (pageWidgets.isNotEmpty()) {
+                            Spacer(modifier = Modifier.height(8.dp))
                             widgetsBlock()
-                            if (shouldShowApps) {
-                                Spacer(modifier = Modifier.height(14.dp))
-                            }
                         }
 
                         if (shouldShowApps) {
+                            if (uiState.bottomAlignedApps) {
+                                Spacer(modifier = Modifier.weight(1f))
+                            } else {
+                                Spacer(modifier = Modifier.height(14.dp))
+                            }
                             appsBlock()
                         } else if (pageIndex > 0 && pageWidgets.isEmpty()) {
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(vertical = 32.dp),
+                                    .weight(1f),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
@@ -544,33 +559,63 @@ fun HomeScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
-
-            // Bottom: Tap or Swipe up to open App Drawer
-            Surface(
-                onClick = onOpenDrawer,
-                shape = RoundedCornerShape(14.dp),
-                color = Color.Black.copy(alpha = 0.45f),
-                border = BorderStroke(1.dp, HairlineBorder.copy(alpha = 0.8f)),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center
+            // Bottom Dock (5 common apps, replaces "App Drawer" wording)
+            if (uiState.showDock) {
+                Spacer(modifier = Modifier.height(12.dp))
+                val dockApps = uiState.dockApps
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = Color.Black.copy(alpha = 0.45f),
+                    border = BorderStroke(1.dp, HairlineBorder.copy(alpha = 0.8f)),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Apps,
-                        contentDescription = null,
-                        tint = TextSecondary,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Text(
-                        text = "App Drawer",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = TextPrimary
-                    )
+                    if (dockApps.isEmpty()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(onClick = onAutoFillDock)
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Add,
+                                contentDescription = "Add dock apps",
+                                tint = TextSecondary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Add 5 common apps to Dock",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = TextPrimary
+                            )
+                        }
+                    } else {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceEvenly,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            dockApps.forEach { app ->
+                                Box(
+                                    modifier = Modifier
+                                        .clickable { onLaunchApp(app) }
+                                        .padding(4.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    AppIconImage(
+                                        drawable = app.icon,
+                                        contentDescription = app.label,
+                                        size = uiState.dockIconSizeDp.dp,
+                                        cacheKey = app.packageName
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -603,6 +648,16 @@ fun HomeScreen(
                         onAddWidgetForPage(pagerState.currentPage)
                     }
                 )
+                if (mainApps.isNotEmpty() && pagerState.currentPage == 0) {
+                    HomeMenuRow(
+                        icon = Icons.Outlined.DragIndicator,
+                        label = if (arrangingApps) "Finish arranging Home apps" else "Drag & drop Home apps",
+                        onClick = {
+                            arrangingApps = !arrangingApps
+                            showHomeMenuSheet = false
+                        }
+                    )
+                }
                 if (uiState.homeWidgets.any { it.pageIndex == pagerState.currentPage }) {
                     HomeMenuRow(
                         icon = Icons.Outlined.DeleteOutline,
@@ -657,6 +712,159 @@ fun HomeScreen(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun DraggableHomeListItem(
+    app: InstalledApp,
+    showIcon: Boolean,
+    iconSize: androidx.compose.ui.unit.Dp,
+    arranging: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    onMoveStep: (Int) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var dragX by remember { mutableFloatStateOf(0f) }
+    var dragY by remember { mutableFloatStateOf(0f) }
+
+    Row(
+        modifier = modifier
+            .offset { IntOffset(dragX.roundToInt(), dragY.roundToInt()) }
+            .then(
+                if (arranging) {
+                    Modifier.pointerInput(app.packageName) {
+                        detectDragGestures(
+                            onDragEnd = {
+                                if (abs(dragY) > 48f) {
+                                    onMoveStep(if (dragY > 0) 2 else -2)
+                                } else if (abs(dragX) > 48f) {
+                                    onMoveStep(if (dragX > 0) 1 else -1)
+                                }
+                                dragX = 0f
+                                dragY = 0f
+                            },
+                            onDragCancel = {
+                                dragX = 0f
+                                dragY = 0f
+                            },
+                            onDrag = { change, dragAmount ->
+                                change.consume()
+                                dragX += dragAmount.x
+                                dragY += dragAmount.y
+                            }
+                        )
+                    }
+                } else {
+                    Modifier.combinedClickable(
+                        onClick = onClick,
+                        onLongClick = onLongClick
+                    )
+                }
+            )
+            .padding(vertical = 10.dp, horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (arranging) {
+            Icon(
+                imageVector = Icons.Outlined.DragIndicator,
+                contentDescription = "Drag",
+                tint = TextSecondary,
+                modifier = Modifier.size(16.dp)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+        }
+        if (showIcon) {
+            AppIconImage(
+                drawable = app.icon,
+                contentDescription = app.label,
+                size = iconSize,
+                cacheKey = app.packageName
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+        }
+        Text(
+            text = app.label,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Normal,
+            color = TextPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun DraggableHomeGridItem(
+    app: InstalledApp,
+    showIcon: Boolean,
+    iconSize: androidx.compose.ui.unit.Dp,
+    arranging: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    onMoveStep: (Int) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var dragX by remember { mutableFloatStateOf(0f) }
+    var dragY by remember { mutableFloatStateOf(0f) }
+
+    Column(
+        modifier = modifier
+            .offset { IntOffset(dragX.roundToInt(), dragY.roundToInt()) }
+            .then(
+                if (arranging) {
+                    Modifier.pointerInput(app.packageName) {
+                        detectDragGestures(
+                            onDragEnd = {
+                                if (abs(dragY) > 48f) {
+                                    onMoveStep(if (dragY > 0) 4 else -4)
+                                } else if (abs(dragX) > 48f) {
+                                    onMoveStep(if (dragX > 0) 1 else -1)
+                                }
+                                dragX = 0f
+                                dragY = 0f
+                            },
+                            onDragCancel = {
+                                dragX = 0f
+                                dragY = 0f
+                            },
+                            onDrag = { change, dragAmount ->
+                                change.consume()
+                                dragX += dragAmount.x
+                                dragY += dragAmount.y
+                            }
+                        )
+                    }
+                } else {
+                    Modifier.combinedClickable(
+                        onClick = onClick,
+                        onLongClick = onLongClick
+                    )
+                }
+            )
+            .padding(vertical = 8.dp, horizontal = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        if (showIcon) {
+            AppIconImage(
+                drawable = app.icon,
+                contentDescription = app.label,
+                size = iconSize,
+                cacheKey = app.packageName
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+        }
+        Text(
+            text = app.label,
+            style = MaterialTheme.typography.labelMedium,
+            color = TextPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center
+        )
+    }
+}
+
 @Composable
 private fun HomeWidgetCard(
     widget: HomeWidgetItem,
@@ -671,7 +879,7 @@ private fun HomeWidgetCard(
     if (providerInfo == null) return
 
     val minHeightDp = remember(providerInfo) {
-        providerInfo.minHeight.coerceIn(72, 280).dp
+        providerInfo.minHeight.coerceIn(72, 260).dp
     }
 
     Box(modifier = Modifier.fillMaxWidth()) {
