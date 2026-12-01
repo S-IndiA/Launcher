@@ -9,6 +9,7 @@ import com.minimal.launcher.data.AppCategory
 import com.minimal.launcher.data.AppRepository
 import com.minimal.launcher.data.AppUpdater
 import com.minimal.launcher.data.GestureAction
+import com.minimal.launcher.data.IconPackMode
 import com.minimal.launcher.data.InstalledApp
 import com.minimal.launcher.data.LauncherStateData
 import com.minimal.launcher.data.LauncherStorage
@@ -49,6 +50,7 @@ data class LauncherUiState(
     val bottomAlignedApps: Boolean = false,
     val autoCheckUpdates: Boolean = true,
     val useGridLayout: Boolean = false,
+    val iconPackMode: IconPackMode = IconPackMode.DEFAULT,
     val wallpaperId: String = "system",
     val wallpaperRevision: Int = 0,
     val swipeUpAction: GestureAction = GestureAction.OPEN_DRAWER,
@@ -56,7 +58,7 @@ data class LauncherUiState(
     val doubleTapAction: GestureAction = GestureAction.OPEN_SEARCH,
     val swipeLeftAction: GestureAction = GestureAction.NONE,
     val swipeRightAction: GestureAction = GestureAction.NONE,
-    val currentVersionName: String = "0.0.4-beta",
+    val currentVersionName: String = "0.0.5-beta",
     val updateStatus: UpdateUiStatus = UpdateUiStatus.Idle,
     val isDefaultLauncher: Boolean = false,
     val searchQuery: String = "",
@@ -128,6 +130,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     bottomAlignedApps = saved.bottomAlignedApps,
                     autoCheckUpdates = saved.autoCheckUpdates,
                     useGridLayout = saved.useGridLayout,
+                    iconPackMode = saved.iconPackMode,
                     wallpaperId = saved.wallpaperId,
                     swipeUpAction = saved.swipeUpAction,
                     swipeDownAction = saved.swipeDownAction,
@@ -300,6 +303,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         persistCurrentState()
     }
 
+    fun setIconPackMode(mode: IconPackMode) {
+        _uiState.update { it.copy(iconPackMode = mode) }
+        persistCurrentState()
+    }
+
     fun setWallpaperId(wallpaperId: String) {
         _uiState.update { it.copy(wallpaperId = wallpaperId) }
         persistCurrentState()
@@ -428,6 +436,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             bottomAlignedApps = s.bottomAlignedApps,
             autoCheckUpdates = s.autoCheckUpdates,
             useGridLayout = s.useGridLayout,
+            iconPackMode = s.iconPackMode,
             wallpaperId = s.wallpaperId,
             swipeUpAction = s.swipeUpAction,
             swipeDownAction = s.swipeDownAction,

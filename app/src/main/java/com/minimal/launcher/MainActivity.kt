@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -33,6 +34,7 @@ import com.minimal.launcher.ui.HomeScreen
 import com.minimal.launcher.ui.LauncherViewModel
 import com.minimal.launcher.ui.SettingsScreen
 import com.minimal.launcher.ui.SetupScreen
+import com.minimal.launcher.ui.components.LocalIconPackMode
 import com.minimal.launcher.ui.components.WallpaperStorage
 import com.minimal.launcher.ui.theme.AccentWhite
 import com.minimal.launcher.ui.theme.MinimalLauncherTheme
@@ -91,6 +93,8 @@ class MainActivity : ComponentActivity() {
                 var currentRoute by remember { mutableStateOf(LauncherRoute.HOME) }
                 var previousRouteBeforeSettings by remember { mutableStateOf(LauncherRoute.HOME) }
                 val homePressCount by homePressCounter
+
+                CompositionLocalProvider(LocalIconPackMode provides uiState.iconPackMode) {
 
                 LaunchedEffect(homePressCount) {
                     if (homePressCount > 0) {
@@ -206,6 +210,7 @@ class MainActivity : ComponentActivity() {
                                 onToggleAutoLaunchSingle = viewModel::setAutoLaunchSingleResult,
                                 onToggleBottomAlignedApps = viewModel::setBottomAlignedApps,
                                 onToggleGridLayout = viewModel::setUseGridLayout,
+                                onSelectIconPack = viewModel::setIconPackMode,
                                 onSelectWallpaper = viewModel::setWallpaperId,
                                 onPickCustomWallpaperImage = { customWallpaperPicker.launch("image/*") },
                                 onOpenSystemWallpaperPicker = {
@@ -227,6 +232,7 @@ class MainActivity : ComponentActivity() {
                             )
                         }
                     }
+                }
                 }
             }
         }

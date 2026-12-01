@@ -45,6 +45,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import com.minimal.launcher.data.AppCategory
 import com.minimal.launcher.data.GestureAction
+import com.minimal.launcher.data.IconPackMode
 import com.minimal.launcher.ui.components.AppIconImage
 import com.minimal.launcher.ui.components.LauncherWallpaper
 import com.minimal.launcher.ui.components.WallpaperBackground
@@ -64,6 +65,7 @@ fun SettingsScreen(
     onToggleAutoLaunchSingle: (Boolean) -> Unit,
     onToggleBottomAlignedApps: (Boolean) -> Unit,
     onToggleGridLayout: (Boolean) -> Unit,
+    onSelectIconPack: (IconPackMode) -> Unit,
     onSelectWallpaper: (String) -> Unit,
     onPickCustomWallpaperImage: () -> Unit,
     onOpenSystemWallpaperPicker: () -> Unit,
@@ -82,6 +84,7 @@ fun SettingsScreen(
     var showAddCategory by remember { mutableStateOf(false) }
     var categoryToRename by remember { mutableStateOf<AppCategory?>(null) }
     var showWallpaperPicker by remember { mutableStateOf(false) }
+    var showIconPackPicker by remember { mutableStateOf(false) }
     var showHomeAppsPicker by remember { mutableStateOf(false) }
     var gestureSlotToEdit by remember { mutableStateOf<Pair<String, String>?>(null) }
 
@@ -162,6 +165,28 @@ fun SettingsScreen(
                         checked = uiState.useGridLayout,
                         onCheckedChange = onToggleGridLayout
                     )
+                }
+
+                item {
+                    Surface(
+                        onClick = { showIconPackPicker = true },
+                        shape = RoundedCornerShape(12.dp),
+                        color = SurfaceDark,
+                        border = BorderStroke(1.dp, HairlineBorder)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(text = "Icon pack", style = MaterialTheme.typography.bodyLarge)
+                                Text(text = uiState.iconPackMode.title, style = MaterialTheme.typography.bodyMedium)
+                            }
+                            Text(text = "Change", style = MaterialTheme.typography.labelMedium, color = AccentWhite)
+                        }
+                    }
                 }
 
                 item {
@@ -540,6 +565,17 @@ fun SettingsScreen(
         )
     }
 
+    if (showIconPackPicker) {
+        IconPackPickerDialog(
+            selected = uiState.iconPackMode,
+            onDismiss = { showIconPackPicker = false },
+            onSelect = { mode ->
+                onSelectIconPack(mode)
+                showIconPackPicker = false
+            }
+        )
+    }
+
     if (showHomeAppsPicker) {
         HomeAppsPickerDialog(
             uiState = uiState,
@@ -658,6 +694,49 @@ private fun WallpaperPickerDialog(
                         border = BorderStroke(1.dp, HairlineBorder)
                     ) {
                         Text("Change Device Wallpaper")
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Close", color = TextSecondary)
+            }
+        }
+    )
+}
+
+@Composable
+private fun IconPackPickerDialog(
+    selected: IconPackMode,
+    onDismiss: () -> Unit,
+    onSelect: (IconPackMode) -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = SurfaceDark,
+        title = { Text("Icon Pack") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                IconPackMode.entries.forEach { mode ->
+                    val isSelected = mode == selected
+                    Surface(
+                        onClick = { onSelect(mode) },
+                        shape = RoundedCornerShape(10.dp),
+                        color = PureBlack,
+                        border = BorderStroke(
+                            width = 1.dp,
+                            color = if (isSelected) AccentWhite else HairlineBorder
+                        )
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp)
+                        ) {
+                            Text(text = mode.title, style = MaterialTheme.typography.bodyLarge)
+                            Text(text = mode.subtitle, style = MaterialTheme.typography.labelMedium, color = TextMuted)
+                        }
                     }
                 }
             }

@@ -24,6 +24,24 @@ data class InstalledApp(
 )
 
 /**
+ * Minimalist icon pack rendering styles.
+ */
+enum class IconPackMode(
+    val id: String,
+    val title: String,
+    val subtitle: String
+) {
+    DEFAULT("default", "System Icons", "Original app icons"),
+    WHITE_ON_BLACK("white_on_black", "Noir (White on Black)", "Clean white glyphs on matte black"),
+    BLACK_ON_WHITE("black_on_white", "Ivory (Black on White)", "Crisp black glyphs on pure white");
+
+    companion object {
+        fun fromId(id: String?): IconPackMode =
+            entries.firstOrNull { it.id == id } ?: DEFAULT
+    }
+}
+
+/**
  * Available home-screen gesture actions.
  */
 enum class GestureAction(val id: String, val label: String) {
@@ -53,6 +71,7 @@ data class LauncherStateData(
     val bottomAlignedApps: Boolean = false,
     val autoCheckUpdates: Boolean = true,
     val useGridLayout: Boolean = false,
+    val iconPackMode: IconPackMode = IconPackMode.DEFAULT,
     val wallpaperId: String = "system",
     val swipeUpAction: GestureAction = GestureAction.OPEN_DRAWER,
     val swipeDownAction: GestureAction = GestureAction.OPEN_NOTIFICATIONS,
