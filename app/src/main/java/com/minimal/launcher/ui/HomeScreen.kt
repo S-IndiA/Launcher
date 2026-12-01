@@ -381,8 +381,7 @@ fun HomeScreen(
                 }
             }
 
-            // Multi-page Home content: Widgets stay top-anchored (ignore bottom-align);
-            // Main Home apps respect bottomAlignedApps, and any item can be dragged across pages.
+            // Multi-page Home content: Widgets and Home apps align to top, and any item can be dragged across pages.
             HorizontalPager(
                 state = pagerState,
                 userScrollEnabled = !arrangingApps && !editingWidgets,
@@ -570,7 +569,7 @@ fun HomeScreen(
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .align(if (uiState.bottomAlignedApps) Alignment.BottomCenter else Alignment.TopCenter)
+                                    .align(Alignment.TopCenter)
                                     .padding(top = 8.dp)
                             ) {
                                 appsBlock()
@@ -594,18 +593,14 @@ fun HomeScreen(
                             .fillMaxSize()
                             .verticalScroll(rememberScrollState(), enabled = !arrangingApps)
                     ) {
-                        // Widgets stay top-anchored (ignore bottomAlignedApps)
+                        // Widgets stay top-anchored
                         if (pageWidgets.isNotEmpty()) {
                             Spacer(modifier = Modifier.height(8.dp))
                             widgetsBlock()
                         }
 
                         if (shouldShowApps) {
-                            if (uiState.bottomAlignedApps) {
-                                Spacer(modifier = Modifier.weight(1f))
-                            } else {
-                                Spacer(modifier = Modifier.height(14.dp))
-                            }
+                            Spacer(modifier = Modifier.height(14.dp))
                             appsBlock()
                         } else if (pageIndex > 0 && pageWidgets.isEmpty()) {
                             Box(

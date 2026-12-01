@@ -706,14 +706,6 @@ fun SettingsScreen(
                             )
                         }
                         item {
-                            SettingToggleCard(
-                                title = "Align Home apps to bottom",
-                                subtitle = "Bottom-align apps on Home (widgets stay at top)",
-                                checked = uiState.bottomAlignedApps,
-                                onCheckedChange = onToggleBottomAlignedApps
-                            )
-                        }
-                        item {
                             IconSizeSliderCard(
                                 title = "Home icon size",
                                 sizeDp = uiState.homeIconSizeDp,
