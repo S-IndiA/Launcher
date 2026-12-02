@@ -2381,11 +2381,17 @@ private fun OpenedFolderOverlay(
     onDragEnd: () -> Unit
 ) {
     val haptic = LocalHapticFeedback.current
+    val isDarkTheme = LocalLauncherIsDark.current
+    val backdropColor = when {
+        hiddenForDrag -> Color.Transparent
+        isDarkTheme -> Color.Black.copy(alpha = 0.68f)
+        else -> Color(0xFFF5F5F7).copy(alpha = 0.84f)
+    }
     Box(
         modifier = Modifier
             .fillMaxSize()
             .alpha(if (hiddenForDrag) 0f else 1f)
-            .background(if (hiddenForDrag) Color.Transparent else Color.Black.copy(alpha = 0.28f))
+            .background(backdropColor)
             .systemBarsPadding()
             .then(
                 if (hiddenForDrag) {
@@ -2401,136 +2407,122 @@ private fun OpenedFolderOverlay(
             .padding(
                 start = 20.dp,
                 end = 20.dp,
-                top = 22.dp,
-                bottom = if (isSelectionMode && !hiddenForDrag) 96.dp else 22.dp
+                top = 20.dp,
+                bottom = if (isSelectionMode && !hiddenForDrag) 96.dp else 28.dp
             )
     ) {
         Column(
             modifier = Modifier.fillMaxSize(),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Box(
+            Spacer(modifier = Modifier.weight(0.55f))
+
+            Row(
                 modifier = Modifier
-                    .weight(1f)
                     .fillMaxWidth()
-                    .padding(bottom = 18.dp),
-                contentAlignment = Alignment.BottomCenter
+                    .padding(horizontal = 4.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center
-                ) {
-                    Icon(
-                        imageVector = CategoryIcons.iconFor(category),
-                        contentDescription = category.name,
-                        tint = AccentWhite,
-                        modifier = Modifier.size(26.dp)
-                    )
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Text(
-                        text = category.name,
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = TextPrimary,
-                        modifier = Modifier
-                            .combinedClickable(
-                                onClick = {},
-                                onLongClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    onLongClickTitle()
-                                }
-                            )
-                            .padding(horizontal = 8.dp, vertical = 4.dp)
-                    )
-                }
+                Icon(
+                    imageVector = CategoryIcons.iconFor(category),
+                    contentDescription = category.name,
+                    tint = AccentWhite,
+                    modifier = Modifier.size(26.dp)
+                )
+                Spacer(modifier = Modifier.width(10.dp))
+                Text(
+                    text = category.name,
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .combinedClickable(
+                            onClick = {},
+                            onLongClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                onLongClickTitle()
+                            }
+                        )
+                        .padding(horizontal = 6.dp, vertical = 4.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                FolderAddAppsButton(onClick = onAddAppsToFolder)
             }
 
-            // Immersive rounded container occupies the bottom half only; apps start at its top.
-            Surface(
-                shape = RoundedCornerShape(24.dp),
-                color = SurfaceDark.copy(alpha = 0.80f),
-                border = BorderStroke(1.dp, HairlineBorder.copy(alpha = 0.5f)),
+            // Immersive palm-reachable zone: apps anchor toward the bottom thumb reach area.
+            BoxWithConstraints(
                 modifier = Modifier
-                    .weight(1f)
+                    .weight(1.25f)
                     .fillMaxWidth()
                     .onGloballyPositioned { onCardBoundsChanged(it.boundsInRoot()) }
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = {}
-                    )
             ) {
-                BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-                    val effectiveColumns = columns.coerceIn(2, 6)
-                    val cellWidthDp = (maxWidth - 32.dp) / effectiveColumns
-                    val overlayIconSize = minOf(
-                        iconSize,
-                        (cellWidthDp - 12.dp).coerceAtLeast(20.dp)
-                    )
-                    LazyColumn(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(start = 16.dp, end = 16.dp, top = 36.dp, bottom = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.Top)
-                    ) {
-                        items(apps.chunked(effectiveColumns)) { rowApps ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                for (i in 0 until effectiveColumns) {
-                                    val app = rowApps.getOrNull(i)
-                                    if (app != null) {
-                                        val isSelected = app.packageName in selectedPackages
-                                        AppDrawerGestureContainer(
-                                            app = app,
-                                            isSelectionMode = isSelectionMode,
-                                            modifier = Modifier.weight(1f),
-                                            onTapApp = onTapApp,
-                                            onSelectApp = onSelectApp,
-                                            onDragStart = onDragStart,
-                                            onDragMove = onDragMove,
-                                            onDragEnd = onDragEnd
+                val effectiveColumns = columns.coerceIn(2, 6)
+                val cellWidthDp = maxWidth / effectiveColumns
+                val overlayIconSize = minOf(
+                    iconSize,
+                    (cellWidthDp - 8.dp).coerceAtLeast(20.dp)
+                )
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(top = 8.dp, bottom = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(18.dp, Alignment.Bottom)
+                ) {
+                    items(apps.chunked(effectiveColumns)) { rowApps ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            for (i in 0 until effectiveColumns) {
+                                val app = rowApps.getOrNull(i)
+                                if (app != null) {
+                                    val isSelected = app.packageName in selectedPackages
+                                    AppDrawerGestureContainer(
+                                        app = app,
+                                        isSelectionMode = isSelectionMode,
+                                        modifier = Modifier.weight(1f),
+                                        onTapApp = onTapApp,
+                                        onSelectApp = onSelectApp,
+                                        onDragStart = onDragStart,
+                                        onDragMove = onDragMove,
+                                        onDragEnd = onDragEnd
+                                    ) {
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(vertical = 6.dp, horizontal = 4.dp),
+                                            horizontalAlignment = Alignment.CenterHorizontally
                                         ) {
-                                            Column(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .padding(vertical = 6.dp, horizontal = 4.dp),
-                                                horizontalAlignment = Alignment.CenterHorizontally
-                                            ) {
-                                                Box {
-                                                    AppIconImage(
-                                                        drawable = app.icon,
-                                                        contentDescription = app.label,
-                                                        size = overlayIconSize,
-                                                        cacheKey = app.packageName
-                                                    )
-                                                    if (isSelected) {
-                                                        SelectionCheckBadge(modifier = Modifier.align(Alignment.TopEnd))
-                                                    }
-                                                }
-                                                Spacer(modifier = Modifier.height(6.dp))
-                                                Text(
-                                                    text = app.label,
-                                                    style = MaterialTheme.typography.labelMedium,
-                                                    color = TextPrimary,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                    textAlign = TextAlign.Center
+                                            Box {
+                                                AppIconImage(
+                                                    drawable = app.icon,
+                                                    contentDescription = app.label,
+                                                    size = overlayIconSize,
+                                                    cacheKey = app.packageName
                                                 )
+                                                if (isSelected) {
+                                                    SelectionCheckBadge(modifier = Modifier.align(Alignment.TopEnd))
+                                                }
                                             }
+                                            Spacer(modifier = Modifier.height(6.dp))
+                                            Text(
+                                                text = app.label,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = TextPrimary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                textAlign = TextAlign.Center
+                                            )
                                         }
-                                    } else {
-                                        Spacer(modifier = Modifier.weight(1f))
                                     }
+                                } else {
+                                    Spacer(modifier = Modifier.weight(1f))
                                 }
                             }
                         }
                     }
-
-                    FolderAddAppsButton(
-                        onClick = onAddAppsToFolder,
-                        modifier = Modifier.align(Alignment.TopEnd)
-                    )
                 }
             }
         }
