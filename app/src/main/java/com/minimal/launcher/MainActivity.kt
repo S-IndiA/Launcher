@@ -357,6 +357,11 @@ class MainActivity : ComponentActivity() {
                                         viewModel.updateSearchQuery("")
                                         currentRoute = LauncherRoute.HOME
                                     },
+                                    onDropPinToHome = { pkgs ->
+                                        viewModel.pinAppsToHome(pkgs, activeHomePageIndex)
+                                        viewModel.updateSearchQuery("")
+                                        currentRoute = LauncherRoute.HOME
+                                    },
                                     onHandoffDragToHome = { leadApp, pkgs, ptr ->
                                         viewModel.updateSearchQuery("")
                                         handoffDrag = DrawerToHomeDrag(leadApp, pkgs, ptr)
@@ -401,6 +406,8 @@ class MainActivity : ComponentActivity() {
                                     onToggleShowHomeApps = viewModel::setShowHomeApps,
                                     onToggleAllowHomeOverlap = viewModel::setAllowHomeOverlap,
                                     onToggleAutoAddNewApps = viewModel::setAutoAddNewAppsToHome,
+                                    onSetHomeGridDimensions = viewModel::setHomeGridDimensions,
+                                    onSetDrawerGridDimensions = viewModel::setDrawerGridDimensions,
                                     onSetGestureAction = viewModel::setGestureAction,
                                     onToggleAutoCheckUpdates = viewModel::setAutoCheckUpdates,
                                     onCheckForUpdates = { viewModel.checkForUpdates(manual = true) },

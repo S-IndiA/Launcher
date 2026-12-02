@@ -313,4 +313,30 @@ class LauncherUiStateTest {
         assertEquals(listOf(newApp), groups[1].apps)
         assertEquals(listOf(mysteryApp), groups[2].apps)
     }
+
+    @Test
+    fun `custom home grid dimensions place apps bottom-right and clamp widgets cleanly`() {
+        val state = LauncherUiState(
+            isLoading = false,
+            setupCompleted = true,
+            homeGridCols = 6,
+            homeGridRows = 7
+        )
+
+        val added = addAppsBottomRightToTopLeftState(
+            state = state,
+            packageNames = listOf("pkg.first", "pkg.second")
+        )
+        val firstPos = added.homeAppPositions["pkg.first"]!!
+        val secondPos = added.homeAppPositions["pkg.second"]!!
+        assertEquals(5 to 6, fractionToGridCol(firstPos.xFraction, 6) to fractionToGridRow(firstPos.yFraction, 7))
+        assertEquals(4 to 6, fractionToGridCol(secondPos.xFraction, 6) to fractionToGridRow(secondPos.yFraction, 7))
+
+        val oversizedWidget = HomeWidgetItem(appWidgetId = 9, pageIndex = 0, col = 5, row = 6, colSpan = 4, rowSpan = 3)
+        val clamped = oversizedWidget.clampedForGrid(cols = 3, rows = 4)
+        assertEquals(2, clamped.col)
+        assertEquals(3, clamped.row)
+        assertEquals(1, clamped.colSpan)
+        assertEquals(1, clamped.rowSpan)
+    }
 }

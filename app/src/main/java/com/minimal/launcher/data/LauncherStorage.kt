@@ -48,6 +48,10 @@ class LauncherStorage(context: Context) {
         val homeFreeMode = prefs.getBoolean(KEY_HOME_FREE_MODE, true)
         val homeAppPositions = parseHomeAppPositions(prefs.getString(KEY_HOME_APP_POSITIONS, null))
         val homeFolders = parseHomeFolders(prefs.getString(KEY_HOME_FOLDERS, null))
+        val homeGridCols = prefs.getInt(KEY_HOME_GRID_COLS, 4).coerceIn(3, 7)
+        val homeGridRows = prefs.getInt(KEY_HOME_GRID_ROWS, 5).coerceIn(4, 8)
+        val drawerGridCols = prefs.getInt(KEY_DRAWER_GRID_COLS, 4).coerceIn(3, 6)
+        val drawerGridRows = prefs.getInt(KEY_DRAWER_GRID_ROWS, 6).coerceIn(4, 8)
         val useDrawerFolders = prefs.getBoolean(KEY_USE_DRAWER_FOLDERS, false)
         val drawerStyle = prefs.getString(KEY_APP_DRAWER_STYLE, null)?.let { AppDrawerStyle.fromId(it) }
             ?: if (useDrawerFolders) AppDrawerStyle.FOLDERS else AppDrawerStyle.VERTICAL_GRID
@@ -102,6 +106,10 @@ class LauncherStorage(context: Context) {
             homeFreeMode = homeFreeMode,
             homeAppPositions = homeAppPositions,
             homeFolders = homeFolders,
+            homeGridCols = homeGridCols,
+            homeGridRows = homeGridRows,
+            drawerGridCols = drawerGridCols,
+            drawerGridRows = drawerGridRows,
             drawerStyle = drawerStyle,
             useDrawerFolders = drawerStyle == AppDrawerStyle.FOLDERS
         )
@@ -142,6 +150,10 @@ class LauncherStorage(context: Context) {
             .putBoolean(KEY_HOME_FREE_MODE, state.homeFreeMode)
             .putString(KEY_HOME_APP_POSITIONS, serializeHomeAppPositions(state.homeAppPositions))
             .putString(KEY_HOME_FOLDERS, serializeHomeFolders(state.homeFolders))
+            .putInt(KEY_HOME_GRID_COLS, state.homeGridCols.coerceIn(3, 7))
+            .putInt(KEY_HOME_GRID_ROWS, state.homeGridRows.coerceIn(4, 8))
+            .putInt(KEY_DRAWER_GRID_COLS, state.drawerGridCols.coerceIn(3, 6))
+            .putInt(KEY_DRAWER_GRID_ROWS, state.drawerGridRows.coerceIn(4, 8))
             .putString(KEY_APP_DRAWER_STYLE, state.drawerStyle.id)
             .putBoolean(KEY_USE_DRAWER_FOLDERS, state.drawerStyle == AppDrawerStyle.FOLDERS)
             .putString(KEY_CATEGORIES, serializeCategories(state.categories))
@@ -443,6 +455,10 @@ class LauncherStorage(context: Context) {
         private const val KEY_HOME_FREE_MODE = "home_free_mode"
         private const val KEY_HOME_APP_POSITIONS = "home_app_positions"
         private const val KEY_HOME_FOLDERS = "home_folders"
+        private const val KEY_HOME_GRID_COLS = "home_grid_cols"
+        private const val KEY_HOME_GRID_ROWS = "home_grid_rows"
+        private const val KEY_DRAWER_GRID_COLS = "drawer_grid_cols"
+        private const val KEY_DRAWER_GRID_ROWS = "drawer_grid_rows"
         private const val KEY_APP_DRAWER_STYLE = "app_drawer_style"
         private const val KEY_USE_DRAWER_FOLDERS = "use_drawer_folders"
         private const val KEY_LAST_NOTIFIED_VERSION = "last_notified_version"

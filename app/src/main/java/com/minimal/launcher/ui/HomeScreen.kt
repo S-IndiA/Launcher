@@ -276,6 +276,8 @@ fun HomeScreen(
     }
 
     val mainApps = uiState.pinnedApps
+    val gridCols = uiState.homeGridCols.coerceIn(MIN_HOME_GRID_COLS, MAX_HOME_GRID_COLS)
+    val gridRows = uiState.homeGridRows.coerceIn(MIN_HOME_GRID_ROWS, MAX_HOME_GRID_ROWS)
 
     val pageCount = uiState.homePageCount.coerceAtLeast(1)
     val pagerState = rememberPagerState(pageCount = { pageCount })
@@ -327,8 +329,8 @@ fun HomeScreen(
         } else {
             val relX = ((drag.pointerInRoot.x - gBounds.left) / gBounds.width.coerceAtLeast(1f)).coerceIn(0f, 0.999f)
             val relY = ((drag.pointerInRoot.y - gBounds.top) / gBounds.height.coerceAtLeast(1f)).coerceIn(0f, 0.999f)
-            val col = (relX * HOME_GRID_COLS).toInt().coerceIn(0, HOME_GRID_COLS - 1)
-            val row = (relY * HOME_GRID_ROWS).toInt().coerceIn(0, HOME_GRID_ROWS - 1)
+            val col = (relX * gridCols).toInt().coerceIn(0, gridCols - 1)
+            val row = (relY * gridRows).toInt().coerceIn(0, gridRows - 1)
             col to row
         }
     }
@@ -365,8 +367,8 @@ fun HomeScreen(
         val drag = effectiveHomeDrag ?: return@finishHomeGridDrag
         val currentPage = pagerState.currentPage
         val gBounds = gridBoundsInRoot
-        val fallbackCol = drag.sourceCol.coerceIn(0, HOME_GRID_COLS - 1)
-        val fallbackRow = drag.sourceRow.coerceIn(0, HOME_GRID_ROWS - 1)
+        val fallbackCol = drag.sourceCol.coerceIn(0, gridCols - 1)
+        val fallbackRow = drag.sourceRow.coerceIn(0, gridRows - 1)
         val cell = hoveredGridCell ?: (fallbackCol to fallbackRow)
 
         val orderedPackages = buildList {
@@ -424,20 +426,20 @@ fun HomeScreen(
                 val delta = if (drag.pointerInRoot.x < gBounds.left + gBounds.width * 0.08f) -1 else 1
                 val targetPage = (currentPage + delta).coerceIn(0, pageCount - 1)
                 if (targetPage != currentPage) {
-                    val edgeCol = if (delta > 0) 0 else HOME_GRID_COLS - 1
+                    val edgeCol = if (delta > 0) 0 else gridCols - 1
                     when {
                         drag.widgetItem != null -> {
-                            val w = drag.widgetItem.clampedForGrid()
-                            val wCol = if (delta > 0) 0 else (HOME_GRID_COLS - w.colSpan).coerceAtLeast(0)
-                            val wRow = (cell.second - (w.rowSpan - 1) / 2).coerceIn(0, HOME_GRID_ROWS - w.rowSpan)
+                            val w = drag.widgetItem.clampedForGrid(cols = gridCols, rows = gridRows)
+                            val wCol = if (delta > 0) 0 else (gridCols - w.colSpan).coerceAtLeast(0)
+                            val wRow = (cell.second - (w.rowSpan - 1) / 2).coerceIn(0, gridRows - w.rowSpan)
                             onMoveHomeWidgetGrid(w.appWidgetId, targetPage, wCol, wRow, null, null)
                         }
                         drag.folderItem != null -> {
                             onMoveHomeFolderPosition(
                                 drag.folderItem.id,
                                 targetPage,
-                                gridColToFraction(edgeCol),
-                                gridRowToFraction(cell.second)
+                                gridColToFraction(edgeCol, gridCols),
+                                gridRowToFraction(cell.second, gridRows)
                             )
                         }
                         orderedPackages.isNotEmpty() -> {
@@ -459,27 +461,29 @@ fun HomeScreen(
             }
 
             drag.widgetItem != null -> {
-                val w = drag.widgetItem.clampedForGrid()
-                val targetWCol = (cell.first - (w.colSpan - 1) / 2).coerceIn(0, HOME_GRID_COLS - w.colSpan)
-                val targetWRow = (cell.second - (w.rowSpan - 1) / 2).coerceIn(0, HOME_GRID_ROWS - w.rowSpan)
+                val w = drag.widgetItem.clampedForGrid(cols = gridCols, rows = gridRows)
+                val targetWCol = (cell.first - (w.colSpan - 1) / 2).coerceIn(0, gridCols - w.colSpan)
+                val targetWRow = (cell.second - (w.rowSpan - 1) / 2).coerceIn(0, gridRows - w.rowSpan)
                 onMoveHomeWidgetGrid(w.appWidgetId, currentPage, targetWCol, targetWRow, null, null)
             }
 
             drag.folderItem != null -> {
                 val targetFolders = uiState.homeFolders.filter { it.pageIndex == currentPage }
-                val targetApps = uiState.appsForHomePage(currentPage).take(20).map { it.packageName }
+                val targetApps = uiState.appsForHomePage(currentPage).take(gridCols * gridRows).map { it.packageName }
                 val targetWidgets = uiState.homeWidgets.filter { it.pageIndex == currentPage }
                 val resolvedTarget = resolveHomePageGrid(
                     pageFolders = targetFolders,
                     pageAppPackages = targetApps,
                     homeAppPositions = uiState.homeAppPositions,
                     pageWidgets = targetWidgets,
-                    allowOverlap = uiState.allowHomeOverlap
+                    allowOverlap = uiState.allowHomeOverlap,
+                    cols = gridCols,
+                    rows = gridRows
                 )
-                val targetXf = gridColToFraction(cell.first)
-                val targetYf = gridRowToFraction(cell.second)
-                val srcXf = gridColToFraction(fallbackCol)
-                val srcYf = gridRowToFraction(fallbackRow)
+                val targetXf = gridColToFraction(cell.first, gridCols)
+                val targetYf = gridRowToFraction(cell.second, gridRows)
+                val srcXf = gridColToFraction(fallbackCol, gridCols)
+                val srcYf = gridRowToFraction(fallbackRow, gridRows)
                 if (!uiState.allowHomeOverlap && currentPage == drag.sourcePage) {
                     val occupantFolder = resolvedTarget.folderCells.entries.firstOrNull { (fid, c) ->
                         c == cell && fid != drag.folderItem.id
@@ -911,21 +915,31 @@ fun HomeScreen(
                 modifier = Modifier.weight(1f)
             ) { pageIndex ->
                 val pageWidgets = uiState.homeWidgets.filter { it.pageIndex == pageIndex }
-                val pageApps = remember(uiState.pinnedApps, uiState.homeAppPages, pageIndex) {
-                    uiState.appsForHomePage(pageIndex).take(20)
+                val pageApps = remember(uiState.pinnedApps, uiState.homeAppPages, pageIndex, gridCols, gridRows) {
+                    uiState.appsForHomePage(pageIndex).take(gridCols * gridRows)
                 }
                 val shouldShowApps = uiState.showHomeApps && pageApps.isNotEmpty()
                 val homeIconSize = uiState.homeIconSizeDp.dp
                     val pageFolders = remember(uiState.homeFolders, pageIndex) {
                         uiState.homeFolders.filter { it.pageIndex == pageIndex }
                     }
-                    val resolvedGrid = remember(pageFolders, pageApps, uiState.homeAppPositions, pageWidgets, uiState.allowHomeOverlap) {
+                    val resolvedGrid = remember(
+                        pageFolders,
+                        pageApps,
+                        uiState.homeAppPositions,
+                        pageWidgets,
+                        uiState.allowHomeOverlap,
+                        gridCols,
+                        gridRows
+                    ) {
                         resolveHomePageGrid(
                             pageFolders = pageFolders,
                             pageAppPackages = pageApps.map { it.packageName },
                             homeAppPositions = uiState.homeAppPositions,
                             pageWidgets = pageWidgets,
-                            allowOverlap = uiState.allowHomeOverlap
+                            allowOverlap = uiState.allowHomeOverlap,
+                            cols = gridCols,
+                            rows = gridRows
                         )
                     }
                     val folderCells = resolvedGrid.folderCells
@@ -941,8 +955,8 @@ fun HomeScreen(
                             }
                     ) {
                         val density = LocalDensity.current
-                        val cellWidthDp = maxWidth / HOME_GRID_COLS
-                        val cellHeightDp = maxHeight / HOME_GRID_ROWS
+                        val cellWidthDp = maxWidth / gridCols
+                        val cellHeightDp = maxHeight / gridRows
                         val cellWidthPx = with(density) { cellWidthDp.toPx() }
                         val cellHeightPx = with(density) { cellHeightDp.toPx() }
 
@@ -952,9 +966,9 @@ fun HomeScreen(
                             val hoveredWidgetCells: Set<Pair<Int, Int>> = if (
                                 currentDrag?.widgetItem != null && hoveredGridCell != null && pageIndex == pagerState.currentPage
                             ) {
-                                val w = currentDrag.widgetItem.clampedForGrid()
-                                val wc = (hoveredGridCell.first - (w.colSpan - 1) / 2).coerceIn(0, HOME_GRID_COLS - w.colSpan)
-                                val wr = (hoveredGridCell.second - (w.rowSpan - 1) / 2).coerceIn(0, HOME_GRID_ROWS - w.rowSpan)
+                                val w = currentDrag.widgetItem.clampedForGrid(cols = gridCols, rows = gridRows)
+                                val wc = (hoveredGridCell.first - (w.colSpan - 1) / 2).coerceIn(0, gridCols - w.colSpan)
+                                val wr = (hoveredGridCell.second - (w.rowSpan - 1) / 2).coerceIn(0, gridRows - w.rowSpan)
                                 buildSet {
                                     for (rr in wr until wr + w.rowSpan) {
                                         for (cc in wc until wc + w.colSpan) {
@@ -966,8 +980,8 @@ fun HomeScreen(
                                 emptySet()
                             }
 
-                            for (r in 0 until HOME_GRID_ROWS) {
-                                for (c in 0 until HOME_GRID_COLS) {
+                            for (r in 0 until gridRows) {
+                                for (c in 0 until gridCols) {
                                     val isHovered = (hoveredWidgetCells.isNotEmpty() && (c to r) in hoveredWidgetCells) ||
                                         (hoveredWidgetCells.isEmpty() && hoveredGridCell == (c to r) && pageIndex == pagerState.currentPage)
                                     Box(
@@ -994,9 +1008,9 @@ fun HomeScreen(
                             }
                         }
 
-                        // Render freely-placed widgets on the same 4x5 Home grid.
+                        // Render freely-placed widgets on the Home grid.
                         pageWidgets.forEach { rawWidget ->
-                            val widget = rawWidget.clampedForGrid()
+                            val widget = rawWidget.clampedForGrid(cols = gridCols, rows = gridRows)
                             val isDraggedWidget = effectiveHomeDrag?.widgetItem?.appWidgetId == widget.appWidgetId
                             FreeGridHomeWidgetCell(
                                 widget = widget,
@@ -1005,6 +1019,8 @@ fun HomeScreen(
                                 cellHeight = cellHeightDp,
                                 cellWidthPx = cellWidthPx,
                                 cellHeightPx = cellHeightPx,
+                                gridCols = gridCols,
+                                gridRows = gridRows,
                                 isSelected = activeWidgetResizeId == widget.appWidgetId,
                                 editing = editingWidgets,
                                 arranging = arrangingApps,
@@ -2344,13 +2360,15 @@ private fun GridHomeAppCell(
             .padding(horizontal = 4.dp, vertical = 4.dp),
         contentAlignment = Alignment.Center
     ) {
+        val maxFittingIcon = minOf(cellWidth - 10.dp, cellHeight - 28.dp).coerceAtLeast(22.dp)
+        val displayIconSize = minOf(iconSize, maxFittingIcon)
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             if (showIcon) {
                 Box {
                     AppIconImage(
                         drawable = app.icon,
                         contentDescription = app.label,
-                        size = iconSize,
+                        size = displayIconSize,
                         cacheKey = app.packageName
                     )
                     if (isSelected) {
@@ -2858,6 +2876,8 @@ private fun FreeGridHomeWidgetCell(
     cellHeight: Dp,
     cellWidthPx: Float,
     cellHeightPx: Float,
+    gridCols: Int,
+    gridRows: Int,
     isSelected: Boolean,
     editing: Boolean,
     arranging: Boolean,
@@ -2879,7 +2899,7 @@ private fun FreeGridHomeWidgetCell(
         AppWidgetManager.getInstance(context).getAppWidgetInfo(widget.appWidgetId)
     } ?: return
 
-    val clamped = widget.clampedForGrid()
+    val clamped = widget.clampedForGrid(cols = gridCols, rows = gridRows)
     var originInRoot by remember { mutableStateOf(Offset.Zero) }
     var draftLeftPx by remember(clamped) { mutableFloatStateOf(0f) }
     var draftRightPx by remember(clamped) { mutableFloatStateOf(0f) }
@@ -2889,11 +2909,11 @@ private fun FreeGridHomeWidgetCell(
     val previewMinCol = (clamped.col + (draftLeftPx / cellWidthPx).roundToInt())
         .coerceIn(0, clamped.col + clamped.colSpan - 1)
     val previewMaxCol = (clamped.col + clamped.colSpan + (draftRightPx / cellWidthPx).roundToInt())
-        .coerceIn(previewMinCol + 1, HOME_GRID_COLS)
+        .coerceIn(previewMinCol + 1, gridCols)
     val previewMinRow = (clamped.row + (draftTopPx / cellHeightPx).roundToInt())
         .coerceIn(0, clamped.row + clamped.rowSpan - 1)
     val previewMaxRow = (clamped.row + clamped.rowSpan + (draftBottomPx / cellHeightPx).roundToInt())
-        .coerceIn(previewMinRow + 1, HOME_GRID_ROWS)
+        .coerceIn(previewMinRow + 1, gridRows)
 
     val displayCol = if (isSelected) previewMinCol else clamped.col
     val displayRow = if (isSelected) previewMinRow else clamped.row
@@ -3037,11 +3057,11 @@ private fun FreeGridHomeWidgetCell(
                                     val cMin = (clamped.col + (draftLeftPx / cellWidthPx).roundToInt())
                                         .coerceIn(0, clamped.col + clamped.colSpan - 1)
                                     val cMax = (clamped.col + clamped.colSpan + (draftRightPx / cellWidthPx).roundToInt())
-                                        .coerceIn(cMin + 1, HOME_GRID_COLS)
+                                        .coerceIn(cMin + 1, gridCols)
                                     val rMin = (clamped.row + (draftTopPx / cellHeightPx).roundToInt())
                                         .coerceIn(0, clamped.row + clamped.rowSpan - 1)
                                     val rMax = (clamped.row + clamped.rowSpan + (draftBottomPx / cellHeightPx).roundToInt())
-                                        .coerceIn(rMin + 1, HOME_GRID_ROWS)
+                                        .coerceIn(rMin + 1, gridRows)
                                     draftLeftPx = 0f
                                     draftRightPx = 0f
                                     draftTopPx = 0f

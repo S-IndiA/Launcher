@@ -2,21 +2,29 @@ package com.minimal.launcher.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
@@ -52,12 +60,19 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 import com.minimal.launcher.data.AppCategory
 import com.minimal.launcher.data.AppDrawerStyle
 import com.minimal.launcher.data.DrawerBackgroundMode
@@ -123,6 +138,8 @@ fun SettingsScreen(
     onToggleShowHomeApps: (Boolean) -> Unit,
     onToggleAllowHomeOverlap: (Boolean) -> Unit,
     onToggleAutoAddNewApps: (Boolean) -> Unit,
+    onSetHomeGridDimensions: (Int, Int) -> Unit = { _, _ -> },
+    onSetDrawerGridDimensions: (Int, Int) -> Unit = { _, _ -> },
     onSetGestureAction: (String, GestureAction) -> Unit,
     onToggleAutoCheckUpdates: (Boolean) -> Unit,
     onCheckForUpdates: () -> Unit,
@@ -236,7 +253,7 @@ fun SettingsScreen(
                             SubMenuCard(
                                 icon = Icons.Outlined.Apps,
                                 title = "Home Screen",
-                                subtitle = "Wallpaper, widgets, overlap, Dock toggle",
+                                subtitle = "Wallpaper, ${uiState.homeGridCols}×${uiState.homeGridRows} grid, widgets, Dock",
                                 onClick = { activeSubMenu = SettingsSubMenu.HOME_SCREEN }
                             )
                         }
@@ -421,6 +438,17 @@ fun SettingsScreen(
                                     }
                                 }
                             }
+                        }
+                        item {
+                            HomeGridDimensionCard(
+                                title = "Drawer grid pattern",
+                                subtitle = "Dynamic ${uiState.drawerGridCols}×${uiState.drawerGridRows} pattern for vertical & horizontal drawer grids",
+                                cols = uiState.drawerGridCols.coerceIn(3, 6),
+                                rows = uiState.drawerGridRows.coerceIn(4, 8),
+                                colRange = 3..6,
+                                rowRange = 4..8,
+                                onDimensionsChange = onSetDrawerGridDimensions
+                            )
                         }
                         item {
                             SettingToggleCard(
@@ -737,6 +765,13 @@ fun SettingsScreen(
                                 title = "Wallpaper",
                                 subtitle = currentWallpaper.title,
                                 onClick = { showWallpaperPicker = true }
+                            )
+                        }
+                        item {
+                            HomeGridDimensionCard(
+                                cols = uiState.homeGridCols.coerceIn(MIN_HOME_GRID_COLS, MAX_HOME_GRID_COLS),
+                                rows = uiState.homeGridRows.coerceIn(MIN_HOME_GRID_ROWS, MAX_HOME_GRID_ROWS),
+                                onDimensionsChange = onSetHomeGridDimensions
                             )
                         }
                         item {
@@ -1795,4 +1830,239 @@ private fun RenameCategoryDialog(
             }
         }
     )
+}
+
+@Composable
+private fun HomeGridDimensionCard(
+    title: String = "Home grid dimensions",
+    subtitle: String = "Slide horizontally for columns and vertically for rows",
+    cols: Int,
+    rows: Int,
+    colRange: IntRange = MIN_HOME_GRID_COLS..MAX_HOME_GRID_COLS,
+    rowRange: IntRange = MIN_HOME_GRID_ROWS..MAX_HOME_GRID_ROWS,
+    onDimensionsChange: (Int, Int) -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = SurfaceDark,
+        border = BorderStroke(1.dp, HairlineBorder)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(text = title, style = MaterialTheme.typography.bodyLarge)
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = PureBlack,
+                    border = BorderStroke(1.dp, AccentWhite)
+                ) {
+                    Text(
+                        text = "$cols × $rows",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = AccentWhite,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(text = subtitle, style = MaterialTheme.typography.bodyMedium)
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(168.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(PureBlack.copy(alpha = 0.65f))
+                        .border(1.dp, HairlineBorder, RoundedCornerShape(12.dp))
+                        .padding(10.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        repeat(rows) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f),
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                repeat(cols) {
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .fillMaxHeight()
+                                            .clip(RoundedCornerShape(5.dp))
+                                            .background(AccentWhite.copy(alpha = 0.08f))
+                                            .border(0.75.dp, HairlineBorder, RoundedCornerShape(5.dp))
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.width(44.dp)
+                ) {
+                    Text(
+                        text = "${rowRange.first}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TextMuted
+                    )
+                    VerticalGridSlider(
+                        value = rows,
+                        range = rowRange,
+                        onValueChange = { nextRows -> onDimensionsChange(cols, nextRows) },
+                        modifier = Modifier
+                            .width(36.dp)
+                            .height(136.dp)
+                    )
+                    Text(
+                        text = "${rowRange.last}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TextMuted
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(6.dp))
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(end = 54.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Slider(
+                    value = cols.toFloat(),
+                    onValueChange = { onDimensionsChange(it.roundToInt(), rows) },
+                    valueRange = colRange.first.toFloat()..colRange.last.toFloat(),
+                    steps = (colRange.last - colRange.first - 1).coerceAtLeast(0),
+                    colors = SliderDefaults.colors(
+                        thumbColor = AccentWhite,
+                        activeTrackColor = AccentWhite,
+                        inactiveTrackColor = HairlineBorder
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = "Columns (horizontal): $cols",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = TextSecondary
+                )
+                Text(
+                    text = "Rows (vertical): $rows",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = TextSecondary
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun VerticalGridSlider(
+    value: Int,
+    range: IntRange,
+    onValueChange: (Int) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val currentOnValueChange by rememberUpdatedState(onValueChange)
+    val min = range.first
+    val max = range.last.coerceAtLeast(min + 1)
+
+    BoxWithConstraints(
+        modifier = modifier,
+        contentAlignment = Alignment.TopCenter
+    ) {
+        val density = LocalDensity.current
+        val thumbSize = 18.dp
+        val thumbPx = with(density) { thumbSize.toPx() }
+        val totalHeightPx = with(density) { maxHeight.toPx() }
+        val usablePx = (totalHeightPx - thumbPx).coerceAtLeast(1f)
+        val fraction = ((value - min).toFloat() / (max - min).toFloat()).coerceIn(0f, 1f)
+        val thumbOffsetY = (fraction * usablePx).roundToInt()
+
+        fun pickValue(localY: Float): Int {
+            val f = ((localY - thumbPx / 2f) / usablePx).coerceIn(0f, 1f)
+            return (min + (f * (max - min)).roundToInt()).coerceIn(min, max)
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .pointerInput(min, max, usablePx) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        down.consume()
+                        currentOnValueChange(pickValue(down.position.y))
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            if (!change.pressed) break
+                            change.consume()
+                            currentOnValueChange(pickValue(change.position.y))
+                        }
+                    }
+                },
+            contentAlignment = Alignment.TopCenter
+        ) {
+            Box(
+                modifier = Modifier
+                    .padding(vertical = thumbSize / 2)
+                    .width(4.dp)
+                    .fillMaxHeight()
+                    .clip(CircleShape)
+                    .background(HairlineBorder)
+            )
+            Box(
+                modifier = Modifier
+                    .padding(top = thumbSize / 2)
+                    .width(4.dp)
+                    .height(with(density) { (fraction * usablePx).toDp() })
+                    .clip(CircleShape)
+                    .background(AccentWhite)
+            )
+            repeat(max - min + 1) { idx ->
+                val stepFrac = idx.toFloat() / (max - min).toFloat()
+                val stepY = (stepFrac * usablePx + thumbPx / 2f - 2f).roundToInt()
+                Box(
+                    modifier = Modifier
+                        .offset { IntOffset(0, stepY) }
+                        .size(4.dp)
+                        .clip(CircleShape)
+                        .background(if (idx + min <= value) PureBlack else TextMuted)
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .offset { IntOffset(0, thumbOffsetY) }
+                    .size(thumbSize)
+                    .clip(CircleShape)
+                    .background(AccentWhite)
+                    .border(1.5.dp, PureBlack, CircleShape)
+            )
+        }
+    }
 }

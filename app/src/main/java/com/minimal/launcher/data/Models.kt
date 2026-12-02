@@ -184,6 +184,10 @@ data class LauncherStateData(
     val homeFreeMode: Boolean = true,
     val homeAppPositions: Map<String, HomeAppPosition> = emptyMap(),
     val homeFolders: List<HomeFolderItem> = emptyList(),
+    val homeGridCols: Int = 4,
+    val homeGridRows: Int = 5,
+    val drawerGridCols: Int = 4,
+    val drawerGridRows: Int = 6,
     val drawerStyle: AppDrawerStyle = AppDrawerStyle.VERTICAL_GRID,
     val useDrawerFolders: Boolean = false
 )

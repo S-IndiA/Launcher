@@ -8,18 +8,30 @@ import kotlin.math.roundToInt
 
 const val HOME_GRID_COLS = 4
 const val HOME_GRID_ROWS = 5
+const val MIN_HOME_GRID_COLS = 3
+const val MAX_HOME_GRID_COLS = 7
+const val MIN_HOME_GRID_ROWS = 4
+const val MAX_HOME_GRID_ROWS = 8
 
-fun gridColToFraction(col: Int): Float =
-    col.coerceIn(0, HOME_GRID_COLS - 1) / (HOME_GRID_COLS - 1).toFloat()
+fun gridColToFraction(col: Int, cols: Int = HOME_GRID_COLS): Float {
+    val safeCols = cols.coerceIn(MIN_HOME_GRID_COLS, MAX_HOME_GRID_COLS)
+    return col.coerceIn(0, safeCols - 1) / (safeCols - 1).toFloat()
+}
 
-fun gridRowToFraction(row: Int): Float =
-    row.coerceIn(0, HOME_GRID_ROWS - 1) / (HOME_GRID_ROWS - 1).toFloat()
+fun gridRowToFraction(row: Int, rows: Int = HOME_GRID_ROWS): Float {
+    val safeRows = rows.coerceIn(MIN_HOME_GRID_ROWS, MAX_HOME_GRID_ROWS)
+    return row.coerceIn(0, safeRows - 1) / (safeRows - 1).toFloat()
+}
 
-fun fractionToGridCol(xf: Float): Int =
-    (xf.coerceIn(0f, 1f) * (HOME_GRID_COLS - 1)).roundToInt().coerceIn(0, HOME_GRID_COLS - 1)
+fun fractionToGridCol(xf: Float, cols: Int = HOME_GRID_COLS): Int {
+    val safeCols = cols.coerceIn(MIN_HOME_GRID_COLS, MAX_HOME_GRID_COLS)
+    return (xf.coerceIn(0f, 1f) * (safeCols - 1)).roundToInt().coerceIn(0, safeCols - 1)
+}
 
-fun fractionToGridRow(yf: Float): Int =
-    (yf.coerceIn(0f, 1f) * (HOME_GRID_ROWS - 1)).roundToInt().coerceIn(0, HOME_GRID_ROWS - 1)
+fun fractionToGridRow(yf: Float, rows: Int = HOME_GRID_ROWS): Int {
+    val safeRows = rows.coerceIn(MIN_HOME_GRID_ROWS, MAX_HOME_GRID_ROWS)
+    return (yf.coerceIn(0f, 1f) * (safeRows - 1)).roundToInt().coerceIn(0, safeRows - 1)
+}
 
 data class ResolvedHomePageGrid(
     val folderCells: Map<String, Pair<Int, Int>>,
@@ -27,11 +39,16 @@ data class ResolvedHomePageGrid(
     val occupiedCells: Set<Pair<Int, Int>>
 )
 
-fun HomeWidgetItem.clampedForGrid(): HomeWidgetItem {
-    val safeCol = col.coerceIn(0, HOME_GRID_COLS - 1)
-    val safeRow = row.coerceIn(0, HOME_GRID_ROWS - 1)
-    val safeColSpan = colSpan.coerceIn(1, HOME_GRID_COLS - safeCol)
-    val safeRowSpan = rowSpan.coerceIn(1, HOME_GRID_ROWS - safeRow)
+fun HomeWidgetItem.clampedForGrid(
+    cols: Int = HOME_GRID_COLS,
+    rows: Int = HOME_GRID_ROWS
+): HomeWidgetItem {
+    val safeCols = cols.coerceIn(MIN_HOME_GRID_COLS, MAX_HOME_GRID_COLS)
+    val safeRows = rows.coerceIn(MIN_HOME_GRID_ROWS, MAX_HOME_GRID_ROWS)
+    val safeCol = col.coerceIn(0, safeCols - 1)
+    val safeRow = row.coerceIn(0, safeRows - 1)
+    val safeColSpan = colSpan.coerceIn(1, safeCols - safeCol)
+    val safeRowSpan = rowSpan.coerceIn(1, safeRows - safeRow)
     return copy(
         pageIndex = pageIndex.coerceAtLeast(0),
         col = safeCol,
@@ -41,8 +58,12 @@ fun HomeWidgetItem.clampedForGrid(): HomeWidgetItem {
     )
 }
 
-fun widgetCellsFor(widget: HomeWidgetItem): Set<Pair<Int, Int>> {
-    val clamped = widget.clampedForGrid()
+fun widgetCellsFor(
+    widget: HomeWidgetItem,
+    cols: Int = HOME_GRID_COLS,
+    rows: Int = HOME_GRID_ROWS
+): Set<Pair<Int, Int>> {
+    val clamped = widget.clampedForGrid(cols = cols, rows = rows)
     return buildSet {
         for (r in clamped.row until (clamped.row + clamped.rowSpan)) {
             for (c in clamped.col until (clamped.col + clamped.colSpan)) {
@@ -57,12 +78,16 @@ fun resolveHomePageGrid(
     pageAppPackages: List<String>,
     homeAppPositions: Map<String, HomeAppPosition>,
     pageWidgets: List<HomeWidgetItem> = emptyList(),
-    allowOverlap: Boolean = false
+    allowOverlap: Boolean = false,
+    cols: Int = HOME_GRID_COLS,
+    rows: Int = HOME_GRID_ROWS
 ): ResolvedHomePageGrid {
+    val safeCols = cols.coerceIn(MIN_HOME_GRID_COLS, MAX_HOME_GRID_COLS)
+    val safeRows = rows.coerceIn(MIN_HOME_GRID_ROWS, MAX_HOME_GRID_ROWS)
     val occupied = mutableSetOf<Pair<Int, Int>>()
     if (!allowOverlap) {
         pageWidgets.forEach { widget ->
-            occupied.addAll(widgetCellsFor(widget))
+            occupied.addAll(widgetCellsFor(widget, cols = safeCols, rows = safeRows))
         }
     }
 
@@ -70,11 +95,11 @@ fun resolveHomePageGrid(
     val appCells = mutableMapOf<String, Pair<Int, Int>>()
 
     fun firstFreeCell(): Pair<Int, Int> =
-        findBottomRightFirstFreeCell(occupied) ?: (0 to 0)
+        findBottomRightFirstFreeCell(occupied, cols = safeCols, rows = safeRows) ?: (0 to 0)
 
     pageFolders.forEach { folder ->
-        val c = fractionToGridCol(folder.xFraction)
-        val r = fractionToGridRow(folder.yFraction)
+        val c = fractionToGridCol(folder.xFraction, cols = safeCols)
+        val r = fractionToGridRow(folder.yFraction, rows = safeRows)
         val cell = if (allowOverlap || (c to r) !in occupied) (c to r) else firstFreeCell()
         occupied += cell
         folderCells[folder.id] = cell
@@ -83,8 +108,8 @@ fun resolveHomePageGrid(
     pageAppPackages.forEach { pkg ->
         val saved = homeAppPositions[pkg]
         val cell = if (saved != null) {
-            val c = fractionToGridCol(saved.xFraction)
-            val r = fractionToGridRow(saved.yFraction)
+            val c = fractionToGridCol(saved.xFraction, cols = safeCols)
+            val r = fractionToGridRow(saved.yFraction, rows = safeRows)
             if (allowOverlap || (c to r) !in occupied) (c to r) else firstFreeCell()
         } else {
             firstFreeCell()
@@ -103,12 +128,16 @@ fun resolveHomePageGrid(
 fun findFirstOpenWidgetRect(
     occupiedCells: Set<Pair<Int, Int>>,
     colSpan: Int,
-    rowSpan: Int
+    rowSpan: Int,
+    cols: Int = HOME_GRID_COLS,
+    rows: Int = HOME_GRID_ROWS
 ): Pair<Int, Int>? {
-    val w = colSpan.coerceIn(1, HOME_GRID_COLS)
-    val h = rowSpan.coerceIn(1, HOME_GRID_ROWS)
-    for (r in 0..(HOME_GRID_ROWS - h)) {
-        for (c in 0..(HOME_GRID_COLS - w)) {
+    val safeCols = cols.coerceIn(MIN_HOME_GRID_COLS, MAX_HOME_GRID_COLS)
+    val safeRows = rows.coerceIn(MIN_HOME_GRID_ROWS, MAX_HOME_GRID_ROWS)
+    val w = colSpan.coerceIn(1, safeCols)
+    val h = rowSpan.coerceIn(1, safeRows)
+    for (r in 0..(safeRows - h)) {
+        for (c in 0..(safeCols - w)) {
             var fits = true
             for (dr in 0 until h) {
                 for (dc in 0 until w) {
@@ -138,11 +167,13 @@ fun moveHomeAppsOnGridState(
     val distinctMoving = orderedPackages.distinct().filter { it.isNotBlank() }
     if (distinctMoving.isEmpty()) return state
 
+    val gridCols = state.homeGridCols.coerceIn(MIN_HOME_GRID_COLS, MAX_HOME_GRID_COLS)
+    val gridRows = state.homeGridRows.coerceIn(MIN_HOME_GRID_ROWS, MAX_HOME_GRID_ROWS)
     val safeTargetPage = targetPage.coerceAtLeast(0)
-    val safeTargetCol = targetCol.coerceIn(0, HOME_GRID_COLS - 1)
-    val safeTargetRow = targetRow.coerceIn(0, HOME_GRID_ROWS - 1)
-    val safeSourceCol = sourceCol.coerceIn(0, HOME_GRID_COLS - 1)
-    val safeSourceRow = sourceRow.coerceIn(0, HOME_GRID_ROWS - 1)
+    val safeTargetCol = targetCol.coerceIn(0, gridCols - 1)
+    val safeTargetRow = targetRow.coerceIn(0, gridRows - 1)
+    val safeSourceCol = sourceCol.coerceIn(0, gridCols - 1)
+    val safeSourceRow = sourceRow.coerceIn(0, gridRows - 1)
     val movingSet = distinctMoving.toSet()
 
     // Detach any moved apps from folders (and prune folders left empty).
@@ -174,7 +205,9 @@ fun moveHomeAppsOnGridState(
             pageAppPackages = pageApps,
             homeAppPositions = updatedPositions,
             pageWidgets = pageWidgets,
-            allowOverlap = state.allowHomeOverlap
+            allowOverlap = state.allowHomeOverlap,
+            cols = gridCols,
+            rows = gridRows
         )
     }
 
@@ -183,8 +216,8 @@ fun moveHomeAppsOnGridState(
         preferredCol: Int,
         preferredRow: Int
     ): Pair<Int, Int>? {
-        return (0 until HOME_GRID_ROWS).flatMap { r ->
-            (0 until HOME_GRID_COLS).map { c -> c to r }
+        return (0 until gridRows).flatMap { r ->
+            (0 until gridCols).map { c -> c to r }
         }.filter { it !in occupied }
             .minByOrNull { (c, r) ->
                 abs(c - preferredCol) + abs(r - preferredRow)
@@ -219,14 +252,14 @@ fun moveHomeAppsOnGridState(
                     val idx = updatedFolders.indexOfFirst { it.id == occupantFolder }
                     if (idx >= 0) {
                         updatedFolders[idx] = updatedFolders[idx].copy(
-                            xFraction = gridColToFraction(swapCell.first),
-                            yFraction = gridRowToFraction(swapCell.second)
+                            xFraction = gridColToFraction(swapCell.first, gridCols),
+                            yFraction = gridRowToFraction(swapCell.second, gridRows)
                         )
                     }
                 } else if (occupantApp != null) {
                     updatedPositions[occupantApp] = HomeAppPosition(
-                        xFraction = gridColToFraction(swapCell.first),
-                        yFraction = gridRowToFraction(swapCell.second)
+                        xFraction = gridColToFraction(swapCell.first, gridCols),
+                        yFraction = gridRowToFraction(swapCell.second, gridRows)
                     )
                 }
             }
@@ -234,8 +267,8 @@ fun moveHomeAppsOnGridState(
 
         updatedPages[pkg] = safeTargetPage
         updatedPositions[pkg] = HomeAppPosition(
-            xFraction = gridColToFraction(resolvedDropCell.first),
-            yFraction = gridRowToFraction(resolvedDropCell.second)
+            xFraction = gridColToFraction(resolvedDropCell.first, gridCols),
+            yFraction = gridRowToFraction(resolvedDropCell.second, gridRows)
         )
     } else {
         var remainingToPlace = distinctMoving
@@ -266,25 +299,25 @@ fun moveHomeAppsOnGridState(
                         val idx = updatedFolders.indexOfFirst { it.id == occupantFolder }
                         if (idx >= 0) {
                             updatedFolders[idx] = updatedFolders[idx].copy(
-                                xFraction = gridColToFraction(openForOccupant.first),
-                                yFraction = gridRowToFraction(openForOccupant.second)
+                                xFraction = gridColToFraction(openForOccupant.first, gridCols),
+                                yFraction = gridRowToFraction(openForOccupant.second, gridRows)
                             )
                         }
                     } else if (occupantApp != null) {
                         updatedPositions[occupantApp] = HomeAppPosition(
-                            xFraction = gridColToFraction(openForOccupant.first),
-                            yFraction = gridRowToFraction(openForOccupant.second)
+                            xFraction = gridColToFraction(openForOccupant.first, gridCols),
+                            yFraction = gridRowToFraction(openForOccupant.second, gridRows)
                         )
                     }
                 }
             }
 
             val orderedCells = buildList {
-                val startIndex = anchorRow * HOME_GRID_COLS + anchorCol
-                val totalCells = HOME_GRID_COLS * HOME_GRID_ROWS
+                val startIndex = anchorRow * gridCols + anchorCol
+                val totalCells = gridCols * gridRows
                 for (offset in 0 until totalCells) {
                     val idx = (startIndex + offset) % totalCells
-                    val cell = (idx % HOME_GRID_COLS) to (idx / HOME_GRID_COLS)
+                    val cell = (idx % gridCols) to (idx / gridCols)
                     if (state.allowHomeOverlap || cell !in occupied) {
                         add(cell)
                     }
@@ -297,8 +330,8 @@ fun moveHomeAppsOnGridState(
                 val cell = orderedCells[i]
                 updatedPages[pkg] = currentPage
                 updatedPositions[pkg] = HomeAppPosition(
-                    xFraction = gridColToFraction(cell.first),
-                    yFraction = gridRowToFraction(cell.second)
+                    xFraction = gridColToFraction(cell.first, gridCols),
+                    yFraction = gridRowToFraction(cell.second, gridRows)
                 )
             }
             remainingToPlace = remainingToPlace.drop(placeCount)
@@ -321,7 +354,9 @@ private fun relocateItemsUnderWidget(
     state: LauncherUiState,
     widget: HomeWidgetItem
 ): LauncherUiState {
-    val widgetCells = widgetCellsFor(widget)
+    val gridCols = state.homeGridCols.coerceIn(MIN_HOME_GRID_COLS, MAX_HOME_GRID_COLS)
+    val gridRows = state.homeGridRows.coerceIn(MIN_HOME_GRID_ROWS, MAX_HOME_GRID_ROWS)
+    val widgetCells = widgetCellsFor(widget, cols = gridCols, rows = gridRows)
     val page = widget.pageIndex
     val packagesInFolders = state.homeFolders.flatMap { it.packages }.toSet()
     val pageFolders = state.homeFolders.filter { it.pageIndex == page }
@@ -335,23 +370,25 @@ private fun relocateItemsUnderWidget(
         pageAppPackages = pageApps,
         homeAppPositions = state.homeAppPositions,
         pageWidgets = emptyList(),
-        allowOverlap = true
+        allowOverlap = true,
+        cols = gridCols,
+        rows = gridRows
     )
-    val occupied = pageWidgets.flatMap { widgetCellsFor(it) }.toMutableSet()
+    val occupied = pageWidgets.flatMap { widgetCellsFor(it, cols = gridCols, rows = gridRows) }.toMutableSet()
     val overlappingFolders = pageFolders.filter { preResolved.folderCells[it.id] in widgetCells }
     val overlappingApps = pageApps.filter { preResolved.appCells[it] in widgetCells }
     if (overlappingFolders.isEmpty() && overlappingApps.isEmpty()) return state
 
-    preResolved.folderCells.forEach { (id, cell) ->
+    preResolved.folderCells.forEach { (_, cell) ->
         if (cell !in widgetCells) occupied += cell
     }
-    preResolved.appCells.forEach { (pkg, cell) ->
+    preResolved.appCells.forEach { (_, cell) ->
         if (cell !in widgetCells) occupied += cell
     }
 
     fun firstOpenNear(c0: Int, r0: Int): Pair<Int, Int>? =
-        (0 until HOME_GRID_ROWS).flatMap { r ->
-            (0 until HOME_GRID_COLS).map { c -> c to r }
+        (0 until gridRows).flatMap { r ->
+            (0 until gridCols).map { c -> c to r }
         }.filter { it !in occupied }
             .minByOrNull { (c, r) -> abs(c - c0) + abs(r - r0) }
 
@@ -363,8 +400,8 @@ private fun relocateItemsUnderWidget(
         val idx = updatedFolders.indexOfFirst { it.id == folder.id }
         if (idx >= 0) {
             updatedFolders[idx] = updatedFolders[idx].copy(
-                xFraction = gridColToFraction(open.first),
-                yFraction = gridRowToFraction(open.second)
+                xFraction = gridColToFraction(open.first, gridCols),
+                yFraction = gridRowToFraction(open.second, gridRows)
             )
         }
     }
@@ -375,8 +412,8 @@ private fun relocateItemsUnderWidget(
         val open = firstOpenNear(oldCell.first, oldCell.second) ?: return@forEach
         occupied += open
         updatedPositions[pkg] = HomeAppPosition(
-            xFraction = gridColToFraction(open.first),
-            yFraction = gridRowToFraction(open.second)
+            xFraction = gridColToFraction(open.first, gridCols),
+            yFraction = gridRowToFraction(open.second, gridRows)
         )
     }
 
@@ -393,9 +430,11 @@ fun addHomeWidgetToGridState(
     colSpan: Int = 4,
     rowSpan: Int = 2
 ): LauncherUiState {
+    val gridCols = state.homeGridCols.coerceIn(MIN_HOME_GRID_COLS, MAX_HOME_GRID_COLS)
+    val gridRows = state.homeGridRows.coerceIn(MIN_HOME_GRID_ROWS, MAX_HOME_GRID_ROWS)
     val safePage = pageIndex.coerceIn(0, (state.homePageCount - 1).coerceAtLeast(0))
-    val w = colSpan.coerceIn(1, HOME_GRID_COLS)
-    val h = rowSpan.coerceIn(1, HOME_GRID_ROWS)
+    val w = colSpan.coerceIn(1, gridCols)
+    val h = rowSpan.coerceIn(1, gridRows)
 
     val packagesInFolders = state.homeFolders.flatMap { it.packages }.toSet()
     val pageFolders = state.homeFolders.filter { it.pageIndex == safePage }
@@ -408,18 +447,20 @@ fun addHomeWidgetToGridState(
         pageAppPackages = pageApps,
         homeAppPositions = state.homeAppPositions,
         pageWidgets = pageWidgets,
-        allowOverlap = state.allowHomeOverlap
+        allowOverlap = state.allowHomeOverlap,
+        cols = gridCols,
+        rows = gridRows
     )
-    val widgetOnlyOccupied = pageWidgets.flatMap { widgetCellsFor(it) }.toSet()
-    val openPos = findFirstOpenWidgetRect(resolved.occupiedCells, w, h)
-        ?: findFirstOpenWidgetRect(widgetOnlyOccupied, w, h)
+    val widgetOnlyOccupied = pageWidgets.flatMap { widgetCellsFor(it, cols = gridCols, rows = gridRows) }.toSet()
+    val openPos = findFirstOpenWidgetRect(resolved.occupiedCells, w, h, cols = gridCols, rows = gridRows)
+        ?: findFirstOpenWidgetRect(widgetOnlyOccupied, w, h, cols = gridCols, rows = gridRows)
         ?: (0 to 0)
 
     val newWidget = HomeWidgetItem(
         appWidgetId = appWidgetId,
         pageIndex = safePage,
-        col = openPos.first.coerceIn(0, HOME_GRID_COLS - w),
-        row = openPos.second.coerceIn(0, HOME_GRID_ROWS - h),
+        col = openPos.first.coerceIn(0, gridCols - w),
+        row = openPos.second.coerceIn(0, gridRows - h),
         colSpan = w,
         rowSpan = h
     )
@@ -436,13 +477,15 @@ fun moveHomeWidgetOnGridState(
     targetColSpan: Int? = null,
     targetRowSpan: Int? = null
 ): LauncherUiState {
+    val gridCols = state.homeGridCols.coerceIn(MIN_HOME_GRID_COLS, MAX_HOME_GRID_COLS)
+    val gridRows = state.homeGridRows.coerceIn(MIN_HOME_GRID_ROWS, MAX_HOME_GRID_ROWS)
     val current = state.homeWidgets.firstOrNull { it.appWidgetId == appWidgetId } ?: return state
     val safePage = targetPage.coerceAtLeast(0)
     val nextPageCount = maxOf(state.homePageCount.coerceAtLeast(1), safePage + 1)
-    val desiredW = (targetColSpan ?: current.colSpan).coerceIn(1, HOME_GRID_COLS)
-    val desiredH = (targetRowSpan ?: current.rowSpan).coerceIn(1, HOME_GRID_ROWS)
-    val clampedCol = targetCol.coerceIn(0, HOME_GRID_COLS - desiredW)
-    val clampedRow = targetRow.coerceIn(0, HOME_GRID_ROWS - desiredH)
+    val desiredW = (targetColSpan ?: current.colSpan).coerceIn(1, gridCols)
+    val desiredH = (targetRowSpan ?: current.rowSpan).coerceIn(1, gridRows)
+    val clampedCol = targetCol.coerceIn(0, gridCols - desiredW)
+    val clampedRow = targetRow.coerceIn(0, gridRows - desiredH)
     val updatedWidget = current.copy(
         pageIndex = safePage,
         col = clampedCol,
@@ -457,9 +500,15 @@ fun moveHomeWidgetOnGridState(
     return if (state.allowHomeOverlap) updatedState else relocateItemsUnderWidget(updatedState, updatedWidget)
 }
 
-fun findBottomRightFirstFreeCell(occupied: Set<Pair<Int, Int>>): Pair<Int, Int>? {
-    for (r in (HOME_GRID_ROWS - 1) downTo 0) {
-        for (c in (HOME_GRID_COLS - 1) downTo 0) {
+fun findBottomRightFirstFreeCell(
+    occupied: Set<Pair<Int, Int>>,
+    cols: Int = HOME_GRID_COLS,
+    rows: Int = HOME_GRID_ROWS
+): Pair<Int, Int>? {
+    val safeCols = cols.coerceIn(MIN_HOME_GRID_COLS, MAX_HOME_GRID_COLS)
+    val safeRows = rows.coerceIn(MIN_HOME_GRID_ROWS, MAX_HOME_GRID_ROWS)
+    for (r in (safeRows - 1) downTo 0) {
+        for (c in (safeCols - 1) downTo 0) {
             if ((c to r) !in occupied) return c to r
         }
     }
@@ -471,6 +520,8 @@ fun addAppsBottomRightToTopLeftState(
     packageNames: Collection<String>,
     preferredStartPage: Int = 0
 ): LauncherUiState {
+    val gridCols = state.homeGridCols.coerceIn(MIN_HOME_GRID_COLS, MAX_HOME_GRID_COLS)
+    val gridRows = state.homeGridRows.coerceIn(MIN_HOME_GRID_ROWS, MAX_HOME_GRID_ROWS)
     val packagesInFolders = state.homeFolders.flatMap { it.packages }.toSet()
     val toAdd = packageNames.distinct().filter {
         it.isNotBlank() && it !in state.pinnedPackages && it !in packagesInFolders
@@ -494,13 +545,15 @@ fun addAppsBottomRightToTopLeftState(
             pageAppPackages = pageApps,
             homeAppPositions = updatedPositions,
             pageWidgets = pageWidgets,
-            allowOverlap = state.allowHomeOverlap
+            allowOverlap = state.allowHomeOverlap,
+            cols = gridCols,
+            rows = gridRows
         )
         resolved.appCells.forEach { (pkg, cell) ->
             if (pkg !in updatedPositions) {
                 updatedPositions[pkg] = HomeAppPosition(
-                    xFraction = gridColToFraction(cell.first),
-                    yFraction = gridRowToFraction(cell.second)
+                    xFraction = gridColToFraction(cell.first, gridCols),
+                    yFraction = gridRowToFraction(cell.second, gridRows)
                 )
             }
         }
@@ -520,15 +573,17 @@ fun addAppsBottomRightToTopLeftState(
                 pageAppPackages = pageApps,
                 homeAppPositions = updatedPositions,
                 pageWidgets = pageWidgets,
-                allowOverlap = false
+                allowOverlap = false,
+                cols = gridCols,
+                rows = gridRows
             )
-            val freeCell = findBottomRightFirstFreeCell(resolved.occupiedCells)
+            val freeCell = findBottomRightFirstFreeCell(resolved.occupiedCells, cols = gridCols, rows = gridRows)
             if (freeCell != null) {
                 updatedPinned.add(pkg)
                 updatedPages[pkg] = targetPage
                 updatedPositions[pkg] = HomeAppPosition(
-                    xFraction = gridColToFraction(freeCell.first),
-                    yFraction = gridRowToFraction(freeCell.second)
+                    xFraction = gridColToFraction(freeCell.first, gridCols),
+                    yFraction = gridRowToFraction(freeCell.second, gridRows)
                 )
                 break
             }

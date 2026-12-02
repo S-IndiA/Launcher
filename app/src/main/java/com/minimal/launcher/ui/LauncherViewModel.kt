@@ -94,9 +94,13 @@ data class LauncherUiState(
     val homeFreeMode: Boolean = true,
     val homeAppPositions: Map<String, HomeAppPosition> = emptyMap(),
     val homeFolders: List<HomeFolderItem> = emptyList(),
+    val homeGridCols: Int = HOME_GRID_COLS,
+    val homeGridRows: Int = HOME_GRID_ROWS,
+    val drawerGridCols: Int = 4,
+    val drawerGridRows: Int = 6,
     val drawerStyle: AppDrawerStyle = AppDrawerStyle.VERTICAL_GRID,
     val useDrawerFolders: Boolean = false,
-    val currentVersionName: String = "0.0.28-beta",
+    val currentVersionName: String = "0.0.29-beta",
     val updateStatus: UpdateUiStatus = UpdateUiStatus.Idle,
     val isDefaultLauncher: Boolean = false,
     val searchQuery: String = "",
@@ -282,6 +286,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     homeFreeMode = saved.homeFreeMode,
                     homeAppPositions = saved.homeAppPositions,
                     homeFolders = saved.homeFolders,
+                    homeGridCols = saved.homeGridCols,
+                    homeGridRows = saved.homeGridRows,
+                    drawerGridCols = saved.drawerGridCols,
+                    drawerGridRows = saved.drawerGridRows,
                     drawerStyle = saved.drawerStyle,
                     useDrawerFolders = saved.useDrawerFolders,
                     currentVersionName = updater.currentVersionName(),
@@ -1099,6 +1107,38 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         persistCurrentState()
     }
 
+    fun setHomeGridDimensions(cols: Int, rows: Int) {
+        val safeCols = cols.coerceIn(MIN_HOME_GRID_COLS, MAX_HOME_GRID_COLS)
+        val safeRows = rows.coerceIn(MIN_HOME_GRID_ROWS, MAX_HOME_GRID_ROWS)
+        _uiState.update { state ->
+            if (state.homeGridCols == safeCols && state.homeGridRows == safeRows) {
+                state
+            } else {
+                state.copy(
+                    homeGridCols = safeCols,
+                    homeGridRows = safeRows
+                )
+            }
+        }
+        persistCurrentState()
+    }
+
+    fun setDrawerGridDimensions(cols: Int, rows: Int) {
+        val safeCols = cols.coerceIn(3, 6)
+        val safeRows = rows.coerceIn(4, 8)
+        _uiState.update { state ->
+            if (state.drawerGridCols == safeCols && state.drawerGridRows == safeRows) {
+                state
+            } else {
+                state.copy(
+                    drawerGridCols = safeCols,
+                    drawerGridRows = safeRows
+                )
+            }
+        }
+        persistCurrentState()
+    }
+
     fun setDockIconSizeDp(dp: Int) {
         _uiState.update { it.copy(dockIconSizeDp = dp.coerceIn(25, 52)) }
         persistCurrentState()
@@ -1286,6 +1326,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             homeFreeMode = s.homeFreeMode,
             homeAppPositions = s.homeAppPositions,
             homeFolders = s.homeFolders,
+            homeGridCols = s.homeGridCols,
+            homeGridRows = s.homeGridRows,
+            drawerGridCols = s.drawerGridCols,
+            drawerGridRows = s.drawerGridRows,
             drawerStyle = s.drawerStyle,
             useDrawerFolders = s.drawerStyle == AppDrawerStyle.FOLDERS
         )
