@@ -240,6 +240,7 @@ fun HomeScreen(
     var rootOriginInRoot by remember { mutableStateOf(Offset.Zero) }
     var homeViewportBounds by remember { mutableStateOf<Rect?>(null) }
     var homeInnerCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    val gridPageCoords = remember { mutableStateMapOf<Int, LayoutCoordinates>() }
     var gridBoundsInRoot by remember { mutableStateOf<Rect?>(null) }
     val homeFolderBounds = remember { mutableStateMapOf<String, Rect>() }
     var openHomeFolderCardBounds by remember { mutableStateOf<Rect?>(null) }
@@ -959,10 +960,22 @@ fun HomeScreen(
             }
 
             // Multi-page Home content: widgets, folders, and apps share an unrestricted grid canvas.
+            LaunchedEffect(pagerState.currentPage, pagerState.isScrollInProgress, homeInnerCoords) {
+                val currentCoords = gridPageCoords[pagerState.currentPage]
+                val inner = homeInnerCoords
+                if (currentCoords != null && currentCoords.isAttached) {
+                    gridBoundsInRoot = if (inner != null && inner.isAttached) {
+                        inner.localBoundingBoxOf(currentCoords, clipBounds = false)
+                    } else {
+                        currentCoords.boundsInRoot()
+                    }
+                }
+            }
+
             HorizontalPager(
                 state = pagerState,
                 beyondViewportPageCount = pageCount.coerceAtLeast(1),
-                userScrollEnabled = !arrangingApps && !editingWidgets && !isDraggingHomeItem && activeWidgetResizeId == null,
+                userScrollEnabled = !isDraggingHomeItem && activeWidgetResizeId == null,
                 modifier = Modifier.weight(1f)
             ) { pageIndex ->
                 val pageWidgets = uiState.homeWidgets.filter { it.pageIndex == pageIndex }
@@ -1000,9 +1013,14 @@ fun HomeScreen(
                         modifier = Modifier
                             .fillMaxSize()
                             .onGloballyPositioned { coords ->
+                                gridPageCoords[pageIndex] = coords
                                 if (pageIndex == pagerState.currentPage) {
-                                    gridBoundsInRoot = homeInnerCoords?.localBoundingBoxOf(coords, clipBounds = false)
-                                        ?: coords.boundsInRoot()
+                                    val inner = homeInnerCoords
+                                    gridBoundsInRoot = if (inner != null && inner.isAttached) {
+                                        inner.localBoundingBoxOf(coords, clipBounds = false)
+                                    } else {
+                                        coords.boundsInRoot()
+                                    }
                                 }
                             }
                     ) {

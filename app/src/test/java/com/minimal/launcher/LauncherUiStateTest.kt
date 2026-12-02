@@ -382,5 +382,14 @@ class LauncherUiStateTest {
         }
         assertEquals(SettingsSubMenu.ROOT, SettingsSubMenu.fromId(null))
         assertEquals(SettingsSubMenu.ROOT, SettingsSubMenu.fromId("unknown_section"))
+
+        assertEquals(SettingsSubMenu.PERSONALIZE, SettingsSubMenu.WALLPAPER.parentMenu())
+        assertEquals(SettingsSubMenu.PERSONALIZE, SettingsSubMenu.THEME.parentMenu())
+        assertEquals(SettingsSubMenu.PERSONALIZE, SettingsSubMenu.ICON_PACK.parentMenu())
+        assertEquals(SettingsSubMenu.ROOT, SettingsSubMenu.PERSONALIZE.parentMenu())
+        assertEquals(SettingsSubMenu.DOCK, SettingsSubMenu.DOCK_APPS.parentMenu())
+        assertEquals(SettingsSubMenu.CATEGORIES, SettingsSubMenu.CATEGORY_APPS.parentMenu())
+        assertEquals(SettingsSubMenu.GESTURES, SettingsSubMenu.GESTURE_ACTION.parentMenu())
+        assertNull(SettingsSubMenu.ROOT.parentMenu())
     }
 }

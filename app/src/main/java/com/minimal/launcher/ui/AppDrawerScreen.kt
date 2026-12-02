@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -62,6 +63,8 @@ import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -198,6 +201,8 @@ fun AppDrawerScreen(
     var appPendingCategoryMove by remember { mutableStateOf<InstalledApp?>(null) }
     var selectedPackages by remember { mutableStateOf<Set<String>>(emptySet()) }
     var packagesPendingCreateFolder by remember { mutableStateOf<Set<String>?>(null) }
+    var showCreateFolderOrTabDialog by remember { mutableStateOf(false) }
+    var pendingCreatedTabName by remember { mutableStateOf<String?>(null) }
     var packagesPendingMoveFolder by remember { mutableStateOf<Set<String>?>(null) }
     var categoryPendingAddApps by remember { mutableStateOf<AppCategory?>(null) }
 
@@ -243,9 +248,18 @@ fun AppDrawerScreen(
     val tabPagerState = rememberPagerState(pageCount = { tabGroups.size.coerceAtLeast(1) })
     var pendingTabCategoryId by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(tabGroups, pendingTabCategoryId) {
+    LaunchedEffect(tabGroups, pendingTabCategoryId, pendingCreatedTabName) {
+        val targetName = pendingCreatedTabName
         val targetId = pendingTabCategoryId
-        if (targetId != null) {
+        if (targetName != null) {
+            val idxByName = tabGroups.indexOfFirst {
+                it.category.name.equals(targetName, ignoreCase = true)
+            }
+            if (idxByName >= 0) {
+                tabPagerState.animateScrollToPage(idxByName)
+                pendingCreatedTabName = null
+            }
+        } else if (targetId != null) {
             val targetIdx = tabGroups.indexOfFirst { it.category.id == targetId }
             if (targetIdx >= 0) {
                 tabPagerState.scrollToPage(targetIdx)
@@ -709,6 +723,18 @@ fun AppDrawerScreen(
                                 ),
                                 modifier = Modifier.weight(1f)
                             )
+
+                            IconButton(onClick = { showCreateFolderOrTabDialog = true }) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Add,
+                                    contentDescription = if (uiState.drawerStyle == AppDrawerStyle.TAB) {
+                                        "Create new tab"
+                                    } else {
+                                        "Create new folder"
+                                    },
+                                    tint = TextPrimary
+                                )
+                            }
 
                             IconButton(onClick = onOpenSettings) {
                                 Icon(
@@ -1765,6 +1791,23 @@ fun AppDrawerScreen(
         )
     }
 
+    if (showCreateFolderOrTabDialog) {
+        CreateDrawerFolderOrTabDialog(
+            isTabMode = uiState.drawerStyle == AppDrawerStyle.TAB,
+            availableApps = uiState.visibleApps.sortedBy { it.label.lowercase() },
+            showIcons = uiState.showAppIcons,
+            onDismiss = { showCreateFolderOrTabDialog = false },
+            onCreate = { name, selectedApps ->
+                val cleanName = name.trim()
+                onCreateFolderWithApps(cleanName, selectedApps)
+                if (uiState.drawerStyle == AppDrawerStyle.TAB) {
+                    pendingCreatedTabName = cleanName
+                }
+                showCreateFolderOrTabDialog = false
+            }
+        )
+    }
+
     packagesPendingCreateFolder?.let { pkgs ->
         var folderName by remember(pkgs) { mutableStateOf("") }
         AlertDialog(
@@ -2629,6 +2672,140 @@ private fun PopupMenuRow(
 }
 
 @OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun CreateDrawerFolderOrTabDialog(
+    isTabMode: Boolean,
+    availableApps: List<InstalledApp>,
+    showIcons: Boolean,
+    onDismiss: () -> Unit,
+    onCreate: (String, Set<String>) -> Unit
+) {
+    var folderName by remember { mutableStateOf("") }
+    var searchQuery by remember { mutableStateOf("") }
+    var selectedPackages by remember { mutableStateOf<Set<String>>(emptySet()) }
+
+    val filteredApps = remember(availableApps, searchQuery) {
+        val trimmed = searchQuery.trim()
+        if (trimmed.isEmpty()) availableApps
+        else availableApps.filter { it.label.contains(trimmed, ignoreCase = true) }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = SurfaceDark,
+        title = { Text(if (isTabMode) "Create New Tab" else "Create New Folder") },
+        text = {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                OutlinedTextField(
+                    value = folderName,
+                    onValueChange = { folderName = it },
+                    singleLine = true,
+                    placeholder = { Text(if (isTabMode) "Tab name" else "Folder name") },
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = AccentWhite,
+                        unfocusedBorderColor = HairlineBorder,
+                        focusedTextColor = TextPrimary,
+                        unfocusedTextColor = TextPrimary
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    singleLine = true,
+                    placeholder = { Text("Search apps to add", color = TextMuted) },
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = AccentWhite,
+                        unfocusedBorderColor = HairlineBorder,
+                        focusedTextColor = TextPrimary,
+                        unfocusedTextColor = TextPrimary
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = if (selectedPackages.isEmpty()) {
+                        "Select 1 or more apps"
+                    } else {
+                        "${selectedPackages.size} selected"
+                    },
+                    style = MaterialTheme.typography.labelMedium,
+                    color = TextSecondary
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 220.dp)
+                ) {
+                    items(filteredApps, key = { it.packageName }) { app ->
+                        val isChecked = app.packageName in selectedPackages
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable {
+                                    selectedPackages = if (isChecked) {
+                                        selectedPackages - app.packageName
+                                    } else {
+                                        selectedPackages + app.packageName
+                                    }
+                                }
+                                .padding(vertical = 5.dp, horizontal = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Checkbox(
+                                checked = isChecked,
+                                onCheckedChange = null,
+                                colors = CheckboxDefaults.colors(
+                                    checkedColor = AccentWhite,
+                                    checkmarkColor = PureBlack,
+                                    uncheckedColor = TextMuted
+                                )
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            if (showIcons) {
+                                AppIconImage(
+                                    drawable = app.icon,
+                                    contentDescription = app.label,
+                                    size = 26.dp,
+                                    cacheKey = app.packageName
+                                )
+                                Spacer(modifier = Modifier.width(10.dp))
+                            }
+                            Text(
+                                text = app.label,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = TextPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            val canCreate = folderName.isNotBlank() && selectedPackages.isNotEmpty()
+            TextButton(
+                enabled = canCreate,
+                onClick = { onCreate(folderName, selectedPackages) }
+            ) {
+                Text(
+                    text = "Create",
+                    color = if (canCreate) AccentWhite else TextMuted
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel", color = TextMuted)
+            }
+        }
+    )
+}
+
 @Composable
 private fun CategoryBottomTabBar(
     groups: List<TabCategoryGroup>,

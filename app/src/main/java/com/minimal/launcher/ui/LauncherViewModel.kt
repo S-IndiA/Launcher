@@ -102,7 +102,7 @@ data class LauncherUiState(
     val dockGridRows: Int = 1,
     val drawerStyle: AppDrawerStyle = AppDrawerStyle.VERTICAL_GRID,
     val useDrawerFolders: Boolean = false,
-    val currentVersionName: String = "0.0.31-beta",
+    val currentVersionName: String = "0.0.32-beta",
     val updateStatus: UpdateUiStatus = UpdateUiStatus.Idle,
     val isDefaultLauncher: Boolean = false,
     val searchQuery: String = "",
@@ -238,6 +238,12 @@ class LauncherController private constructor(private val appContext: Application
     )
     val activeSettingsSubMenu: StateFlow<SettingsSubMenu> = _activeSettingsSubMenu.asStateFlow()
 
+    private val _editingCategoryId = MutableStateFlow<String?>(null)
+    val editingCategoryId: StateFlow<String?> = _editingCategoryId.asStateFlow()
+
+    private val _editingGestureSlot = MutableStateFlow<Pair<String, String>?>(null)
+    val editingGestureSlot: StateFlow<Pair<String, String>?> = _editingGestureSlot.asStateFlow()
+
     private val settingsScrollPositions = mutableMapOf<String, Pair<Int, Int>>()
 
     private val _pendingWidgetPickerSignal = MutableStateFlow(false)
@@ -253,6 +259,16 @@ class LauncherController private constructor(private val appContext: Application
     fun setActiveSettingsSubMenu(subMenu: SettingsSubMenu) {
         _activeSettingsSubMenu.value = subMenu
         storage.setLastSettingsSubMenu(subMenu.id)
+    }
+
+    fun openCategoryAppsEditor(categoryId: String) {
+        _editingCategoryId.value = categoryId
+        setActiveSettingsSubMenu(SettingsSubMenu.CATEGORY_APPS)
+    }
+
+    fun openGestureActionEditor(slotKey: String, slotLabel: String) {
+        _editingGestureSlot.value = slotKey to slotLabel
+        setActiveSettingsSubMenu(SettingsSubMenu.GESTURE_ACTION)
     }
 
     fun getSettingsScrollPosition(subMenu: SettingsSubMenu): Pair<Int, Int> =

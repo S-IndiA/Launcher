@@ -8,6 +8,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -29,6 +30,7 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Apps
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.FolderOpen
@@ -62,7 +64,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
@@ -81,7 +86,7 @@ import com.minimal.launcher.data.ThirdPartyIconPack
 import com.minimal.launcher.ui.components.AppIconImage
 import com.minimal.launcher.ui.components.CategoryIcons
 import com.minimal.launcher.ui.components.LauncherWallpaper
-import com.minimal.launcher.ui.components.WallpaperPickerDialog
+import com.minimal.launcher.ui.components.WallpaperBackground
 import com.minimal.launcher.ui.theme.AccentWhite
 import com.minimal.launcher.ui.theme.HairlineBorder
 import com.minimal.launcher.ui.theme.PureBlack
@@ -94,12 +99,27 @@ enum class SettingsSubMenu(val id: String, val title: String) {
     ROOT("root", "Launcher Settings"),
     HOME_SCREEN("home_screen", "Home Screen"),
     DOCK("dock", "Dock"),
+    DOCK_APPS("dock_apps", "Dock Apps"),
     APP_DRAWER("app_drawer", "App Drawer"),
+    PERSONALIZE("personalize", "Personalize"),
+    WALLPAPER("wallpaper", "Wallpaper"),
+    THEME("theme", "Theme"),
     ICON_PACK("icon_pack", "Icon Pack"),
     CATEGORIES("categories", "Category Settings"),
+    CATEGORY_APPS("category_apps", "Sort Category Apps"),
     GESTURES("gestures", "Gestures"),
+    GESTURE_ACTION("gesture_action", "Gesture Action"),
     HIDDEN_APPS("hidden_apps", "Hidden Apps"),
     SYSTEM_UPDATES("system_updates", "Updates & System");
+
+    fun parentMenu(): SettingsSubMenu? = when (this) {
+        ROOT -> null
+        WALLPAPER, THEME, ICON_PACK -> PERSONALIZE
+        DOCK_APPS -> DOCK
+        CATEGORY_APPS -> CATEGORIES
+        GESTURE_ACTION -> GESTURES
+        else -> ROOT
+    }
 
     companion object {
         fun fromId(id: String?): SettingsSubMenu =
@@ -111,8 +131,12 @@ enum class SettingsSubMenu(val id: String, val title: String) {
 fun SettingsScreen(
     uiState: LauncherUiState,
     activeSubMenu: SettingsSubMenu = SettingsSubMenu.ROOT,
+    editingCategoryId: String? = null,
+    editingGestureSlot: Pair<String, String>? = null,
     getScrollPosition: (SettingsSubMenu) -> Pair<Int, Int> = { 0 to 0 },
     onSubMenuChange: (SettingsSubMenu) -> Unit = {},
+    onOpenCategoryAppsEditor: (String) -> Unit = {},
+    onOpenGestureActionEditor: (String, String) -> Unit = { _, _ -> },
     onScrollPositionChange: (SettingsSubMenu, Int, Int) -> Unit = { _, _, _ -> },
     onBack: () -> Unit,
     onAddWidgetToHome: () -> Unit = {},
@@ -157,15 +181,22 @@ fun SettingsScreen(
 ) {
     var showAddCategory by remember { mutableStateOf(false) }
     var categoryToRename by remember { mutableStateOf<AppCategory?>(null) }
-    var categoryForManualSort by remember { mutableStateOf<AppCategory?>(null) }
     var showFactoryResetConfirm by remember { mutableStateOf(false) }
-    var showWallpaperPicker by remember { mutableStateOf(false) }
-    var showDrawerBgPicker by remember { mutableStateOf(false) }
-    var showDockAppsPicker by remember { mutableStateOf(false) }
-    var gestureSlotToEdit by remember { mutableStateOf<Pair<String, String>?>(null) }
 
     val hiddenApps = remember(uiState.installedApps, uiState.hiddenPackages) {
         uiState.installedApps.filter { it.packageName in uiState.hiddenPackages }
+    }
+
+    val editingCategory = remember(uiState.categories, editingCategoryId) {
+        editingCategoryId?.let { id -> uiState.categories.firstOrNull { it.id == id } }
+    }
+
+    LaunchedEffect(activeSubMenu, editingCategory, editingGestureSlot) {
+        if (activeSubMenu == SettingsSubMenu.CATEGORY_APPS && editingCategory == null) {
+            onSubMenuChange(SettingsSubMenu.CATEGORIES)
+        } else if (activeSubMenu == SettingsSubMenu.GESTURE_ACTION && editingGestureSlot == null) {
+            onSubMenuChange(SettingsSubMenu.GESTURES)
+        }
     }
 
     val currentIconPackLabel = remember(uiState.iconPackMode, uiState.thirdPartyIconPackPackage, uiState.installedIconPacks) {
@@ -192,12 +223,18 @@ fun SettingsScreen(
         }
     }
 
-    val canStepUpToRoot = activeSubMenu != SettingsSubMenu.ROOT
-    BackHandler(enabled = canStepUpToRoot) {
-        onSubMenuChange(SettingsSubMenu.ROOT)
+    val parentMenu = activeSubMenu.parentMenu()
+    BackHandler(enabled = parentMenu != null) {
+        parentMenu?.let(onSubMenuChange)
     }
-    BackHandler(enabled = !canStepUpToRoot) {
+    BackHandler(enabled = parentMenu == null) {
         onBack()
+    }
+
+    val headerTitle = when (activeSubMenu) {
+        SettingsSubMenu.CATEGORY_APPS -> editingCategory?.name ?: activeSubMenu.title
+        SettingsSubMenu.GESTURE_ACTION -> editingGestureSlot?.second ?: activeSubMenu.title
+        else -> activeSubMenu.title
     }
 
     Surface(
@@ -216,8 +253,8 @@ fun SettingsScreen(
             ) {
                 IconButton(
                     onClick = {
-                        if (canStepUpToRoot) {
-                            onSubMenuChange(SettingsSubMenu.ROOT)
+                        if (parentMenu != null) {
+                            onSubMenuChange(parentMenu)
                         } else {
                             onBack()
                         }
@@ -231,8 +268,10 @@ fun SettingsScreen(
                 }
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
-                    text = activeSubMenu.title,
+                    text = headerTitle,
                     style = MaterialTheme.typography.headlineMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
                 if (activeSubMenu == SettingsSubMenu.CATEGORIES) {
@@ -257,13 +296,14 @@ fun SettingsScreen(
                     LazyColumn(
                         state = listState,
                         modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(bottom = 28.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         item {
                             SubMenuCard(
                                 icon = Icons.Outlined.Apps,
                                 title = "Home Screen",
-                                subtitle = "Wallpaper, ${uiState.homeGridRows} row × ${uiState.homeGridCols} col, widgets, Dock",
+                                subtitle = "${uiState.homeGridRows}×${uiState.homeGridCols} grid, icon size, widgets & apps",
                                 onClick = { onSubMenuChange(SettingsSubMenu.HOME_SCREEN) }
                             )
                         }
@@ -271,32 +311,24 @@ fun SettingsScreen(
                             SubMenuCard(
                                 icon = Icons.Outlined.Apps,
                                 title = "Dock",
-                                subtitle = "${if (uiState.showDock) "${uiState.dockApps.size} / ${uiState.maxDockApps} apps (${uiState.dockGridRows}×${uiState.dockGridCols})" else "Hidden"} · Toggle Dock, grid, choose apps",
+                                subtitle = "${if (uiState.showDock) "${uiState.dockApps.size} / ${uiState.maxDockApps} apps (${uiState.dockGridRows}×${uiState.dockGridCols})" else "Hidden"} · Toggle Dock, grid, icon size & apps",
                                 onClick = { onSubMenuChange(SettingsSubMenu.DOCK) }
                             )
                         }
                         item {
                             SubMenuCard(
-                                icon = Icons.Outlined.Palette,
+                                icon = Icons.Outlined.Widgets,
                                 title = "App Drawer",
-                                subtitle = "${uiState.drawerStyle.title} · Drawer ${uiState.drawerTransparencyPercent}% · Folders ${uiState.folderTransparencyPercent}%",
+                                subtitle = "${uiState.drawerStyle.title} · ${uiState.drawerGridRows}×${uiState.drawerGridCols} grid & icon size",
                                 onClick = { onSubMenuChange(SettingsSubMenu.APP_DRAWER) }
                             )
                         }
                         item {
                             SubMenuCard(
-                                icon = Icons.Outlined.Apps,
-                                title = "Icon Pack",
-                                subtitle = "$currentIconPackLabel · Dock, Home & Drawer icon sizes",
-                                onClick = { onSubMenuChange(SettingsSubMenu.ICON_PACK) }
-                            )
-                        }
-                        item {
-                            SubMenuCard(
-                                icon = Icons.Outlined.Wallpaper,
-                                title = "Wallpaper",
-                                subtitle = currentWallpaper.title,
-                                onClick = { showWallpaperPicker = true }
+                                icon = Icons.Outlined.Palette,
+                                title = "Personalize",
+                                subtitle = "${currentWallpaper.title} · ${uiState.drawerBackgroundMode.title} · $currentIconPackLabel",
+                                onClick = { onSubMenuChange(SettingsSubMenu.PERSONALIZE) }
                             )
                         }
                         item {
@@ -334,6 +366,362 @@ fun SettingsScreen(
                     }
                 }
 
+                SettingsSubMenu.PERSONALIZE -> {
+                    val currentWallpaper = LauncherWallpaper.fromId(uiState.wallpaperId)
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(bottom = 28.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        item {
+                            SubMenuCard(
+                                icon = Icons.Outlined.Wallpaper,
+                                title = "Wallpaper",
+                                subtitle = currentWallpaper.title,
+                                onClick = { onSubMenuChange(SettingsSubMenu.WALLPAPER) }
+                            )
+                        }
+                        item {
+                            SubMenuCard(
+                                icon = Icons.Outlined.Palette,
+                                title = "Theme",
+                                subtitle = "${uiState.drawerBackgroundMode.title} · Drawer ${uiState.drawerTransparencyPercent}% · Folders ${uiState.folderTransparencyPercent}%",
+                                onClick = { onSubMenuChange(SettingsSubMenu.THEME) }
+                            )
+                        }
+                        item {
+                            SubMenuCard(
+                                icon = Icons.Outlined.Apps,
+                                title = "Icon Pack",
+                                subtitle = currentIconPackLabel,
+                                onClick = { onSubMenuChange(SettingsSubMenu.ICON_PACK) }
+                            )
+                        }
+                    }
+                }
+
+                SettingsSubMenu.WALLPAPER -> {
+                    val currentWallpaper = LauncherWallpaper.fromId(uiState.wallpaperId)
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(bottom = 32.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        item {
+                            Surface(
+                                shape = RoundedCornerShape(18.dp),
+                                color = SurfaceDark,
+                                border = BorderStroke(1.dp, AccentWhite.copy(alpha = 0.35f)),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(180.dp)
+                            ) {
+                                Box(modifier = Modifier.fillMaxSize()) {
+                                    WallpaperBackground(
+                                        wallpaper = currentWallpaper,
+                                        revision = uiState.wallpaperRevision
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .background(
+                                                Brush.verticalGradient(
+                                                    listOf(
+                                                        Color.Black.copy(alpha = 0.12f),
+                                                        Color.Black.copy(alpha = 0.58f)
+                                                    )
+                                                )
+                                            )
+                                            .padding(18.dp)
+                                    ) {
+                                        Column(modifier = Modifier.align(Alignment.BottomStart)) {
+                                            Text(
+                                                text = currentWallpaper.title,
+                                                style = MaterialTheme.typography.titleMedium,
+                                                color = AccentWhite
+                                            )
+                                            Text(
+                                                text = currentWallpaper.subtitle,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = TextPrimary
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        item { SectionHeader("BUILT-IN & CUSTOM") }
+
+                        items(LauncherWallpaper.entries, key = { it.id }) { wp ->
+                            val isSelected = wp.id == uiState.wallpaperId
+                            Surface(
+                                onClick = {
+                                    if (wp == LauncherWallpaper.CUSTOM_IMAGE) {
+                                        onSelectWallpaper(wp.id)
+                                        onPickCustomWallpaperImage()
+                                    } else {
+                                        onSelectWallpaper(wp.id)
+                                    }
+                                },
+                                shape = RoundedCornerShape(14.dp),
+                                color = SurfaceDark,
+                                border = BorderStroke(
+                                    width = if (isSelected) 1.5.dp else 1.dp,
+                                    color = if (isSelected) AccentWhite else HairlineBorder
+                                )
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(width = 44.dp, height = 60.dp)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .border(0.75.dp, HairlineBorder, RoundedCornerShape(10.dp))
+                                    ) {
+                                        WallpaperBackground(
+                                            wallpaper = wp,
+                                            revision = uiState.wallpaperRevision
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.width(14.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(text = wp.title, style = MaterialTheme.typography.bodyLarge)
+                                        Text(text = wp.subtitle, style = MaterialTheme.typography.bodyMedium)
+                                    }
+                                    if (isSelected) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.Check,
+                                            contentDescription = "Selected",
+                                            tint = AccentWhite,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        item { SectionHeader("DEVICE") }
+
+                        item {
+                            SubMenuCard(
+                                icon = Icons.Outlined.Wallpaper,
+                                title = "Pick Custom Image",
+                                subtitle = "Choose any photo from device gallery",
+                                onClick = onPickCustomWallpaperImage
+                            )
+                        }
+                        item {
+                            SubMenuCard(
+                                icon = Icons.Outlined.Settings,
+                                title = "System Wallpaper Picker",
+                                subtitle = "Open Android system wallpaper & live wallpaper chooser",
+                                onClick = onOpenSystemWallpaperPicker
+                            )
+                        }
+                    }
+                }
+
+                SettingsSubMenu.THEME -> {
+                    val drawerOpacity = 1f - (uiState.drawerTransparencyPercent.coerceIn(0, 100) / 100f)
+                    val folderOpacity = 1f - (uiState.folderTransparencyPercent.coerceIn(0, 100) / 100f)
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(bottom = 32.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        item {
+                            Surface(
+                                shape = RoundedCornerShape(16.dp),
+                                color = SurfaceDark,
+                                border = BorderStroke(1.dp, HairlineBorder),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(126.dp)
+                            ) {
+                                Box(modifier = Modifier.fillMaxSize()) {
+                                    WallpaperBackground(
+                                        wallpaper = LauncherWallpaper.fromId(uiState.wallpaperId),
+                                        revision = uiState.wallpaperRevision
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .background(PureBlack.copy(alpha = drawerOpacity))
+                                            .padding(14.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Surface(
+                                            shape = RoundedCornerShape(14.dp),
+                                            color = SurfaceDark.copy(alpha = folderOpacity),
+                                            border = BorderStroke(1.dp, HairlineBorder),
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = 14.dp, vertical = 14.dp),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Column {
+                                                    Text(
+                                                        text = uiState.drawerBackgroundMode.title,
+                                                        style = MaterialTheme.typography.titleMedium,
+                                                        color = TextPrimary
+                                                    )
+                                                    Text(
+                                                        text = "Drawer ${uiState.drawerTransparencyPercent}% · Folders ${uiState.folderTransparencyPercent}%",
+                                                        style = MaterialTheme.typography.labelMedium,
+                                                        color = TextSecondary
+                                                    )
+                                                }
+                                                Icon(
+                                                    imageVector = Icons.Outlined.Palette,
+                                                    contentDescription = null,
+                                                    tint = AccentWhite
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        item { SectionHeader("BACKGROUND STYLE") }
+
+                        items(DrawerBackgroundMode.entries, key = { it.id }) { mode ->
+                            val isSelected = mode == uiState.drawerBackgroundMode
+                            Surface(
+                                onClick = { onSelectDrawerBackgroundMode(mode) },
+                                shape = RoundedCornerShape(12.dp),
+                                color = SurfaceDark,
+                                border = BorderStroke(
+                                    width = if (isSelected) 1.5.dp else 1.dp,
+                                    color = if (isSelected) AccentWhite else HairlineBorder
+                                )
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(text = mode.title, style = MaterialTheme.typography.bodyLarge)
+                                        Text(text = mode.subtitle, style = MaterialTheme.typography.bodyMedium)
+                                    }
+                                    if (isSelected) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.Check,
+                                            contentDescription = "Selected",
+                                            tint = AccentWhite,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        item { SectionHeader("TRANSPARENCY") }
+
+                        item {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = SurfaceDark,
+                                border = BorderStroke(1.dp, HairlineBorder)
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "App drawer transparency",
+                                            style = MaterialTheme.typography.bodyLarge
+                                        )
+                                        Text(
+                                            text = "${uiState.drawerTransparencyPercent}%",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = AccentWhite
+                                        )
+                                    }
+                                    Text(
+                                        text = "0% solid background · 100% full wallpaper",
+                                        style = MaterialTheme.typography.bodyMedium
+                                    )
+                                    Slider(
+                                        value = uiState.drawerTransparencyPercent.toFloat(),
+                                        onValueChange = { onDrawerTransparencyChange(it.toInt()) },
+                                        valueRange = 0f..100f,
+                                        colors = SliderDefaults.colors(
+                                            thumbColor = AccentWhite,
+                                            activeTrackColor = AccentWhite,
+                                            inactiveTrackColor = HairlineBorder
+                                        )
+                                    )
+                                }
+                            }
+                        }
+
+                        item {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = SurfaceDark,
+                                border = BorderStroke(1.dp, HairlineBorder)
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "Folder background transparency",
+                                            style = MaterialTheme.typography.bodyLarge
+                                        )
+                                        Text(
+                                            text = "${uiState.folderTransparencyPercent}%",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = AccentWhite
+                                        )
+                                    }
+                                    Text(
+                                        text = "0% solid background · 100% transparent",
+                                        style = MaterialTheme.typography.bodyMedium
+                                    )
+                                    Slider(
+                                        value = uiState.folderTransparencyPercent.toFloat(),
+                                        onValueChange = { onFolderTransparencyChange(it.toInt()) },
+                                        valueRange = 0f..100f,
+                                        colors = SliderDefaults.colors(
+                                            thumbColor = AccentWhite,
+                                            activeTrackColor = AccentWhite,
+                                            inactiveTrackColor = HairlineBorder
+                                        )
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
                 SettingsSubMenu.DOCK -> {
                     val dockPreviewApps = remember(uiState.dockApps, uiState.visibleApps) {
                         (uiState.dockApps + uiState.visibleApps).distinctBy { it.packageName }.take(4)
@@ -341,6 +729,7 @@ fun SettingsScreen(
                     LazyColumn(
                         state = listState,
                         modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(bottom = 28.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         item {
@@ -377,7 +766,7 @@ fun SettingsScreen(
                         }
                         item {
                             Surface(
-                                onClick = { showDockAppsPicker = true },
+                                onClick = { onSubMenuChange(SettingsSubMenu.DOCK_APPS) },
                                 shape = RoundedCornerShape(12.dp),
                                 color = SurfaceDark,
                                 border = BorderStroke(1.dp, HairlineBorder)
@@ -423,11 +812,103 @@ fun SettingsScreen(
                     }
                 }
 
+                SettingsSubMenu.DOCK_APPS -> {
+                    val maxAllowed = uiState.maxDockApps
+                    val activePackages = uiState.dockPackages.take(maxAllowed)
+                    val selectedCount = uiState.dockApps.size
+                    var query by remember { mutableStateOf("") }
+                    val filteredApps = remember(uiState.visibleApps, query) {
+                        val trimmed = query.trim()
+                        if (trimmed.isEmpty()) uiState.visibleApps
+                        else uiState.visibleApps.filter { it.label.contains(trimmed, ignoreCase = true) }
+                    }
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Select up to $maxAllowed apps (${uiState.dockGridRows}×${uiState.dockGridCols})",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = TextSecondary
+                            )
+                            Text(
+                                text = "$selectedCount / $maxAllowed",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = AccentWhite
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(10.dp))
+                        OutlinedTextField(
+                            value = query,
+                            onValueChange = { query = it },
+                            placeholder = { Text("Filter apps...", color = TextMuted) },
+                            singleLine = true,
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = AccentWhite,
+                                unfocusedBorderColor = HairlineBorder,
+                                focusedTextColor = TextPrimary,
+                                unfocusedTextColor = TextPrimary
+                            ),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                        LazyColumn(
+                            state = listState,
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth(),
+                            contentPadding = PaddingValues(bottom = 28.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            items(filteredApps, key = { it.packageName }) { app ->
+                                val isSelected = app.packageName in activePackages
+                                val canToggle = isSelected || activePackages.size < maxAllowed
+                                Surface(
+                                    onClick = { if (canToggle) onToggleDockApp(app.packageName) },
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = SurfaceDark,
+                                    border = BorderStroke(
+                                        width = if (isSelected) 1.dp else 0.75.dp,
+                                        color = if (isSelected) AccentWhite else HairlineBorder
+                                    )
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        AppIconImage(
+                                            drawable = app.icon,
+                                            contentDescription = app.label,
+                                            size = 30.dp,
+                                            cacheKey = app.packageName
+                                        )
+                                        Spacer(modifier = Modifier.width(12.dp))
+                                        Text(
+                                            text = app.label,
+                                            style = MaterialTheme.typography.bodyLarge,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Checkbox(
+                                            checked = isSelected,
+                                            onCheckedChange = { if (canToggle) onToggleDockApp(app.packageName) }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
                 SettingsSubMenu.APP_DRAWER -> {
                     val drawerPreviewApps = remember(uiState.visibleApps) { uiState.visibleApps.take(3) }
                     LazyColumn(
                         state = listState,
                         modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(bottom = 28.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         item {
@@ -510,171 +991,40 @@ fun SettingsScreen(
                                 onCheckedChange = onToggleShowIcons
                             )
                         }
-                        item {
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = SurfaceDark,
-                                border = BorderStroke(1.dp, HairlineBorder)
-                            ) {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 16.dp, vertical = 12.dp)
-                                ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text(
-                                            text = "App drawer transparency",
-                                            style = MaterialTheme.typography.bodyLarge
-                                        )
-                                        Text(
-                                            text = "${uiState.drawerTransparencyPercent}%",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = AccentWhite
-                                        )
-                                    }
-                                    Text(
-                                        text = "0% solid background · 100% full wallpaper",
-                                        style = MaterialTheme.typography.bodyMedium
-                                    )
-                                    Slider(
-                                        value = uiState.drawerTransparencyPercent.toFloat(),
-                                        onValueChange = { onDrawerTransparencyChange(it.toInt()) },
-                                        valueRange = 0f..100f,
-                                        colors = SliderDefaults.colors(
-                                            thumbColor = AccentWhite,
-                                            activeTrackColor = AccentWhite,
-                                            inactiveTrackColor = HairlineBorder
-                                        )
-                                    )
-                                }
-                            }
-                        }
-                        item {
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = SurfaceDark,
-                                border = BorderStroke(1.dp, HairlineBorder)
-                            ) {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 16.dp, vertical = 12.dp)
-                                ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text(
-                                            text = "Folder background transparency",
-                                            style = MaterialTheme.typography.bodyLarge
-                                        )
-                                        Text(
-                                            text = "${uiState.folderTransparencyPercent}%",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = AccentWhite
-                                        )
-                                    }
-                                    Text(
-                                        text = "0% solid background · 100% transparent",
-                                        style = MaterialTheme.typography.bodyMedium
-                                    )
-                                    Slider(
-                                        value = uiState.folderTransparencyPercent.toFloat(),
-                                        onValueChange = { onFolderTransparencyChange(it.toInt()) },
-                                        valueRange = 0f..100f,
-                                        colors = SliderDefaults.colors(
-                                            thumbColor = AccentWhite,
-                                            activeTrackColor = AccentWhite,
-                                            inactiveTrackColor = HairlineBorder
-                                        )
-                                    )
-                                }
-                            }
-                        }
-                        item {
-                            Surface(
-                                onClick = { showDrawerBgPicker = true },
-                                shape = RoundedCornerShape(12.dp),
-                                color = SurfaceDark,
-                                border = BorderStroke(1.dp, HairlineBorder)
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(text = "Drawer background style", style = MaterialTheme.typography.bodyLarge)
-                                        Text(text = uiState.drawerBackgroundMode.title, style = MaterialTheme.typography.bodyMedium)
-                                    }
-                                    Text(text = "Change", style = MaterialTheme.typography.labelMedium, color = AccentWhite)
-                                }
-                            }
-                        }
                     }
                 }
 
                 SettingsSubMenu.ICON_PACK -> {
-                    val dockPreviewApps = remember(uiState.dockApps, uiState.visibleApps) {
-                        (uiState.dockApps + uiState.visibleApps).distinctBy { it.packageName }.take(4)
-                    }
-                    val homePreviewApps = remember(uiState.pinnedApps, uiState.visibleApps) {
-                        (uiState.pinnedApps + uiState.visibleApps).distinctBy { it.packageName }.take(3)
-                    }
-                    val drawerPreviewApps = remember(uiState.visibleApps) {
-                        uiState.visibleApps.take(3)
-                    }
                     val minimalPreviewApps = remember(uiState.visibleApps) {
                         uiState.visibleApps.take(4)
                     }
                     LazyColumn(
                         state = listState,
                         modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(bottom = 28.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        item { SectionHeader("ICON SIZES") }
-                        item {
-                            IconSizeSliderCard(
-                                title = "Dock icon size",
-                                subtitle = "Live Dock preview",
-                                previewApps = dockPreviewApps,
-                                sizeDp = uiState.dockIconSizeDp,
-                                minDp = 20,
-                                maxDp = 64,
-                                showLabels = false,
-                                dockPillStyle = true,
-                                onSizeChange = onDockIconSizeChange
-                            )
-                        }
-                        item {
-                            IconSizeSliderCard(
-                                title = "Home icon size",
-                                subtitle = "Live Home app preview",
-                                previewApps = homePreviewApps,
-                                sizeDp = uiState.homeIconSizeDp,
-                                minDp = 20,
-                                maxDp = 72,
-                                showLabels = true,
-                                onSizeChange = onHomeIconSizeChange
-                            )
-                        }
-                        item {
-                            IconSizeSliderCard(
-                                title = "App drawer icon size",
-                                subtitle = "Live App Drawer preview",
-                                previewApps = drawerPreviewApps,
-                                sizeDp = uiState.drawerIconSizeDp,
-                                minDp = 20,
-                                maxDp = 72,
-                                showLabels = true,
-                                onSizeChange = onDrawerIconSizeChange
-                            )
+                        item { SectionHeader("PRESETS") }
+                        items(IconPackMode.entries, key = { it.id }) { mode ->
+                            val isSelected = uiState.thirdPartyIconPackPackage == null && mode == uiState.iconPackMode
+                            Surface(
+                                onClick = { onSelectIconPack(mode) },
+                                shape = RoundedCornerShape(12.dp),
+                                color = SurfaceDark,
+                                border = BorderStroke(
+                                    width = 1.dp,
+                                    color = if (isSelected) AccentWhite else HairlineBorder
+                                )
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                                ) {
+                                    Text(text = mode.title, style = MaterialTheme.typography.bodyLarge)
+                                    Text(text = mode.subtitle, style = MaterialTheme.typography.bodyMedium)
+                                }
+                            }
                         }
 
                         item { SectionHeader("CUSTOMIZE MINIMAL PACK") }
@@ -744,32 +1094,6 @@ fun SettingsScreen(
 
                         item {
                             Spacer(modifier = Modifier.height(4.dp))
-                            SectionHeader("PRESETS")
-                        }
-                        items(IconPackMode.entries, key = { it.id }) { mode ->
-                            val isSelected = uiState.thirdPartyIconPackPackage == null && mode == uiState.iconPackMode
-                            Surface(
-                                onClick = { onSelectIconPack(mode) },
-                                shape = RoundedCornerShape(12.dp),
-                                color = SurfaceDark,
-                                border = BorderStroke(
-                                    width = 1.dp,
-                                    color = if (isSelected) AccentWhite else HairlineBorder
-                                )
-                            ) {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 16.dp, vertical = 12.dp)
-                                ) {
-                                    Text(text = mode.title, style = MaterialTheme.typography.bodyLarge)
-                                    Text(text = mode.subtitle, style = MaterialTheme.typography.bodyMedium)
-                                }
-                            }
-                        }
-
-                        item {
-                            Spacer(modifier = Modifier.height(4.dp))
                             SectionHeader("THIRD-PARTY ICON PACKS")
                         }
                         if (uiState.installedIconPacks.isEmpty()) {
@@ -819,23 +1143,15 @@ fun SettingsScreen(
                 }
 
                 SettingsSubMenu.HOME_SCREEN -> {
-                    val currentWallpaper = LauncherWallpaper.fromId(uiState.wallpaperId)
                     val homePreviewApps = remember(uiState.pinnedApps, uiState.visibleApps) {
                         (uiState.pinnedApps + uiState.visibleApps).distinctBy { it.packageName }.take(3)
                     }
                     LazyColumn(
                         state = listState,
                         modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(bottom = 28.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        item {
-                            SubMenuCard(
-                                icon = Icons.Outlined.Wallpaper,
-                                title = "Wallpaper",
-                                subtitle = currentWallpaper.title,
-                                onClick = { showWallpaperPicker = true }
-                            )
-                        }
                         item {
                             GridDimensionInputCard(
                                 title = "Home grid dimensions",
@@ -891,24 +1207,6 @@ fun SettingsScreen(
                                 onCheckedChange = onToggleAutoAddNewApps
                             )
                         }
-                        item {
-                            SettingToggleCard(
-                                title = "Show Dock on Home",
-                                subtitle = "Display up to ${uiState.maxDockApps} quick apps at the bottom of Home",
-                                checked = uiState.showDock,
-                                onCheckedChange = onToggleShowDock
-                            )
-                        }
-                        item {
-                            SubMenuCard(
-                                icon = Icons.Outlined.Settings,
-                                title = "All Launcher Settings",
-                                subtitle = "Dock, App Drawer, Icon Pack, Gestures & System",
-                                onClick = {
-                                    onSubMenuChange(SettingsSubMenu.ROOT)
-                                }
-                            )
-                        }
                     }
                 }
 
@@ -921,6 +1219,7 @@ fun SettingsScreen(
                     LazyColumn(
                         state = listState,
                         modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(bottom = 28.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         item { SectionHeader("ACTIONS") }
@@ -970,7 +1269,7 @@ fun SettingsScreen(
                         }
                         items(sortedCategories, key = { it.id }) { category ->
                             Surface(
-                                onClick = { categoryForManualSort = category },
+                                onClick = { onOpenCategoryAppsEditor(category.id) },
                                 shape = RoundedCornerShape(12.dp),
                                 color = SurfaceDark,
                                 border = BorderStroke(1.dp, HairlineBorder)
@@ -1021,35 +1320,222 @@ fun SettingsScreen(
                     }
                 }
 
+                SettingsSubMenu.CATEGORY_APPS -> {
+                    val cat = editingCategory
+                    if (cat != null) {
+                        val initialSelected = remember(cat.id, uiState.assignments) {
+                            uiState.appsForCategory(cat.id).map { it.packageName }.toSet()
+                        }
+                        var selectedPackages by remember(cat.id) { mutableStateOf(initialSelected) }
+                        var search by remember { mutableStateOf("") }
+                        val categoryNamesById = remember(uiState.categories) {
+                            uiState.categories.associate { it.id to it.name }
+                        }
+                        val filteredApps = remember(uiState.visibleApps, search) {
+                            val q = search.trim()
+                            if (q.isEmpty()) uiState.visibleApps
+                            else uiState.visibleApps.filter { it.label.contains(q, ignoreCase = true) }
+                        }
+                        Column(modifier = Modifier.fillMaxSize()) {
+                            OutlinedTextField(
+                                value = search,
+                                onValueChange = { search = it },
+                                placeholder = { Text("Filter apps...", color = TextMuted) },
+                                singleLine = true,
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = AccentWhite,
+                                    unfocusedBorderColor = HairlineBorder,
+                                    focusedTextColor = TextPrimary,
+                                    unfocusedTextColor = TextPrimary
+                                ),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "${selectedPackages.size} selected",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = TextMuted
+                                )
+                                Row {
+                                    TextButton(
+                                        onClick = {
+                                            selectedPackages = selectedPackages + filteredApps.map { it.packageName }
+                                        }
+                                    ) {
+                                        Text("Select all", color = AccentWhite)
+                                    }
+                                    TextButton(
+                                        onClick = {
+                                            selectedPackages = selectedPackages - filteredApps.map { it.packageName }.toSet()
+                                        }
+                                    ) {
+                                        Text("Clear", color = TextMuted)
+                                    }
+                                    TextButton(
+                                        onClick = {
+                                            onAssignAppsToCategory(selectedPackages, cat.id)
+                                            onSubMenuChange(SettingsSubMenu.CATEGORIES)
+                                        }
+                                    ) {
+                                        Text("Save", color = AccentWhite)
+                                    }
+                                }
+                            }
+                            LazyColumn(
+                                state = listState,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxWidth(),
+                                contentPadding = PaddingValues(bottom = 28.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                items(filteredApps, key = { it.packageName }) { app ->
+                                    val checked = app.packageName in selectedPackages
+                                    val currentFolder = categoryNamesById[uiState.assignments[app.packageName]] ?: "Uncategorized"
+                                    Surface(
+                                        onClick = {
+                                            selectedPackages = if (checked) {
+                                                selectedPackages - app.packageName
+                                            } else {
+                                                selectedPackages + app.packageName
+                                            }
+                                        },
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = SurfaceDark,
+                                        border = BorderStroke(
+                                            width = if (checked) 1.dp else 0.75.dp,
+                                            color = if (checked) AccentWhite else HairlineBorder
+                                        )
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Checkbox(
+                                                checked = checked,
+                                                onCheckedChange = { isChecked ->
+                                                    selectedPackages = if (isChecked) {
+                                                        selectedPackages + app.packageName
+                                                    } else {
+                                                        selectedPackages - app.packageName
+                                                    }
+                                                }
+                                            )
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            AppIconImage(
+                                                drawable = app.icon,
+                                                contentDescription = app.label,
+                                                size = 28.dp,
+                                                cacheKey = app.packageName
+                                            )
+                                            Spacer(modifier = Modifier.width(10.dp))
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(text = app.label, style = MaterialTheme.typography.bodyLarge, maxLines = 1)
+                                                Text(text = currentFolder, style = MaterialTheme.typography.labelMedium, color = TextMuted, maxLines = 1)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
                 SettingsSubMenu.GESTURES -> {
                     LazyColumn(
                         state = listState,
                         modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(bottom = 28.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         item {
                             GestureRow("Swipe Up", uiState.swipeUpAction) {
-                                gestureSlotToEdit = "swipe_up" to "Swipe Up"
+                                onOpenGestureActionEditor("swipe_up", "Swipe Up")
                             }
                         }
                         item {
                             GestureRow("Swipe Down", uiState.swipeDownAction) {
-                                gestureSlotToEdit = "swipe_down" to "Swipe Down"
+                                onOpenGestureActionEditor("swipe_down", "Swipe Down")
                             }
                         }
                         item {
                             GestureRow("Double Tap", uiState.doubleTapAction) {
-                                gestureSlotToEdit = "double_tap" to "Double Tap"
+                                onOpenGestureActionEditor("double_tap", "Double Tap")
                             }
                         }
                         item {
                             GestureRow("Pinch In", uiState.pinchInAction) {
-                                gestureSlotToEdit = "pinch_in" to "Pinch In"
+                                onOpenGestureActionEditor("pinch_in", "Pinch In")
                             }
                         }
                         item {
                             GestureRow("Pinch Out", uiState.pinchOutAction) {
-                                gestureSlotToEdit = "pinch_out" to "Pinch Out"
+                                onOpenGestureActionEditor("pinch_out", "Pinch Out")
+                            }
+                        }
+                    }
+                }
+
+                SettingsSubMenu.GESTURE_ACTION -> {
+                    val slot = editingGestureSlot
+                    if (slot != null) {
+                        val (slotKey, _) = slot
+                        val currentAction = when (slotKey) {
+                            "swipe_up" -> uiState.swipeUpAction
+                            "swipe_down" -> uiState.swipeDownAction
+                            "double_tap" -> uiState.doubleTapAction
+                            "pinch_in" -> uiState.pinchInAction
+                            "pinch_out" -> uiState.pinchOutAction
+                            else -> GestureAction.NONE
+                        }
+                        LazyColumn(
+                            state = listState,
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(bottom = 28.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            items(GestureAction.entries, key = { it.id }) { action ->
+                                val isSelected = action == currentAction
+                                Surface(
+                                    onClick = {
+                                        onSetGestureAction(slotKey, action)
+                                        onSubMenuChange(SettingsSubMenu.GESTURES)
+                                    },
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = SurfaceDark,
+                                    border = BorderStroke(
+                                        width = if (isSelected) 1.5.dp else 1.dp,
+                                        color = if (isSelected) AccentWhite else HairlineBorder
+                                    )
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = action.label,
+                                            style = MaterialTheme.typography.bodyLarge,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        if (isSelected) {
+                                            Icon(
+                                                imageVector = Icons.Outlined.Check,
+                                                contentDescription = "Selected",
+                                                tint = AccentWhite,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -1071,6 +1557,7 @@ fun SettingsScreen(
                         LazyColumn(
                             state = listState,
                             modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(bottom = 28.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             items(hiddenApps, key = { it.packageName }) { app ->
@@ -1104,6 +1591,7 @@ fun SettingsScreen(
                     LazyColumn(
                         state = listState,
                         modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(bottom = 28.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         item { SectionHeader("UPDATES (GITHUB)") }
@@ -1311,68 +1799,6 @@ fun SettingsScreen(
             }
         )
     }
-
-    if (showWallpaperPicker) {
-        WallpaperPickerDialog(
-            selectedId = uiState.wallpaperId,
-            wallpaperRevision = uiState.wallpaperRevision,
-            onDismiss = { showWallpaperPicker = false },
-            onSelectWallpaper = onSelectWallpaper,
-            onPickCustomWallpaperImage = onPickCustomWallpaperImage,
-            onOpenSystemWallpaperPicker = onOpenSystemWallpaperPicker
-        )
-    }
-
-    if (showDrawerBgPicker) {
-        DrawerBackgroundPickerDialog(
-            selected = uiState.drawerBackgroundMode,
-            onDismiss = { showDrawerBgPicker = false },
-            onSelect = { mode ->
-                onSelectDrawerBackgroundMode(mode)
-                showDrawerBgPicker = false
-            }
-        )
-    }
-
-    categoryForManualSort?.let { category ->
-        ManualCategoryAppsDialog(
-            category = category,
-            uiState = uiState,
-            onDismiss = { categoryForManualSort = null },
-            onSave = { selectedPackages ->
-                onAssignAppsToCategory(selectedPackages, category.id)
-                categoryForManualSort = null
-            }
-        )
-    }
-
-    if (showDockAppsPicker) {
-        DockAppsPickerDialog(
-            uiState = uiState,
-            onToggleDockApp = onToggleDockApp,
-            onDismiss = { showDockAppsPicker = false }
-        )
-    }
-
-    gestureSlotToEdit?.let { (slotKey, slotLabel) ->
-        val currentAction = when (slotKey) {
-            "swipe_up" -> uiState.swipeUpAction
-            "swipe_down" -> uiState.swipeDownAction
-            "double_tap" -> uiState.doubleTapAction
-            "pinch_in" -> uiState.pinchInAction
-            "pinch_out" -> uiState.pinchOutAction
-            else -> GestureAction.NONE
-        }
-        GesturePickerDialog(
-            title = slotLabel,
-            selected = currentAction,
-            onDismiss = { gestureSlotToEdit = null },
-            onSelect = { action ->
-                onSetGestureAction(slotKey, action)
-                gestureSlotToEdit = null
-            }
-        )
-    }
 }
 
 @Composable
@@ -1523,59 +1949,6 @@ private fun IconSizeSliderCard(
 }
 
 @Composable
-private fun DockAppsPickerDialog(
-    uiState: LauncherUiState,
-    onToggleDockApp: (String) -> Unit,
-    onDismiss: () -> Unit
-) {
-    val maxAllowed = uiState.maxDockApps
-    val activePackages = uiState.dockPackages.take(maxAllowed)
-    val selectedCount = uiState.dockApps.size
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = SurfaceDark,
-        title = { Text("Dock Apps ($selectedCount / $maxAllowed)") },
-        text = {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                items(uiState.visibleApps, key = { it.packageName }) { app ->
-                    val isSelected = app.packageName in activePackages
-                    val canToggle = isSelected || activePackages.size < maxAllowed
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable(enabled = canToggle) { onToggleDockApp(app.packageName) }
-                            .padding(vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        AppIconImage(
-                            drawable = app.icon,
-                            contentDescription = app.label,
-                            size = 28.dp,
-                            cacheKey = app.packageName
-                        )
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Text(
-                            text = app.label,
-                            style = MaterialTheme.typography.bodyLarge,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Checkbox(
-                            checked = isSelected,
-                            onCheckedChange = { if (canToggle) onToggleDockApp(app.packageName) }
-                        )
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Done", color = AccentWhite)
-            }
-        }
-    )
-}
-
-@Composable
 private fun SubMenuCard(
     icon: ImageVector,
     title: String,
@@ -1686,231 +2059,6 @@ private fun GestureRow(
             )
         }
     }
-}
-
-@Composable
-private fun DrawerBackgroundPickerDialog(
-    selected: DrawerBackgroundMode,
-    onDismiss: () -> Unit,
-    onSelect: (DrawerBackgroundMode) -> Unit
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = SurfaceDark,
-        title = { Text("Drawer Background") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                DrawerBackgroundMode.entries.forEach { mode ->
-                    val isSelected = mode == selected
-                    Surface(
-                        onClick = { onSelect(mode) },
-                        shape = RoundedCornerShape(10.dp),
-                        color = PureBlack,
-                        border = BorderStroke(
-                            width = 1.dp,
-                            color = if (isSelected) AccentWhite else HairlineBorder
-                        )
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 12.dp)
-                        ) {
-                            Text(text = mode.title, style = MaterialTheme.typography.bodyLarge)
-                            Text(text = mode.subtitle, style = MaterialTheme.typography.labelMedium, color = TextMuted)
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Close", color = TextSecondary)
-            }
-        }
-    )
-}
-
-@Composable
-private fun ManualCategoryAppsDialog(
-    category: AppCategory,
-    uiState: LauncherUiState,
-    onDismiss: () -> Unit,
-    onSave: (Set<String>) -> Unit
-) {
-    val initialSelected = remember(category.id, uiState.assignments) {
-        uiState.appsForCategory(category.id).map { it.packageName }.toSet()
-    }
-    var selectedPackages by remember(category.id) { mutableStateOf(initialSelected) }
-    var search by remember { mutableStateOf("") }
-
-    val categoryNamesById = remember(uiState.categories) {
-        uiState.categories.associate { it.id to it.name }
-    }
-    val filteredApps = remember(uiState.visibleApps, search) {
-        val q = search.trim()
-        if (q.isEmpty()) uiState.visibleApps
-        else uiState.visibleApps.filter { it.label.contains(q, ignoreCase = true) }
-    }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = SurfaceDark,
-        title = { Text("Sort Apps · ${category.name}") },
-        text = {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                OutlinedTextField(
-                    value = search,
-                    onValueChange = { search = it },
-                    placeholder = { Text("Filter apps...", color = TextMuted) },
-                    singleLine = true,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = AccentWhite,
-                        unfocusedBorderColor = HairlineBorder,
-                        focusedTextColor = TextPrimary,
-                        unfocusedTextColor = TextPrimary
-                    ),
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(modifier = Modifier.height(6.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "${selectedPackages.size} selected",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = TextMuted
-                    )
-                    Row {
-                        TextButton(
-                            onClick = {
-                                selectedPackages = selectedPackages + filteredApps.map { it.packageName }
-                            }
-                        ) {
-                            Text("Select all", color = AccentWhite)
-                        }
-                        TextButton(
-                            onClick = {
-                                selectedPackages = selectedPackages - filteredApps.map { it.packageName }.toSet()
-                            }
-                        ) {
-                            Text("Clear", color = TextMuted)
-                        }
-                    }
-                }
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(340.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    items(filteredApps, key = { it.packageName }) { app ->
-                        val checked = app.packageName in selectedPackages
-                        val currentFolder = categoryNamesById[uiState.assignments[app.packageName]] ?: "Uncategorized"
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    selectedPackages = if (checked) {
-                                        selectedPackages - app.packageName
-                                    } else {
-                                        selectedPackages + app.packageName
-                                    }
-                                }
-                                .padding(vertical = 6.dp, horizontal = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Checkbox(
-                                checked = checked,
-                                onCheckedChange = { isChecked ->
-                                    selectedPackages = if (isChecked) {
-                                        selectedPackages + app.packageName
-                                    } else {
-                                        selectedPackages - app.packageName
-                                    }
-                                }
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            AppIconImage(
-                                drawable = app.icon,
-                                contentDescription = app.label,
-                                size = 28.dp,
-                                cacheKey = app.packageName
-                            )
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(text = app.label, style = MaterialTheme.typography.bodyLarge, maxLines = 1)
-                                Text(text = currentFolder, style = MaterialTheme.typography.labelMedium, color = TextMuted, maxLines = 1)
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = { onSave(selectedPackages) }) {
-                Text("Save (${selectedPackages.size})", color = AccentWhite)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Cancel", color = TextMuted)
-            }
-        }
-    )
-}
-
-@Composable
-private fun GesturePickerDialog(
-    title: String,
-    selected: GestureAction,
-    onDismiss: () -> Unit,
-    onSelect: (GestureAction) -> Unit
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = SurfaceDark,
-        title = { Text(title) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                GestureAction.entries.forEach { action ->
-                    val isSelected = action == selected
-                    Surface(
-                        onClick = { onSelect(action) },
-                        shape = RoundedCornerShape(10.dp),
-                        color = PureBlack,
-                        border = BorderStroke(
-                            width = 1.dp,
-                            color = if (isSelected) AccentWhite else HairlineBorder
-                        )
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = action.label,
-                                style = MaterialTheme.typography.bodyLarge,
-                                modifier = Modifier.weight(1f)
-                            )
-                            if (isSelected) {
-                                Text("Active", style = MaterialTheme.typography.labelMedium, color = AccentWhite)
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Close", color = TextSecondary)
-            }
-        }
-    )
 }
 
 @Composable

@@ -75,6 +75,8 @@ class SettingsActivity : ComponentActivity() {
             MinimalLauncherTheme {
                 val uiState by controller.uiState.collectAsState()
                 val activeSubMenu by controller.activeSettingsSubMenu.collectAsState()
+                val editingCategoryId by controller.editingCategoryId.collectAsState()
+                val editingGestureSlot by controller.editingGestureSlot.collectAsState()
 
                 CompositionLocalProvider(
                     LocalIconPackStyle provides IconPackStyle(
@@ -86,8 +88,12 @@ class SettingsActivity : ComponentActivity() {
                     SettingsScreen(
                         uiState = uiState,
                         activeSubMenu = activeSubMenu,
+                        editingCategoryId = editingCategoryId,
+                        editingGestureSlot = editingGestureSlot,
                         getScrollPosition = controller::getSettingsScrollPosition,
                         onSubMenuChange = controller::setActiveSettingsSubMenu,
+                        onOpenCategoryAppsEditor = controller::openCategoryAppsEditor,
+                        onOpenGestureActionEditor = controller::openGestureActionEditor,
                         onScrollPositionChange = controller::updateSettingsScrollPosition,
                         onBack = { returnToLauncher() },
                         onAddWidgetToHome = {
