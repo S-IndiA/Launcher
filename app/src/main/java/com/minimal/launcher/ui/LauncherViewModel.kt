@@ -6,6 +6,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.minimal.launcher.data.AppCategorizer
 import com.minimal.launcher.data.AppCategory
+import com.minimal.launcher.data.AppDrawerStyle
 import com.minimal.launcher.data.AppRepository
 import com.minimal.launcher.data.AppUpdater
 import com.minimal.launcher.data.DefaultCategories
@@ -44,6 +45,11 @@ sealed interface UpdateUiStatus {
     data object NeedsInstallPermission : UpdateUiStatus
     data class Error(val message: String) : UpdateUiStatus
 }
+
+data class TabCategoryGroup(
+    val category: AppCategory,
+    val apps: List<InstalledApp>
+)
 
 data class LauncherUiState(
     val isLoading: Boolean = true,
@@ -88,8 +94,9 @@ data class LauncherUiState(
     val homeFreeMode: Boolean = true,
     val homeAppPositions: Map<String, HomeAppPosition> = emptyMap(),
     val homeFolders: List<HomeFolderItem> = emptyList(),
+    val drawerStyle: AppDrawerStyle = AppDrawerStyle.VERTICAL_GRID,
     val useDrawerFolders: Boolean = false,
-    val currentVersionName: String = "0.0.27-beta",
+    val currentVersionName: String = "0.0.28-beta",
     val updateStatus: UpdateUiStatus = UpdateUiStatus.Idle,
     val isDefaultLauncher: Boolean = false,
     val searchQuery: String = "",
@@ -130,6 +137,53 @@ data class LauncherUiState(
 
     fun appsForCategory(categoryId: String): List<InstalledApp> =
         visibleApps.filter { assignments[it.packageName] == categoryId }
+
+    fun tabCategoryGroups(): List<TabCategoryGroup> {
+        val apps = visibleApps.sortedBy { it.label.lowercase() }
+        if (apps.isEmpty()) return emptyList()
+
+        val baseCategories = categories.ifEmpty { DefaultCategories.initial }
+        val byId = baseCategories.associateBy { it.id }
+        val otherCategory = byId["other"] ?: AppCategory(
+            id = "other",
+            name = "Other",
+            description = "Apps that don't fit another category"
+        )
+        val effectiveCategories = if ("other" in byId) baseCategories else baseCategories + otherCategory
+        val validCategoryIds = effectiveCategories.map { it.id }.toSet()
+        val nonOtherIds = validCategoryIds - "other"
+
+        val grouped = LinkedHashMap<String, MutableList<InstalledApp>>()
+        effectiveCategories.forEach { cat -> grouped[cat.id] = mutableListOf() }
+
+        for (app in apps) {
+            val explicitId = assignments[app.packageName]?.takeIf { it in validCategoryIds }
+            val targetId = explicitId ?: AppCategorizer.suggestCategoryId(
+                packageName = app.packageName,
+                label = app.label,
+                androidCategory = app.androidCategory,
+                availableCategoryIds = nonOtherIds
+            ) ?: "other"
+            grouped.getOrPut(targetId) { mutableListOf() }.add(app)
+        }
+
+        val nonEmpty = effectiveCategories.mapNotNull { category ->
+            val list = grouped[category.id].orEmpty()
+            if (list.isEmpty()) null else TabCategoryGroup(category = category, apps = list)
+        }
+
+        return when (folderSortMode) {
+            FolderSortMode.ALPHABETICAL -> nonEmpty.sortedWith(
+                compareBy<TabCategoryGroup> { it.category.id == "other" }
+                    .thenBy { it.category.name.lowercase() }
+            )
+            FolderSortMode.MOST_APPS -> nonEmpty.sortedWith(
+                compareBy<TabCategoryGroup> { it.category.id == "other" }
+                    .thenByDescending { it.apps.size }
+                    .thenBy { it.category.name.lowercase() }
+            )
+        }
+    }
 
     fun appsForHomePage(pageIndex: Int): List<InstalledApp> {
         val packagesInFolders = homeFolders.flatMap { it.packages }.toSet()
@@ -228,6 +282,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     homeFreeMode = saved.homeFreeMode,
                     homeAppPositions = saved.homeAppPositions,
                     homeFolders = saved.homeFolders,
+                    drawerStyle = saved.drawerStyle,
                     useDrawerFolders = saved.useDrawerFolders,
                     currentVersionName = updater.currentVersionName(),
                     isDefaultLauncher = isDefault
@@ -400,10 +455,16 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             for (pkg in packageNames) {
                 updatedAssignments[pkg] = newCategory.id
             }
+            val nextStyle = if (state.drawerStyle == AppDrawerStyle.TAB) {
+                AppDrawerStyle.TAB
+            } else {
+                AppDrawerStyle.FOLDERS
+            }
             state.copy(
                 categories = sortedCategories,
                 assignments = updatedAssignments,
-                useDrawerFolders = true,
+                drawerStyle = nextStyle,
+                useDrawerFolders = nextStyle == AppDrawerStyle.FOLDERS,
                 hiddenPackages = state.hiddenPackages - packageNames
             )
         }
@@ -783,14 +844,17 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         persistCurrentState()
     }
 
-    fun setUseDrawerFolders(enabled: Boolean) {
+    fun setDrawerStyle(style: AppDrawerStyle) {
         val current = _uiState.value
-        val shouldRestoreDefaultCategories = enabled && current.categories.isEmpty()
-        val needsAutoSort = enabled && (shouldRestoreDefaultCategories || current.assignments.values.none { it != "other" })
+        val shouldRestoreDefaultCategories = style.usesCategories && current.categories.isEmpty()
+        val needsAutoSort = style == AppDrawerStyle.FOLDERS &&
+            (shouldRestoreDefaultCategories || current.assignments.values.none { it != "other" })
         _uiState.update {
             it.copy(
                 categories = if (shouldRestoreDefaultCategories) DefaultCategories.initial else it.categories,
-                useDrawerFolders = enabled
+                drawerStyle = style,
+                useDrawerFolders = style == AppDrawerStyle.FOLDERS,
+                expandedCategoryId = null
             )
         }
         if (needsAutoSort) {
@@ -1222,7 +1286,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             homeFreeMode = s.homeFreeMode,
             homeAppPositions = s.homeAppPositions,
             homeFolders = s.homeFolders,
-            useDrawerFolders = s.useDrawerFolders
+            drawerStyle = s.drawerStyle,
+            useDrawerFolders = s.drawerStyle == AppDrawerStyle.FOLDERS
         )
         viewModelScope.launch(Dispatchers.IO) {
             storage.save(data)

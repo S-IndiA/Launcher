@@ -49,6 +49,8 @@ class LauncherStorage(context: Context) {
         val homeAppPositions = parseHomeAppPositions(prefs.getString(KEY_HOME_APP_POSITIONS, null))
         val homeFolders = parseHomeFolders(prefs.getString(KEY_HOME_FOLDERS, null))
         val useDrawerFolders = prefs.getBoolean(KEY_USE_DRAWER_FOLDERS, false)
+        val drawerStyle = prefs.getString(KEY_APP_DRAWER_STYLE, null)?.let { AppDrawerStyle.fromId(it) }
+            ?: if (useDrawerFolders) AppDrawerStyle.FOLDERS else AppDrawerStyle.VERTICAL_GRID
 
         val categories = if (prefs.contains(KEY_CATEGORIES)) {
             parseCategories(prefs.getString(KEY_CATEGORIES, null))
@@ -100,7 +102,8 @@ class LauncherStorage(context: Context) {
             homeFreeMode = homeFreeMode,
             homeAppPositions = homeAppPositions,
             homeFolders = homeFolders,
-            useDrawerFolders = useDrawerFolders
+            drawerStyle = drawerStyle,
+            useDrawerFolders = drawerStyle == AppDrawerStyle.FOLDERS
         )
     }
 
@@ -139,7 +142,8 @@ class LauncherStorage(context: Context) {
             .putBoolean(KEY_HOME_FREE_MODE, state.homeFreeMode)
             .putString(KEY_HOME_APP_POSITIONS, serializeHomeAppPositions(state.homeAppPositions))
             .putString(KEY_HOME_FOLDERS, serializeHomeFolders(state.homeFolders))
-            .putBoolean(KEY_USE_DRAWER_FOLDERS, state.useDrawerFolders)
+            .putString(KEY_APP_DRAWER_STYLE, state.drawerStyle.id)
+            .putBoolean(KEY_USE_DRAWER_FOLDERS, state.drawerStyle == AppDrawerStyle.FOLDERS)
             .putString(KEY_CATEGORIES, serializeCategories(state.categories))
             .putString(KEY_ASSIGNMENTS, serializeStringMap(state.assignments))
             .putString(KEY_PINNED, serializeStringList(state.pinnedPackages))
@@ -439,6 +443,7 @@ class LauncherStorage(context: Context) {
         private const val KEY_HOME_FREE_MODE = "home_free_mode"
         private const val KEY_HOME_APP_POSITIONS = "home_app_positions"
         private const val KEY_HOME_FOLDERS = "home_folders"
+        private const val KEY_APP_DRAWER_STYLE = "app_drawer_style"
         private const val KEY_USE_DRAWER_FOLDERS = "use_drawer_folders"
         private const val KEY_LAST_NOTIFIED_VERSION = "last_notified_version"
         private const val KEY_KNOWN_PACKAGES = "known_installed_packages"

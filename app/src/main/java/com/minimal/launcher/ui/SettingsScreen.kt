@@ -59,6 +59,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import com.minimal.launcher.data.AppCategory
+import com.minimal.launcher.data.AppDrawerStyle
 import com.minimal.launcher.data.DrawerBackgroundMode
 import com.minimal.launcher.data.FolderSortMode
 import com.minimal.launcher.data.GestureAction
@@ -100,7 +101,7 @@ fun SettingsScreen(
     onBack: () -> Unit,
     onAddWidgetToHome: () -> Unit = {},
     onToggleShowIcons: (Boolean) -> Unit,
-    onToggleUseDrawerFolders: (Boolean) -> Unit,
+    onSelectDrawerStyle: (AppDrawerStyle) -> Unit,
     onToggleBottomAlignedApps: (Boolean) -> Unit,
     onDrawerTransparencyChange: (Int) -> Unit,
     onFolderTransparencyChange: (Int) -> Unit,
@@ -251,7 +252,7 @@ fun SettingsScreen(
                             SubMenuCard(
                                 icon = Icons.Outlined.Palette,
                                 title = "App Drawer",
-                                subtitle = "${if (uiState.useDrawerFolders) "Dynamic Folders" else "Normal"} · Drawer ${uiState.drawerTransparencyPercent}% · Folders ${uiState.folderTransparencyPercent}%",
+                                subtitle = "${uiState.drawerStyle.title} · Drawer ${uiState.drawerTransparencyPercent}% · Folders ${uiState.folderTransparencyPercent}%",
                                 onClick = { activeSubMenu = SettingsSubMenu.APP_DRAWER }
                             )
                         }
@@ -383,35 +384,38 @@ fun SettingsScreen(
                                         .fillMaxWidth()
                                         .padding(horizontal = 16.dp, vertical = 14.dp)
                                 ) {
-                                    Text(text = "App drawer mode", style = MaterialTheme.typography.bodyLarge)
+                                    Text(text = "App drawer style", style = MaterialTheme.typography.bodyLarge)
                                     Text(
-                                        text = if (uiState.useDrawerFolders) {
-                                            "Mode 2: Dynamic folders on top, remaining apps freely below"
-                                        } else {
-                                            "Mode 1 (Default): Normal alphabetical grid, no folders"
-                                        },
+                                        text = uiState.drawerStyle.subtitle,
                                         style = MaterialTheme.typography.bodyMedium
                                     )
                                     Spacer(modifier = Modifier.height(10.dp))
-                                    Row(
+                                    Column(
                                         modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
-                                        listOf(false to "Normal", true to "Dynamic Folders").forEach { (isFolders, label) ->
-                                            val selected = uiState.useDrawerFolders == isFolders
-                                            Surface(
-                                                onClick = { onToggleUseDrawerFolders(isFolders) },
-                                                shape = RoundedCornerShape(8.dp),
-                                                color = if (selected) AccentWhite else PureBlack,
-                                                border = BorderStroke(1.dp, HairlineBorder),
-                                                modifier = Modifier.weight(1f)
+                                        AppDrawerStyle.entries.chunked(2).forEach { rowStyles ->
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                                             ) {
-                                                Text(
-                                                    text = label,
-                                                    style = MaterialTheme.typography.labelMedium,
-                                                    color = if (selected) PureBlack else TextPrimary,
-                                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
-                                                )
+                                                rowStyles.forEach { style ->
+                                                    val selected = uiState.drawerStyle == style
+                                                    Surface(
+                                                        onClick = { onSelectDrawerStyle(style) },
+                                                        shape = RoundedCornerShape(8.dp),
+                                                        color = if (selected) AccentWhite else PureBlack,
+                                                        border = BorderStroke(1.dp, HairlineBorder),
+                                                        modifier = Modifier.weight(1f)
+                                                    ) {
+                                                        Text(
+                                                            text = style.title,
+                                                            style = MaterialTheme.typography.labelMedium,
+                                                            color = if (selected) PureBlack else TextPrimary,
+                                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp)
+                                                        )
+                                                    }
+                                                }
                                             }
                                         }
                                     }
@@ -815,7 +819,7 @@ fun SettingsScreen(
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text("Folder sort order", style = MaterialTheme.typography.bodyLarge)
                                         Text(
-                                            text = "Order folders in the App Drawer",
+                                            text = "Order folders and category tabs in the App Drawer",
                                             style = MaterialTheme.typography.bodyMedium
                                         )
                                     }

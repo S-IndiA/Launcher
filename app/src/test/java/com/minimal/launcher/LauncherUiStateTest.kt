@@ -2,7 +2,9 @@ package com.minimal.launcher.ui
 
 import android.content.pm.ApplicationInfo
 import com.minimal.launcher.data.AppCategory
+import com.minimal.launcher.data.AppDrawerStyle
 import com.minimal.launcher.data.DefaultCategories
+import com.minimal.launcher.data.FolderSortMode
 import com.minimal.launcher.data.HomeAppPosition
 import com.minimal.launcher.data.HomeFolderItem
 import com.minimal.launcher.data.HomeWidgetItem
@@ -280,5 +282,35 @@ class LauncherUiStateTest {
         assertEquals(1, updated.homeAppPages["pkg.overflow"])
         val overflowPos = updated.homeAppPositions["pkg.overflow"]!!
         assertEquals(3 to 4, fractionToGridCol(overflowPos.xFraction) to fractionToGridRow(overflowPos.yFraction))
+    }
+
+    @Test
+    fun `AppDrawerStyle fromId maps all four styles and falls back to VERTICAL_GRID`() {
+        assertEquals(AppDrawerStyle.HORIZONTAL_GRID, AppDrawerStyle.fromId("horizontal_grid"))
+        assertEquals(AppDrawerStyle.VERTICAL_GRID, AppDrawerStyle.fromId("vertical_grid"))
+        assertEquals(AppDrawerStyle.FOLDERS, AppDrawerStyle.fromId("folders"))
+        assertEquals(AppDrawerStyle.TAB, AppDrawerStyle.fromId("tab"))
+        assertEquals(AppDrawerStyle.VERTICAL_GRID, AppDrawerStyle.fromId(null))
+        assertEquals(AppDrawerStyle.VERTICAL_GRID, AppDrawerStyle.fromId("unknown"))
+    }
+
+    @Test
+    fun `tabCategoryGroups classifies apps automatically with Other fallback and honors overrides`() {
+        val mysteryApp = InstalledApp("com.mystery.widget", "Main", "Mystery", ApplicationInfo.CATEGORY_UNDEFINED, false)
+        val state = LauncherUiState(
+            isLoading = false,
+            setupCompleted = true,
+            categories = DefaultCategories.initial,
+            installedApps = listOf(bankApp, shopApp, newApp, mysteryApp, hiddenBloat),
+            assignments = mapOf(shopApp.packageName to "banking"),
+            hiddenPackages = setOf(hiddenBloat.packageName),
+            folderSortMode = FolderSortMode.MOST_APPS
+        )
+
+        val groups = state.tabCategoryGroups()
+        assertEquals(listOf("banking", "productivity", "other"), groups.map { it.category.id })
+        assertEquals(listOf(shopApp, bankApp), groups[0].apps)
+        assertEquals(listOf(newApp), groups[1].apps)
+        assertEquals(listOf(mysteryApp), groups[2].apps)
     }
 }

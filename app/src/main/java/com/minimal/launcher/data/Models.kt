@@ -76,6 +76,28 @@ enum class GestureAction(val id: String, val label: String) {
 }
 
 /**
+ * Layout and organization styles for the App Drawer.
+ */
+enum class AppDrawerStyle(
+    val id: String,
+    val title: String,
+    val subtitle: String
+) {
+    HORIZONTAL_GRID("horizontal_grid", "Horizontal Grid", "Paged alphabetical app grid"),
+    VERTICAL_GRID("vertical_grid", "Vertical Grid", "Continuous alphabetical app grid"),
+    FOLDERS("folders", "Folders", "Category folders on top, remaining apps below"),
+    TAB("tab", "Tab", "Categorized pages with an icon tab rail");
+
+    val usesCategories: Boolean
+        get() = this == FOLDERS || this == TAB
+
+    companion object {
+        fun fromId(id: String?): AppDrawerStyle =
+            entries.firstOrNull { it.id == id } ?: VERTICAL_GRID
+    }
+}
+
+/**
  * Folder ordering options in the App Drawer.
  */
 enum class FolderSortMode(val id: String, val title: String) {
@@ -162,5 +184,6 @@ data class LauncherStateData(
     val homeFreeMode: Boolean = true,
     val homeAppPositions: Map<String, HomeAppPosition> = emptyMap(),
     val homeFolders: List<HomeFolderItem> = emptyList(),
+    val drawerStyle: AppDrawerStyle = AppDrawerStyle.VERTICAL_GRID,
     val useDrawerFolders: Boolean = false
 )

@@ -377,7 +377,7 @@ class MainActivity : ComponentActivity() {
                                         widgetPickerTargetPage = page
                                     },
                                     onToggleShowIcons = viewModel::setShowAppIcons,
-                                    onToggleUseDrawerFolders = viewModel::setUseDrawerFolders,
+                                    onSelectDrawerStyle = viewModel::setDrawerStyle,
                                     onToggleBottomAlignedApps = viewModel::setBottomAlignedApps,
                                     onDrawerTransparencyChange = viewModel::setDrawerTransparencyPercent,
                                     onFolderTransparencyChange = viewModel::setFolderTransparencyPercent,

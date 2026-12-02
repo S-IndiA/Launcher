@@ -30,12 +30,17 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Add
@@ -105,6 +110,8 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import com.minimal.launcher.data.AppCategory
+import com.minimal.launcher.data.AppDrawerStyle
+import com.minimal.launcher.data.DefaultCategories
 import com.minimal.launcher.data.DrawerBackgroundMode
 import com.minimal.launcher.data.FolderSortMode
 import com.minimal.launcher.data.InstalledApp
@@ -145,7 +152,7 @@ private data class DrawerDragState(
     val pointerInRoot: Offset
 )
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun AppDrawerScreen(
     uiState: LauncherUiState,
@@ -180,6 +187,7 @@ fun AppDrawerScreen(
     var activeDrag by remember { mutableStateOf<DrawerDragState?>(null) }
     var rootOriginInRoot by remember { mutableStateOf(Offset.Zero) }
     val folderBounds = remember { mutableStateMapOf<String, Rect>() }
+    val tabFolderBounds = remember { mutableStateMapOf<String, Rect>() }
     var openFolderCardBounds by remember { mutableStateOf<Rect?>(null) }
     var createFolderDropBounds by remember { mutableStateOf<Rect?>(null) }
     var looseDropBounds by remember { mutableStateOf<Rect?>(null) }
@@ -192,7 +200,37 @@ fun AppDrawerScreen(
     val drawerScope = rememberCoroutineScope()
     val drawerContext = LocalContext.current
 
-    val openedCategory = uiState.categories.firstOrNull { it.id == uiState.expandedCategoryId && it.id != "other" }
+    val tabGroups = remember(
+        uiState.visibleApps,
+        uiState.categories,
+        uiState.assignments,
+        uiState.folderSortMode,
+        uiState.drawerStyle
+    ) {
+        if (uiState.drawerStyle == AppDrawerStyle.TAB) uiState.tabCategoryGroups() else emptyList()
+    }
+    val tabListStates = remember { mutableMapOf<String, LazyListState>() }
+    val tabPagerState = rememberPagerState(pageCount = { tabGroups.size.coerceAtLeast(1) })
+    var pendingTabCategoryId by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(tabGroups, pendingTabCategoryId) {
+        val targetId = pendingTabCategoryId
+        if (targetId != null) {
+            val targetIdx = tabGroups.indexOfFirst { it.category.id == targetId }
+            if (targetIdx >= 0) {
+                tabPagerState.scrollToPage(targetIdx)
+            }
+            pendingTabCategoryId = null
+        } else if (tabGroups.isNotEmpty() && tabPagerState.currentPage >= tabGroups.size) {
+            tabPagerState.scrollToPage(tabGroups.lastIndex)
+        }
+    }
+
+    val openedCategory = if (uiState.drawerStyle == AppDrawerStyle.FOLDERS) {
+        uiState.categories.firstOrNull { it.id == uiState.expandedCategoryId && it.id != "other" }
+    } else {
+        null
+    }
     val isSelectionMode = selectedPackages.isNotEmpty()
     val isHidingOpenFolderForDrag = openedCategory != null && activeDrag?.let { drag ->
         val cardBounds = openFolderCardBounds
@@ -201,11 +239,16 @@ fun AppDrawerScreen(
         movedOutside || movedFar
     } == true
 
+    val activeDropBounds = when (uiState.drawerStyle) {
+        AppDrawerStyle.FOLDERS -> folderBounds
+        AppDrawerStyle.TAB -> tabFolderBounds
+        else -> emptyMap()
+    }
     val hoveredFolderId: String? = activeDrag?.let { drag ->
         if (openedCategory != null && !isHidingOpenFolderForDrag) {
             null
         } else {
-            folderBounds.entries.firstOrNull { (catId, rect) ->
+            activeDropBounds.entries.firstOrNull { (_, rect) ->
                 rect.contains(drag.pointerInRoot)
             }?.key
         }
@@ -424,6 +467,10 @@ fun AppDrawerScreen(
                 }
             }
 
+            val currentDrawerStyle by rememberUpdatedState(uiState.drawerStyle)
+            val currentTabGroups by rememberUpdatedState(tabGroups)
+            val currentQuery by rememberUpdatedState(uiState.searchQuery.trim())
+
             // Initial-pass swipe-down detection so closing the drawer works reliably
             // without interrupting child drag-and-drop gestures.
             Surface(
@@ -449,8 +496,23 @@ fun AppDrawerScreen(
                                 val delta = change.positionChange()
                                 totalDx += delta.x
                                 totalDy += delta.y
-                                val atTop = listState.firstVisibleItemIndex == 0 &&
-                                    listState.firstVisibleItemScrollOffset == 0
+                                val atTop = if (currentQuery.isNotEmpty()) {
+                                    listState.firstVisibleItemIndex == 0 &&
+                                        listState.firstVisibleItemScrollOffset == 0
+                                } else {
+                                    when (currentDrawerStyle) {
+                                        AppDrawerStyle.HORIZONTAL_GRID -> true
+                                        AppDrawerStyle.TAB -> {
+                                            val activeGroup = currentTabGroups.getOrNull(tabPagerState.currentPage)
+                                            val activeState = activeGroup?.let { tabListStates[it.category.id] }
+                                            activeState == null ||
+                                                (activeState.firstVisibleItemIndex == 0 &&
+                                                    activeState.firstVisibleItemScrollOffset == 0)
+                                        }
+                                        else -> listState.firstVisibleItemIndex == 0 &&
+                                            listState.firstVisibleItemScrollOffset == 0
+                                    }
+                                }
                                 if (!triggered &&
                                     atTop &&
                                     uiState.expandedCategoryId == null &&
@@ -510,7 +572,7 @@ fun AppDrawerScreen(
                                 onValueChange = onSearchQueryChange,
                                 placeholder = {
                                     Text(
-                                        if (uiState.useDrawerFolders) "Search apps, folders, or web..." else "Search apps or web...",
+                                        if (uiState.drawerStyle.usesCategories) "Search apps, folders, or web..." else "Search apps or web...",
                                         color = TextMuted
                                     )
                                 },
@@ -592,14 +654,16 @@ fun AppDrawerScreen(
                         it.label.contains(query, ignoreCase = true) ||
                             it.packageName.contains(query, ignoreCase = true)
                     }
-                    val matchingCategories = if (uiState.useDrawerFolders) {
-                        uiState.categories.filter { cat ->
+                    val matchingCategories = when (uiState.drawerStyle) {
+                        AppDrawerStyle.TAB -> tabGroups.map { it.category }.filter {
+                            it.name.contains(query, ignoreCase = true)
+                        }
+                        AppDrawerStyle.FOLDERS -> uiState.categories.filter { cat ->
                             cat.id != "other" &&
                                 cat.name.contains(query, ignoreCase = true) &&
                                 uiState.appsForCategory(cat.id).isNotEmpty()
                         }
-                    } else {
-                        emptyList()
+                        else -> emptyList()
                     }
                     LazyColumn(
                         state = listState,
@@ -619,7 +683,11 @@ fun AppDrawerScreen(
                                 Surface(
                                     onClick = {
                                         onSearchQueryChange("")
-                                        onToggleCategory(cat.id)
+                                        if (uiState.drawerStyle == AppDrawerStyle.TAB) {
+                                            pendingTabCategoryId = cat.id
+                                        } else {
+                                            onToggleCategory(cat.id)
+                                        }
                                     },
                                     shape = RoundedCornerShape(12.dp),
                                     color = SurfaceDark.copy(alpha = 0.85f),
@@ -765,128 +833,324 @@ fun AppDrawerScreen(
                             }
                         }
                     }
-                } else if (!uiState.useDrawerFolders) {
+                } else {
+                    LaunchedEffect(uiState.drawerStyle) {
+                        folderBounds.clear()
+                        tabFolderBounds.clear()
+                    }
                     val normalApps = remember(uiState.visibleApps) {
                         uiState.visibleApps.sortedBy { it.label.lowercase() }
                     }
-                    LazyColumn(
-                        state = listState,
-                        userScrollEnabled = activeDrag == null,
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(12.dp, listAlignment)
-                    ) {
-                        items(normalApps.chunked(4)) { rowApps ->
-                            AppGridRow(
-                                apps = rowApps,
-                                showIcons = uiState.showAppIcons,
-                                iconSize = uiState.drawerIconSizeDp.dp,
-                                selectedPackages = selectedPackages,
-                                isSelectionMode = isSelectionMode,
-                                onTapApp = handleAppTap,
-                                onSelectApp = handleSelectApp,
-                                onDragStart = handleStartDrag,
-                                onDragMove = { rootPos ->
-                                    activeDrag = activeDrag?.copy(pointerInRoot = rootPos)
-                                },
-                                onDragEnd = finishDrawerDrag
-                            )
-                        }
-                    }
-                } else {
-                    val sortedCategories = when (uiState.folderSortMode) {
-                        FolderSortMode.ALPHABETICAL -> uiState.categories
-                            .filter { it.id != "other" }
-                            .sortedBy { it.name.lowercase() }
-                        FolderSortMode.MOST_APPS -> uiState.categories
-                            .filter { it.id != "other" }
-                            .sortedWith(
-                                compareByDescending<AppCategory> { uiState.appsForCategory(it.id).size }
-                                    .thenBy { it.name.lowercase() }
-                            )
-                    }
-                    val nonEmptyCategories = sortedCategories.filter {
-                        uiState.appsForCategory(it.id).isNotEmpty()
-                    }
-                    val looseApps = uiState.looseApps
-                    val folderAlpha = 1f - (uiState.folderTransparencyPercent.coerceIn(0, 100) / 100f)
-                    val foldersPerRow = 3
-                    val matrixSize = 2
-
-                    Box(modifier = Modifier.weight(1f)) {
-                        Row(
-                            modifier = Modifier.fillMaxSize(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
+                    when (uiState.drawerStyle) {
+                        AppDrawerStyle.VERTICAL_GRID -> {
                             LazyColumn(
                                 state = listState,
                                 userScrollEnabled = activeDrag == null,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxHeight(),
-                                verticalArrangement = Arrangement.spacedBy(16.dp, listAlignment)
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(12.dp, listAlignment)
                             ) {
-                                items(nonEmptyCategories.chunked(foldersPerRow)) { rowCategories ->
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                    ) {
-                                        for (i in 0 until foldersPerRow) {
-                                            val category = rowCategories.getOrNull(i)
-                                            if (category != null) {
-                                                val apps = uiState.appsForCategory(category.id)
-                                                LibraryCabinetCard(
-                                                    title = category.name,
-                                                    apps = apps,
-                                                    matrixSize = matrixSize,
-                                                    folderAlpha = folderAlpha,
-                                                    isHighlighted = highlightedCategoryId == category.id,
-                                                    isDropTargetHovered = hoveredFolderId == category.id,
+                                items(normalApps.chunked(4)) { rowApps ->
+                                    AppGridRow(
+                                        apps = rowApps,
+                                        showIcons = uiState.showAppIcons,
+                                        iconSize = uiState.drawerIconSizeDp.dp,
+                                        selectedPackages = selectedPackages,
+                                        isSelectionMode = isSelectionMode,
+                                        onTapApp = handleAppTap,
+                                        onSelectApp = handleSelectApp,
+                                        onDragStart = handleStartDrag,
+                                        onDragMove = { rootPos ->
+                                            activeDrag = activeDrag?.copy(pointerInRoot = rootPos)
+                                        },
+                                        onDragEnd = finishDrawerDrag
+                                    )
+                                }
+                            }
+                        }
+
+                        AppDrawerStyle.HORIZONTAL_GRID -> {
+                            BoxWithConstraints(modifier = Modifier.weight(1f)) {
+                                val rowSlotDp = if (uiState.showAppIcons) uiState.drawerIconSizeDp + 52f else 44f
+                                val pagerReserveDp = 24f
+                                val rowsPerPage = ((maxHeight.value - pagerReserveDp + 10f) / rowSlotDp)
+                                    .toInt()
+                                    .coerceIn(3, 7)
+                                val appsPerPage = rowsPerPage * 4
+                                val pages = remember(normalApps, appsPerPage) {
+                                    normalApps.chunked(appsPerPage).ifEmpty { listOf(emptyList()) }
+                                }
+                                val horizontalPagerState = rememberPagerState(pageCount = { pages.size })
+
+                                Column(modifier = Modifier.fillMaxSize()) {
+                                    HorizontalPager(
+                                        state = horizontalPagerState,
+                                        userScrollEnabled = activeDrag == null,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .fillMaxWidth()
+                                    ) { pageIdx ->
+                                        val pageApps = pages.getOrElse(pageIdx) { emptyList() }
+                                        Column(
+                                            modifier = Modifier.fillMaxSize(),
+                                            verticalArrangement = Arrangement.spacedBy(10.dp, listAlignment)
+                                        ) {
+                                            pageApps.chunked(4).forEach { rowApps ->
+                                                AppGridRow(
+                                                    apps = rowApps,
+                                                    showIcons = uiState.showAppIcons,
+                                                    iconSize = uiState.drawerIconSizeDp.dp,
                                                     selectedPackages = selectedPackages,
                                                     isSelectionMode = isSelectionMode,
-                                                    modifier = Modifier
-                                                        .weight(1f)
-                                                        .onGloballyPositioned { coords ->
-                                                            folderBounds[category.id] = coords.boundsInRoot()
-                                                        },
                                                     onTapApp = handleAppTap,
                                                     onSelectApp = handleSelectApp,
                                                     onDragStart = handleStartDrag,
                                                     onDragMove = { rootPos ->
                                                         activeDrag = activeDrag?.copy(pointerInRoot = rootPos)
                                                     },
-                                                    onDragEnd = finishDrawerDrag,
-                                                    onOpenFolder = { onToggleCategory(category.id) },
-                                                    onLongClickFolder = { selectedFolderForMenu = category }
+                                                    onDragEnd = finishDrawerDrag
                                                 )
-                                            } else {
-                                                Spacer(modifier = Modifier.weight(1f))
+                                            }
+                                        }
+                                    }
+
+                                    if (pages.size > 1) {
+                                        Spacer(modifier = Modifier.height(8.dp))
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.Center,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            repeat(pages.size) { idx ->
+                                                val active = horizontalPagerState.currentPage == idx
+                                                Box(
+                                                    modifier = Modifier
+                                                        .padding(horizontal = 4.dp)
+                                                        .size(if (active) 7.dp else 5.dp)
+                                                        .clip(CircleShape)
+                                                        .background(
+                                                            if (active) AccentWhite else TextMuted.copy(alpha = 0.5f)
+                                                        )
+                                                )
                                             }
                                         }
                                     }
                                 }
+                            }
+                        }
 
-                                if (looseApps.isNotEmpty()) {
-                                    if (nonEmptyCategories.isNotEmpty()) {
-                                        item(key = "loose_apps_divider") {
-                                            Spacer(modifier = Modifier.height(4.dp))
-                                            HorizontalDivider(color = HairlineBorder.copy(alpha = 0.6f))
+                        AppDrawerStyle.FOLDERS -> {
+                            val sortedCategories = when (uiState.folderSortMode) {
+                                FolderSortMode.ALPHABETICAL -> uiState.categories
+                                    .filter { it.id != "other" }
+                                    .sortedBy { it.name.lowercase() }
+                                FolderSortMode.MOST_APPS -> uiState.categories
+                                    .filter { it.id != "other" }
+                                    .sortedWith(
+                                        compareByDescending<AppCategory> { uiState.appsForCategory(it.id).size }
+                                            .thenBy { it.name.lowercase() }
+                                    )
+                            }
+                            val nonEmptyCategories = sortedCategories.filter {
+                                uiState.appsForCategory(it.id).isNotEmpty()
+                            }
+                            val looseApps = uiState.looseApps
+                            val folderAlpha = 1f - (uiState.folderTransparencyPercent.coerceIn(0, 100) / 100f)
+                            val foldersPerRow = 3
+                            val matrixSize = 2
+
+                            Box(modifier = Modifier.weight(1f)) {
+                                Row(
+                                    modifier = Modifier.fillMaxSize(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    LazyColumn(
+                                        state = listState,
+                                        userScrollEnabled = activeDrag == null,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .fillMaxHeight(),
+                                        verticalArrangement = Arrangement.spacedBy(16.dp, listAlignment)
+                                    ) {
+                                        items(nonEmptyCategories.chunked(foldersPerRow)) { rowCategories ->
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                            ) {
+                                                for (i in 0 until foldersPerRow) {
+                                                    val category = rowCategories.getOrNull(i)
+                                                    if (category != null) {
+                                                        val apps = uiState.appsForCategory(category.id)
+                                                        LibraryCabinetCard(
+                                                            title = category.name,
+                                                            apps = apps,
+                                                            matrixSize = matrixSize,
+                                                            folderAlpha = folderAlpha,
+                                                            isHighlighted = highlightedCategoryId == category.id,
+                                                            isDropTargetHovered = hoveredFolderId == category.id,
+                                                            selectedPackages = selectedPackages,
+                                                            isSelectionMode = isSelectionMode,
+                                                            modifier = Modifier
+                                                                .weight(1f)
+                                                                .onGloballyPositioned { coords ->
+                                                                    folderBounds[category.id] = coords.boundsInRoot()
+                                                                },
+                                                            onTapApp = handleAppTap,
+                                                            onSelectApp = handleSelectApp,
+                                                            onDragStart = handleStartDrag,
+                                                            onDragMove = { rootPos ->
+                                                                activeDrag = activeDrag?.copy(pointerInRoot = rootPos)
+                                                            },
+                                                            onDragEnd = finishDrawerDrag,
+                                                            onOpenFolder = { onToggleCategory(category.id) },
+                                                            onLongClickFolder = { selectedFolderForMenu = category }
+                                                        )
+                                                    } else {
+                                                        Spacer(modifier = Modifier.weight(1f))
+                                                    }
+                                                }
+                                            }
+                                        }
+
+                                        if (looseApps.isNotEmpty()) {
+                                            if (nonEmptyCategories.isNotEmpty()) {
+                                                item(key = "loose_apps_divider") {
+                                                    Spacer(modifier = Modifier.height(4.dp))
+                                                    HorizontalDivider(color = HairlineBorder.copy(alpha = 0.6f))
+                                                }
+                                            }
+                                            items(looseApps.chunked(4)) { rowApps ->
+                                                AppGridRow(
+                                                    apps = rowApps,
+                                                    showIcons = uiState.showAppIcons,
+                                                    iconSize = uiState.drawerIconSizeDp.dp,
+                                                    selectedPackages = selectedPackages,
+                                                    isSelectionMode = isSelectionMode,
+                                                    onTapApp = handleAppTap,
+                                                    onSelectApp = handleSelectApp,
+                                                    onDragStart = handleStartDrag,
+                                                    onDragMove = { rootPos ->
+                                                        activeDrag = activeDrag?.copy(pointerInRoot = rootPos)
+                                                    },
+                                                    onDragEnd = finishDrawerDrag
+                                                )
+                                            }
                                         }
                                     }
-                                    items(looseApps.chunked(4)) { rowApps ->
-                                        AppGridRow(
-                                            apps = rowApps,
-                                            showIcons = uiState.showAppIcons,
-                                            iconSize = uiState.drawerIconSizeDp.dp,
-                                            selectedPackages = selectedPackages,
-                                            isSelectionMode = isSelectionMode,
-                                            onTapApp = handleAppTap,
-                                            onSelectApp = handleSelectApp,
-                                            onDragStart = handleStartDrag,
-                                            onDragMove = { rootPos ->
-                                                activeDrag = activeDrag?.copy(pointerInRoot = rootPos)
-                                            },
-                                            onDragEnd = finishDrawerDrag
-                                        )
+                                }
+                            }
+                        }
+
+                        AppDrawerStyle.TAB -> {
+                            val tabColumns = if (uiState.drawerIconSizeDp >= 54) 3 else 4
+                            val railAlpha = (1f - (uiState.folderTransparencyPercent.coerceIn(0, 100) / 100f))
+                                .coerceIn(0.45f, 0.92f)
+                            if (tabGroups.isEmpty()) {
+                                Box(
+                                    modifier = Modifier.weight(1f),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = "No apps to display",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = TextMuted
+                                    )
+                                }
+                            } else {
+                                Row(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    CategoryTabRail(
+                                        groups = tabGroups,
+                                        selectedIndex = tabPagerState.currentPage.coerceIn(0, tabGroups.lastIndex),
+                                        railAlpha = railAlpha,
+                                        bottomAligned = uiState.bottomAlignedApps,
+                                        hoveredCategoryId = hoveredFolderId,
+                                        onTabBoundsChanged = { catId, rect ->
+                                            tabFolderBounds[catId] = rect
+                                        },
+                                        onSelectIndex = { idx ->
+                                            drawerScope.launch { tabPagerState.animateScrollToPage(idx) }
+                                        },
+                                        onScrubIndex = { idx ->
+                                            if (idx != tabPagerState.currentPage) {
+                                                drawerScope.launch { tabPagerState.scrollToPage(idx) }
+                                            }
+                                        },
+                                        onLongClickCategory = { cat -> selectedFolderForMenu = cat }
+                                    )
+
+                                    HorizontalPager(
+                                        state = tabPagerState,
+                                        userScrollEnabled = activeDrag == null,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .fillMaxHeight()
+                                    ) { pageIdx ->
+                                        val group = tabGroups.getOrNull(pageIdx)
+                                        if (group != null) {
+                                            val pageListState = rememberLazyListState()
+                                            LaunchedEffect(group.category.id, pageListState) {
+                                                tabListStates[group.category.id] = pageListState
+                                            }
+                                            Column(modifier = Modifier.fillMaxSize()) {
+                                                Row(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .combinedClickable(
+                                                            onClick = {},
+                                                            onLongClick = { selectedFolderForMenu = group.category }
+                                                        )
+                                                        .padding(bottom = 10.dp),
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Text(
+                                                        text = group.category.name,
+                                                        style = MaterialTheme.typography.titleMedium,
+                                                        color = TextPrimary,
+                                                        modifier = Modifier.weight(1f),
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                    Text(
+                                                        text = "${group.apps.size}",
+                                                        style = MaterialTheme.typography.labelMedium,
+                                                        color = TextMuted
+                                                    )
+                                                    Spacer(modifier = Modifier.width(8.dp))
+                                                    FolderAddAppsButton(
+                                                        onClick = { categoryPendingAddApps = group.category }
+                                                    )
+                                                }
+
+                                                LazyColumn(
+                                                    state = pageListState,
+                                                    userScrollEnabled = activeDrag == null,
+                                                    modifier = Modifier.weight(1f),
+                                                    verticalArrangement = Arrangement.spacedBy(12.dp, listAlignment)
+                                                ) {
+                                                    items(group.apps.chunked(tabColumns)) { rowApps ->
+                                                        AppGridRow(
+                                                            apps = rowApps,
+                                                            columns = tabColumns,
+                                                            showIcons = uiState.showAppIcons,
+                                                            iconSize = uiState.drawerIconSizeDp.dp,
+                                                            selectedPackages = selectedPackages,
+                                                            isSelectionMode = isSelectionMode,
+                                                            onTapApp = handleAppTap,
+                                                            onSelectApp = handleSelectApp,
+                                                            onDragStart = handleStartDrag,
+                                                            onDragMove = { rootPos ->
+                                                                activeDrag = activeDrag?.copy(pointerInRoot = rootPos)
+                                                            },
+                                                            onDragEnd = finishDrawerDrag
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -981,7 +1245,7 @@ fun AppDrawerScreen(
                             )
                         }
                     }
-                    if (uiState.useDrawerFolders) {
+                    if (uiState.drawerStyle.usesCategories) {
                         TextButton(
                             onClick = { packagesPendingMoveFolder = selectedPackages }
                         ) {
@@ -993,7 +1257,7 @@ fun AppDrawerScreen(
                                     modifier = Modifier.size(20.dp)
                                 )
                                 Text(
-                                    text = if (anySelectedInFolder) "Move / Free" else "Move",
+                                    text = if (uiState.drawerStyle == AppDrawerStyle.FOLDERS && anySelectedInFolder) "Move / Free" else "Move",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = TextPrimary
                                 )
@@ -1114,7 +1378,7 @@ fun AppDrawerScreen(
                 }
             }
 
-            if (uiState.useDrawerFolders) {
+            if (uiState.drawerStyle == AppDrawerStyle.FOLDERS) {
                 Surface(
                     shape = RoundedCornerShape(16.dp),
                     color = if (hoveringLooseDrop) AccentWhite else SurfaceDark.copy(alpha = 0.94f),
@@ -1262,12 +1526,21 @@ fun AppDrawerScreen(
         }
     }
 
+    val categoryMoveTargets = remember(uiState.drawerStyle, uiState.categories) {
+        if (uiState.drawerStyle == AppDrawerStyle.TAB) {
+            uiState.categories.ifEmpty { DefaultCategories.initial }
+        } else {
+            uiState.categories.filter { it.id != "other" }
+        }
+    }
+
     appPendingCategoryMove?.let { app ->
         MoveCategoryDialog(
             title = "Move ${app.label}",
-            categories = uiState.categories.filter { it.id != "other" },
+            categories = categoryMoveTargets,
             currentCategoryId = uiState.assignments[app.packageName],
-            showLooseOption = uiState.useDrawerFolders && (uiState.assignments[app.packageName]?.let { it != "other" } == true),
+            showLooseOption = uiState.drawerStyle == AppDrawerStyle.FOLDERS &&
+                (uiState.assignments[app.packageName]?.let { it != "other" } == true),
             onDismiss = { appPendingCategoryMove = null },
             onSelectCategory = { categoryId ->
                 onAssignCategory(app.packageName, categoryId)
@@ -1283,9 +1556,9 @@ fun AppDrawerScreen(
     packagesPendingMoveFolder?.let { pkgs ->
         MoveCategoryDialog(
             title = "Move ${pkgs.size} app${if (pkgs.size == 1) "" else "s"}",
-            categories = uiState.categories.filter { it.id != "other" },
+            categories = categoryMoveTargets,
             currentCategoryId = null,
-            showLooseOption = uiState.useDrawerFolders,
+            showLooseOption = uiState.drawerStyle == AppDrawerStyle.FOLDERS,
             onDismiss = { packagesPendingMoveFolder = null },
             onSelectCategory = { categoryId ->
                 onMoveAppsToFolder(pkgs, categoryId)
@@ -1301,8 +1574,13 @@ fun AppDrawerScreen(
     }
 
     categoryPendingAddApps?.let { cat ->
-        val availableApps = remember(uiState.visibleApps, uiState.assignments, cat.id) {
-            uiState.visibleApps.filter { uiState.assignments[it.packageName] != cat.id }
+        val currentGroupApps = if (uiState.drawerStyle == AppDrawerStyle.TAB) {
+            tabGroups.firstOrNull { it.category.id == cat.id }?.apps?.mapTo(mutableSetOf()) { it.packageName }.orEmpty()
+        } else {
+            uiState.visibleApps.filter { uiState.assignments[it.packageName] == cat.id }.mapTo(mutableSetOf()) { it.packageName }
+        }
+        val availableApps = remember(uiState.visibleApps, currentGroupApps) {
+            uiState.visibleApps.filter { it.packageName !in currentGroupApps }
         }
         FolderAddAppsDialog(
             folderName = cat.name,
@@ -1359,7 +1637,11 @@ fun AppDrawerScreen(
     }
 
     selectedFolderForMenu?.let { folder ->
-        val folderAppsCount = uiState.appsForCategory(folder.id).size
+        val folderAppsCount = if (uiState.drawerStyle == AppDrawerStyle.TAB) {
+            tabGroups.firstOrNull { it.category.id == folder.id }?.apps?.size ?: uiState.appsForCategory(folder.id).size
+        } else {
+            uiState.appsForCategory(folder.id).size
+        }
         ModalBottomSheet(
             onDismissRequest = { selectedFolderForMenu = null },
             containerColor = SurfaceDark
@@ -1393,10 +1675,22 @@ fun AppDrawerScreen(
 
                 SheetActionRow(
                     icon = Icons.Outlined.FolderOpen,
-                    label = "Open folder",
+                    label = if (uiState.drawerStyle == AppDrawerStyle.TAB) "Open tab" else "Open folder",
                     onClick = {
                         selectedFolderForMenu = null
-                        onToggleCategory(folder.id)
+                        if (uiState.drawerStyle == AppDrawerStyle.TAB) {
+                            pendingTabCategoryId = folder.id
+                        } else {
+                            onToggleCategory(folder.id)
+                        }
+                    }
+                )
+                SheetActionRow(
+                    icon = Icons.Outlined.Add,
+                    label = "Add apps",
+                    onClick = {
+                        selectedFolderForMenu = null
+                        categoryPendingAddApps = folder
                     }
                 )
                 SheetActionRow(
@@ -1972,9 +2266,149 @@ private fun OpenedFolderOverlay(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun CategoryTabRail(
+    groups: List<TabCategoryGroup>,
+    selectedIndex: Int,
+    railAlpha: Float,
+    bottomAligned: Boolean,
+    hoveredCategoryId: String?,
+    onTabBoundsChanged: (String, Rect) -> Unit,
+    onSelectIndex: (Int) -> Unit,
+    onScrubIndex: (Int) -> Unit,
+    onLongClickCategory: (AppCategory) -> Unit
+) {
+    val haptic = LocalHapticFeedback.current
+    val touchTracker = LocalDrawerTouchTracker.current
+    val scrollState = rememberScrollState()
+    val itemBounds = remember { mutableStateMapOf<Int, Rect>() }
+    var railOriginInRoot by remember { mutableStateOf(Offset.Zero) }
+    val currentSelectedIndex by rememberUpdatedState(selectedIndex)
+    val currentOnScrubIndex by rememberUpdatedState(onScrubIndex)
+
+    LaunchedEffect(groups) {
+        itemBounds.clear()
+    }
+
+    LaunchedEffect(selectedIndex, groups.size, scrollState.maxValue) {
+        if (scrollState.maxValue > 0 && groups.size > 1) {
+            val target = (scrollState.maxValue * selectedIndex.toFloat() / groups.lastIndex.toFloat())
+                .roundToInt()
+                .coerceIn(0, scrollState.maxValue)
+            scrollState.animateScrollTo(target)
+        }
+    }
+
+    Surface(
+        shape = RoundedCornerShape(26.dp),
+        color = SurfaceDark.copy(alpha = railAlpha),
+        border = BorderStroke(1.dp, HairlineBorder.copy(alpha = 0.65f)),
+        modifier = Modifier
+            .width(52.dp)
+            .fillMaxHeight()
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .onGloballyPositioned { coords -> railOriginInRoot = coords.positionInRoot() }
+                .verticalScroll(scrollState)
+                .pointerInput(groups.size) {
+                    val touchSlop = viewConfiguration.touchSlop
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        var totalDy = 0f
+                        var scrubbing = false
+                        try {
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                if (!change.pressed) break
+                                totalDy += change.positionChange().y
+                                val railOverflowing = scrollState.maxValue > 0
+                                if (!scrubbing && !railOverflowing && abs(totalDy) > touchSlop) {
+                                    scrubbing = true
+                                    touchTracker?.isChildHoldingOrDragging = true
+                                }
+                                if (scrubbing) {
+                                    change.consume()
+                                    val pointerRootY = railOriginInRoot.y + change.position.y
+                                    val targetIdx = itemBounds.entries
+                                        .minByOrNull { (_, rect) ->
+                                            when {
+                                                pointerRootY < rect.top -> rect.top - pointerRootY
+                                                pointerRootY > rect.bottom -> pointerRootY - rect.bottom
+                                                else -> 0f
+                                            }
+                                        }?.key
+                                    if (targetIdx != null && targetIdx != currentSelectedIndex) {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        currentOnScrubIndex(targetIdx)
+                                    }
+                                }
+                            }
+                        } finally {
+                            touchTracker?.isChildHoldingOrDragging = false
+                        }
+                    }
+                }
+                .padding(vertical = 8.dp, horizontal = 5.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(
+                6.dp,
+                if (bottomAligned) Alignment.Bottom else Alignment.CenterVertically
+            )
+        ) {
+            groups.forEachIndexed { idx, group ->
+                val isSelected = idx == selectedIndex
+                val isHovered = hoveredCategoryId == group.category.id
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = when {
+                        isHovered -> AccentWhite.copy(alpha = 0.28f)
+                        isSelected -> AccentWhite
+                        else -> Color.Transparent
+                    },
+                    border = if (isHovered && !isSelected) {
+                        BorderStroke(1.5.dp, AccentWhite)
+                    } else {
+                        null
+                    },
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .onGloballyPositioned { coords ->
+                            val rect = coords.boundsInRoot()
+                            itemBounds[idx] = rect
+                            onTabBoundsChanged(group.category.id, rect)
+                        }
+                        .combinedClickable(
+                            onClick = { onSelectIndex(idx) },
+                            onLongClick = { onLongClickCategory(group.category) }
+                        )
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = CategoryIcons.iconFor(group.category),
+                            contentDescription = group.category.name,
+                            tint = when {
+                                isSelected -> PureBlack
+                                isHovered -> AccentWhite
+                                else -> TextSecondary
+                            },
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun AppGridRow(
     apps: List<InstalledApp>,
+    columns: Int = 4,
     showIcons: Boolean,
     iconSize: Dp = 44.dp,
     selectedPackages: Set<String> = emptySet(),
@@ -1989,7 +2423,7 @@ private fun AppGridRow(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        for (i in 0 until 4) {
+        for (i in 0 until columns) {
             val app = apps.getOrNull(i)
             if (app != null) {
                 val isSelected = app.packageName in selectedPackages
