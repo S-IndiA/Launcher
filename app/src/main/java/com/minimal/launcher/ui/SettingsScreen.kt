@@ -325,7 +325,11 @@ fun SettingsScreen(
                             SubMenuCard(
                                 icon = Icons.Outlined.Widgets,
                                 title = "App Drawer",
-                                subtitle = "${uiState.drawerStyle.title} · ${uiState.drawerGridRows}×${uiState.drawerGridCols} grid & icon size",
+                                subtitle = if (uiState.drawerStyle == AppDrawerStyle.FOLDERS) {
+                                    "${uiState.drawerStyle.title} · Icon size ${uiState.drawerIconSizeDp}dp"
+                                } else {
+                                    "${uiState.drawerStyle.title} · ${uiState.drawerGridRows}×${uiState.drawerGridCols} grid & icon size"
+                                },
                                 onClick = { onSubMenuChange(SettingsSubMenu.APP_DRAWER) }
                             )
                         }
@@ -1039,26 +1043,18 @@ fun SettingsScreen(
                                 }
                             }
                         }
-                        item {
-                            val drawerGridSubtitle = when (uiState.drawerStyle) {
-                                AppDrawerStyle.HORIZONTAL_GRID ->
-                                    "Horizontal Grid: ${uiState.drawerGridRows} row × ${uiState.drawerGridCols} col per page"
-                                AppDrawerStyle.VERTICAL_GRID ->
-                                    "Vertical Grid: ${uiState.drawerGridRows} row × ${uiState.drawerGridCols} col scrolling grid"
-                                AppDrawerStyle.FOLDERS ->
-                                    "Categories: ${uiState.drawerGridCols.coerceIn(2, 6)} category cols · ${uiState.drawerGridRows}×${uiState.drawerGridCols} app grid"
-                                AppDrawerStyle.TAB ->
-                                    "Tab Mode: ${uiState.drawerGridRows} row × ${uiState.drawerGridCols} col per tab"
+                        if (uiState.drawerStyle != AppDrawerStyle.FOLDERS) {
+                            item {
+                                GridDimensionInputCard(
+                                    title = "Drawer grid",
+                                    subtitle = "${uiState.drawerGridRows} row × ${uiState.drawerGridCols} col",
+                                    rows = uiState.drawerGridRows.coerceIn(2, 12),
+                                    cols = uiState.drawerGridCols.coerceIn(2, 8),
+                                    rowRange = 2..12,
+                                    colRange = 2..8,
+                                    onDimensionsChange = onSetDrawerGridDimensions
+                                )
                             }
-                            GridDimensionInputCard(
-                                title = "Drawer grid dimensions (${uiState.drawerStyle.title})",
-                                subtitle = drawerGridSubtitle,
-                                rows = uiState.drawerGridRows.coerceIn(2, 12),
-                                cols = uiState.drawerGridCols.coerceIn(2, 8),
-                                rowRange = 2..12,
-                                colRange = 2..8,
-                                onDimensionsChange = onSetDrawerGridDimensions
-                            )
                         }
                         item {
                             IconSizeSliderCard(
