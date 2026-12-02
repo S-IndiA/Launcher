@@ -188,6 +188,7 @@ fun HomeScreen(
     onOpenHomeSettings: () -> Unit = onOpenSettings,
     onSelectWallpaper: (String) -> Unit = {},
     onPickCustomWallpaperImage: () -> Unit = {},
+    onCustomWallpaperGenerated: () -> Unit = {},
     onOpenSystemWallpaperPicker: () -> Unit = {},
     onPageChanged: (Int) -> Unit = {},
     onLaunchApp: (InstalledApp) -> Unit,
@@ -825,6 +826,7 @@ fun HomeScreen(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
+                    .alpha(if (blurBackground) 0f else 1f)
                     .onGloballyPositioned { homeViewportBounds = it.boundsInRoot() }
             ) {
                 Box(
@@ -1343,6 +1345,9 @@ fun HomeScreen(
                 val dockApps = uiState.dockApps
                 val dockShape = if (dockRows == 1) CircleShape else RoundedCornerShape(24.dp)
                 val isDarkTheme = LocalLauncherIsDark.current
+                val canDropOnDock = effectiveHomeDrag != null &&
+                    effectiveHomeDrag.folderItem == null &&
+                    effectiveHomeDrag.widgetItem == null
                 val dockContainerColor = when {
                     hoveringDockDrop -> AccentWhite.copy(alpha = 0.25f)
                     isDarkTheme -> Color.Black.copy(alpha = 0.45f)
@@ -1352,8 +1357,12 @@ fun HomeScreen(
                     shape = dockShape,
                     color = dockContainerColor,
                     border = BorderStroke(
-                        width = if (hoveringDockDrop) 1.5.dp else 1.dp,
-                        color = if (hoveringDockDrop) AccentWhite else HairlineBorder.copy(alpha = 0.8f)
+                        width = if (hoveringDockDrop) 2.dp else 1.dp,
+                        color = when {
+                            hoveringDockDrop -> AccentWhite
+                            canDropOnDock -> AccentWhite.copy(alpha = 0.55f)
+                            else -> HairlineBorder.copy(alpha = 0.8f)
+                        }
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -2126,6 +2135,17 @@ fun HomeScreen(
                         }
                     )
                 }
+                if (uiState.showDock) {
+                    HomeMenuRow(
+                        icon = Icons.Outlined.Add,
+                        label = "Move to Dock",
+                        onClick = {
+                            selectedHomeAppForMenu = null
+                            onAddAppsToDock(setOf(app.packageName))
+                            onUnpinApp(app.packageName)
+                        }
+                    )
+                }
                 HomeMenuRow(
                     icon = Icons.Outlined.Close,
                     label = "Remove from Home screen",
@@ -2181,6 +2201,23 @@ fun HomeScreen(
                 HorizontalDivider(color = HairlineBorder)
                 Spacer(modifier = Modifier.height(8.dp))
 
+                HomeMenuRow(
+                    icon = Icons.Outlined.Add,
+                    label = "Move to Home",
+                    onClick = {
+                        selectedDockAppForMenu = null
+                        onRemoveDockApp(app.packageName)
+                        onMoveHomeAppsBatch(
+                            listOf(app.packageName),
+                            pagerState.currentPage,
+                            0,
+                            gridRows - 1,
+                            pagerState.currentPage,
+                            0,
+                            gridRows - 1
+                        )
+                    }
+                )
                 HomeMenuRow(
                     icon = Icons.Outlined.Close,
                     label = "Remove from Dock",
@@ -2378,6 +2415,7 @@ fun HomeScreen(
             onDismiss = { showWallpaperPicker = false },
             onSelectWallpaper = onSelectWallpaper,
             onPickCustomWallpaperImage = onPickCustomWallpaperImage,
+            onCustomWallpaperGenerated = onCustomWallpaperGenerated,
             onOpenSystemWallpaperPicker = onOpenSystemWallpaperPicker
         )
     }

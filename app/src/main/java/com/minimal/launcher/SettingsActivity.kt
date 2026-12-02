@@ -20,6 +20,7 @@ import com.minimal.launcher.ui.LauncherController
 import com.minimal.launcher.ui.SettingsScreen
 import com.minimal.launcher.ui.SettingsSubMenu
 import com.minimal.launcher.ui.components.IconPackStyle
+import com.minimal.launcher.ui.components.LauncherWallpaper
 import com.minimal.launcher.ui.components.LocalIconPackStyle
 import com.minimal.launcher.ui.components.WallpaperStorage
 import com.minimal.launcher.ui.theme.MinimalLauncherTheme
@@ -139,6 +140,10 @@ class SettingsActivity : ComponentActivity() {
                         onAutoFillDock = controller::autoFillCommonDockApps,
                         onSelectWallpaper = controller::setWallpaperId,
                         onPickCustomWallpaperImage = { customWallpaperPicker.launch("image/*") },
+                        onCustomWallpaperGenerated = {
+                            controller.setWallpaperId(LauncherWallpaper.CUSTOM_IMAGE.id)
+                            controller.bumpWallpaperRevision()
+                        },
                         onOpenSystemWallpaperPicker = {
                             startActivity(WallpaperStorage.createSystemWallpaperPickerIntent())
                         },

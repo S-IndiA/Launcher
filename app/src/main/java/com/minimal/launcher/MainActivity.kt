@@ -320,6 +320,10 @@ class MainActivity : ComponentActivity() {
                                     onOpenHomeSettings = openHomeSettings,
                                     onSelectWallpaper = viewModel::setWallpaperId,
                                     onPickCustomWallpaperImage = { customWallpaperPicker.launch("image/*") },
+                                    onCustomWallpaperGenerated = {
+                                        viewModel.setWallpaperId(LauncherWallpaper.CUSTOM_IMAGE.id)
+                                        viewModel.bumpWallpaperRevision()
+                                    },
                                     onOpenSystemWallpaperPicker = {
                                         startActivity(WallpaperStorage.createSystemWallpaperPickerIntent())
                                     },
@@ -393,6 +397,7 @@ class MainActivity : ComponentActivity() {
                                     onTogglePin = viewModel::togglePin,
                                     onPinAppsToHome = { pkgs -> viewModel.pinAppsToHome(pkgs, activeHomePageIndex) },
                                     onAddAppsToDock = viewModel::addAppsToDock,
+                                    onRemoveDockApp = viewModel::removeDockApp,
                                     onDragPinToHome = { pkg ->
                                         viewModel.pinAppsToHome(setOf(pkg), activeHomePageIndex)
                                         viewModel.updateSearchQuery("")

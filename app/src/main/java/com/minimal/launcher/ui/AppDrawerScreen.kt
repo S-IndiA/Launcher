@@ -196,6 +196,7 @@ fun AppDrawerScreen(
     onTogglePin: (String) -> Unit,
     onPinAppsToHome: (Set<String>) -> Unit = {},
     onAddAppsToDock: (Set<String>) -> Unit = {},
+    onRemoveDockApp: (String) -> Unit = {},
     onDragPinToHome: (String) -> Unit,
     onDropPinToHome: (Set<String>) -> Unit = { pkgs -> pkgs.firstOrNull()?.let(onDragPinToHome) },
     onHandoffDragToHome: (InstalledApp, Set<String>, Offset) -> Unit = { _, _, _ -> },
@@ -508,55 +509,57 @@ fun AppDrawerScreen(
                 wallpaper = wallpaper,
                 revision = uiState.wallpaperRevision
             )
-            val isDarkTheme = LocalLauncherIsDark.current
-            when (uiState.drawerBackgroundMode) {
-                DrawerBackgroundMode.DARK -> {
-                    val classicColor = if (isDarkTheme) Color.Black else Color(0xFFF5F5F7)
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(classicColor.copy(alpha = filterAlpha))
-                    )
-                }
+            if (!blurBackground) {
+                val isDarkTheme = LocalLauncherIsDark.current
+                when (uiState.drawerBackgroundMode) {
+                    DrawerBackgroundMode.DARK -> {
+                        val classicColor = if (isDarkTheme) Color.Black else Color(0xFFF5F5F7)
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(classicColor.copy(alpha = filterAlpha))
+                        )
+                    }
 
-                DrawerBackgroundMode.MATERIAL_YOU -> {
-                    val dynamicTint = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                        if (isDarkTheme) {
-                            dynamicDarkColorScheme(context).surfaceContainerHigh
+                    DrawerBackgroundMode.MATERIAL_YOU -> {
+                        val dynamicTint = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                            if (isDarkTheme) {
+                                dynamicDarkColorScheme(context).surfaceContainerHigh
+                            } else {
+                                dynamicLightColorScheme(context).surfaceContainerHigh
+                            }
                         } else {
-                            dynamicLightColorScheme(context).surfaceContainerHigh
+                            if (isDarkTheme) Color(0xFF1A1F2C) else Color(0xFFE6ECF5)
                         }
-                    } else {
-                        if (isDarkTheme) Color(0xFF1A1F2C) else Color(0xFFE6ECF5)
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(dynamicTint.copy(alpha = filterAlpha))
+                        )
                     }
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(dynamicTint.copy(alpha = filterAlpha))
-                    )
-                }
 
-                DrawerBackgroundMode.MULTI_COLOR -> {
-                    val gradientColors = if (isDarkTheme) {
-                        listOf(
-                            Color(0xFF1E1B4B).copy(alpha = filterAlpha),
-                            Color(0xFF134E4A).copy(alpha = filterAlpha),
-                            Color(0xFF3B0764).copy(alpha = filterAlpha),
-                            Color(0xFF4C0519).copy(alpha = filterAlpha)
-                        )
-                    } else {
-                        listOf(
-                            Color(0xFFEDE9FE).copy(alpha = filterAlpha),
-                            Color(0xFFCCFBF1).copy(alpha = filterAlpha),
-                            Color(0xFFFAE8FF).copy(alpha = filterAlpha),
-                            Color(0xFFFFE4E6).copy(alpha = filterAlpha)
+                    DrawerBackgroundMode.MULTI_COLOR -> {
+                        val gradientColors = if (isDarkTheme) {
+                            listOf(
+                                Color(0xFF1E1B4B).copy(alpha = filterAlpha),
+                                Color(0xFF134E4A).copy(alpha = filterAlpha),
+                                Color(0xFF3B0764).copy(alpha = filterAlpha),
+                                Color(0xFF4C0519).copy(alpha = filterAlpha)
+                            )
+                        } else {
+                            listOf(
+                                Color(0xFFEDE9FE).copy(alpha = filterAlpha),
+                                Color(0xFFCCFBF1).copy(alpha = filterAlpha),
+                                Color(0xFFFAE8FF).copy(alpha = filterAlpha),
+                                Color(0xFFFFE4E6).copy(alpha = filterAlpha)
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(brush = Brush.linearGradient(colors = gradientColors))
                         )
                     }
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(brush = Brush.linearGradient(colors = gradientColors))
-                    )
                 }
             }
 
@@ -601,6 +604,7 @@ fun AppDrawerScreen(
             Surface(
                 modifier = Modifier
                     .fillMaxSize()
+                    .alpha(if (blurBackground) 0f else 1f)
                     .systemBarsPadding()
                     .nestedScroll(drawerCloseNestedScroll)
                     .pointerInput(uiState.expandedCategoryId) {
@@ -1670,6 +1674,8 @@ fun AppDrawerScreen(
                 rootOriginInRoot = rootOriginInRoot,
                 rootSizePx = rootSizePx,
                 isPinned = popupState.app.packageName in uiState.pinnedPackages,
+                isInDock = popupState.app.packageName in uiState.dockPackages,
+                showDockOption = uiState.showDock,
                 isSelf = popupState.app.packageName == selfPackageName,
                 canMoveFolder = uiState.drawerStyle.usesCategories || uiState.categories.isNotEmpty(),
                 onDismiss = { appPopupMenu = null },
@@ -1679,6 +1685,14 @@ fun AppDrawerScreen(
                 },
                 onTogglePin = {
                     onTogglePin(popupState.app.packageName)
+                    appPopupMenu = null
+                },
+                onToggleDock = {
+                    if (popupState.app.packageName in uiState.dockPackages) {
+                        onRemoveDockApp(popupState.app.packageName)
+                    } else {
+                        onAddAppsToDock(setOf(popupState.app.packageName))
+                    }
                     appPopupMenu = null
                 },
                 onMoveFolder = {
@@ -2437,39 +2451,26 @@ private fun OpenedFolderOverlay(
         modifier = Modifier
             .fillMaxSize()
             .alpha(if (hiddenForDrag) 0f else 1f)
-    ) {
-        if (!hiddenForDrag) {
-            WallpaperBackground(
-                wallpaper = wallpaper,
-                revision = wallpaperRevision,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .blur(24.dp, BlurredEdgeTreatment.Rectangle)
+            .background(backdropColor)
+            .systemBarsPadding()
+            .then(
+                if (hiddenForDrag) {
+                    Modifier
+                } else {
+                    Modifier.clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = onDismiss
+                    )
+                }
             )
-        }
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(backdropColor)
-                .systemBarsPadding()
-                .then(
-                    if (hiddenForDrag) {
-                        Modifier
-                    } else {
-                        Modifier.clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            onClick = onDismiss
-                        )
-                    }
-                )
-                .padding(
-                    start = 20.dp,
-                    end = 20.dp,
-                    top = 20.dp,
-                    bottom = if (isSelectionMode && !hiddenForDrag) 96.dp else 28.dp
-                )
-        ) {
+            .padding(
+                start = 20.dp,
+                end = 20.dp,
+                top = 20.dp,
+                bottom = if (isSelectionMode && !hiddenForDrag) 96.dp else 28.dp
+            )
+    ) {
             Column(
                 modifier = Modifier.fillMaxSize(),
                 horizontalAlignment = Alignment.CenterHorizontally
@@ -2587,7 +2588,6 @@ private fun OpenedFolderOverlay(
             }
         }
     }
-}
 
 @Composable
 private fun AppPopupMenuOverlay(
@@ -2595,11 +2595,14 @@ private fun AppPopupMenuOverlay(
     rootOriginInRoot: Offset,
     rootSizePx: Offset,
     isPinned: Boolean,
+    isInDock: Boolean = false,
+    showDockOption: Boolean = true,
     isSelf: Boolean,
     canMoveFolder: Boolean,
     onDismiss: () -> Unit,
     onSelectMultiple: () -> Unit,
     onTogglePin: () -> Unit,
+    onToggleDock: () -> Unit = {},
     onMoveFolder: () -> Unit,
     onHideApp: () -> Unit,
     onOpenAppInfo: () -> Unit,
@@ -2694,6 +2697,13 @@ private fun AppPopupMenuOverlay(
                     label = if (isPinned) "Remove from Home" else "Add to Home",
                     onClick = onTogglePin
                 )
+                if (showDockOption) {
+                    PopupMenuRow(
+                        icon = if (isInDock) Icons.Outlined.Close else Icons.Outlined.Add,
+                        label = if (isInDock) "Remove from Dock" else "Add to Dock",
+                        onClick = onToggleDock
+                    )
+                }
                 if (canMoveFolder) {
                     PopupMenuRow(
                         icon = Icons.Outlined.FolderOpen,
