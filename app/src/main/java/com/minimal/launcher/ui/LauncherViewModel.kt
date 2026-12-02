@@ -103,7 +103,7 @@ data class LauncherUiState(
     val dockGridRows: Int = 1,
     val drawerStyle: AppDrawerStyle = AppDrawerStyle.VERTICAL_GRID,
     val useDrawerFolders: Boolean = false,
-    val currentVersionName: String = "0.0.35-beta",
+    val currentVersionName: String = "0.0.36-beta",
     val updateStatus: UpdateUiStatus = UpdateUiStatus.Idle,
     val isDefaultLauncher: Boolean = false,
     val searchQuery: String = "",
@@ -890,6 +890,43 @@ class LauncherController private constructor(private val appContext: Application
                 (active + packageName).take(maxAllowed)
             }
             state.copy(dockPackages = next)
+        }
+        persistCurrentState()
+    }
+
+    fun addAppsToDock(packages: Collection<String>) {
+        if (packages.isEmpty()) return
+        _uiState.update { state ->
+            val maxAllowed = state.maxDockApps
+            val current = state.dockPackages.take(maxAllowed).toMutableList()
+            for (pkg in packages) {
+                if (pkg !in current && current.size < maxAllowed) {
+                    current.add(pkg)
+                }
+            }
+            state.copy(dockPackages = current)
+        }
+        persistCurrentState()
+    }
+
+    fun removeDockApp(packageName: String) {
+        _uiState.update { state ->
+            state.copy(dockPackages = state.dockPackages - packageName)
+        }
+        persistCurrentState()
+    }
+
+    fun moveDockApp(packageName: String, targetIndex: Int) {
+        _uiState.update { state ->
+            val maxAllowed = state.maxDockApps
+            val list = state.dockPackages.take(maxAllowed).toMutableList()
+            val fromIndex = list.indexOf(packageName)
+            if (fromIndex < 0) return@update state
+            val clampedTarget = targetIndex.coerceIn(0, list.lastIndex)
+            if (fromIndex == clampedTarget) return@update state
+            val item = list.removeAt(fromIndex)
+            list.add(clampedTarget, item)
+            state.copy(dockPackages = list)
         }
         persistCurrentState()
     }

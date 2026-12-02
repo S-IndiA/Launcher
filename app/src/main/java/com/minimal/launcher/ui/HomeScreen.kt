@@ -163,6 +163,7 @@ private data class HomeGridDragState(
     val folderItem: HomeFolderItem? = null,
     val widgetItem: HomeWidgetItem? = null,
     val fromFolderId: String? = null,
+    val fromDock: Boolean = false,
     val packagesToMove: Set<String> = emptySet(),
     val sourceCol: Int,
     val sourceRow: Int,
@@ -206,6 +207,9 @@ fun HomeScreen(
     onRenameHomeFolder: (String, String) -> Unit = { _, _ -> },
     onDeleteHomeFolder: (String) -> Unit = {},
     onToggleDockApp: (String) -> Unit = {},
+    onAddAppsToDock: (Set<String>) -> Unit = {},
+    onRemoveDockApp: (String) -> Unit = {},
+    onMoveDockApp: (String, Int) -> Unit = { _, _ -> },
     onToggleShowDock: (Boolean) -> Unit = {},
     onMoveWidgetToPage: (Int, Int) -> Unit,
     onMoveHomeWidgetGrid: (Int, Int, Int, Int, Int?, Int?) -> Unit = { _, _, _, _, _, _ -> },
@@ -248,6 +252,7 @@ fun HomeScreen(
     var createHomeFolderDropBounds by remember { mutableStateOf<Rect?>(null) }
     var removeHomeDropBounds by remember { mutableStateOf<Rect?>(null) }
     var dockDropBounds by remember { mutableStateOf<Rect?>(null) }
+    val dockItemBounds = remember { mutableStateMapOf<Int, Rect>() }
     val touchTracker = remember { HomeTouchClaimTracker() }
     val haptic = LocalHapticFeedback.current
     val density = LocalDensity.current
@@ -437,6 +442,7 @@ fun HomeScreen(
                 when {
                     drag.widgetItem != null -> onRemoveWidget(drag.widgetItem.appWidgetId)
                     drag.folderItem != null -> onDeleteHomeFolder(drag.folderItem.id)
+                    drag.fromDock -> drag.packagesToMove.forEach(onRemoveDockApp)
                     else -> onUnpinApps(drag.packagesToMove)
                 }
                 selectedHomePackages = emptySet()
@@ -451,15 +457,30 @@ fun HomeScreen(
             }
 
             hoveringDockDrop && drag.folderItem == null && drag.widgetItem == null -> {
-                orderedPackages.take(uiState.maxDockApps).forEach { pkg ->
-                    if (pkg !in uiState.dockPackages) {
-                        onToggleDockApp(pkg)
+                if (drag.fromDock) {
+                    val leadPkg = drag.leadApp?.packageName
+                    if (leadPkg != null && dockItemBounds.isNotEmpty()) {
+                        val ptr = drag.pointerInRoot
+                        val targetIdx = dockItemBounds.entries.minByOrNull { (_, rect) ->
+                            val dx = rect.center.x - ptr.x
+                            val dy = rect.center.y - ptr.y
+                            dx * dx + dy * dy
+                        }?.key ?: 0
+                        onMoveDockApp(leadPkg, targetIdx)
+                    }
+                } else {
+                    onAddAppsToDock(orderedPackages.toSet())
+                    if (drag.sourcePage >= 0 && drag.fromFolderId == null) {
+                        onUnpinApps(drag.packagesToMove)
                     }
                 }
                 selectedHomePackages = emptySet()
             }
 
             hoveredHomeFolderId != null && drag.folderItem == null && drag.widgetItem == null -> {
+                if (drag.fromDock) {
+                    drag.packagesToMove.forEach(onRemoveDockApp)
+                }
                 onMoveAppsToHomeFolder(drag.packagesToMove, hoveredHomeFolderId)
                 selectedHomePackages = emptySet()
                 if (openedHomeFolderId != null && openedHomeFolderId != hoveredHomeFolderId) {
@@ -556,12 +577,15 @@ fun HomeScreen(
             }
 
             orderedPackages.isNotEmpty() -> {
+                if (drag.fromDock) {
+                    drag.packagesToMove.forEach(onRemoveDockApp)
+                }
                 onMoveHomeAppsBatch(
                     orderedPackages,
                     currentPage,
                     cell.first,
                     cell.second,
-                    if (drag.sourcePage >= 0) drag.sourcePage else currentPage,
+                    if (drag.sourcePage >= 0 && !drag.fromDock) drag.sourcePage else currentPage,
                     fallbackCol,
                     fallbackRow
                 )
@@ -1373,7 +1397,7 @@ fun HomeScreen(
                                     .padding(horizontal = 18.dp, vertical = if (dockRows > 1) 12.dp else 10.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                visibleRows.forEach { rowApps ->
+                                visibleRows.forEachIndexed { rowIdx, rowApps ->
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = if (dockRows == 1) {
@@ -1384,51 +1408,81 @@ fun HomeScreen(
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         if (dockRows == 1) {
-                                            rowApps.forEach { app ->
-                                                Box(
-                                                    modifier = Modifier
-                                                        .combinedClickable(
-                                                            onClick = { onLaunchApp(app) },
-                                                            onLongClick = {
-                                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                                selectedDockAppForMenu = app
-                                                            }
+                                            rowApps.forEachIndexed { colIdx, app ->
+                                                val slotIdx = rowIdx * dockCols + colIdx
+                                                val isDraggedDock = effectiveHomeDrag?.fromDock == true &&
+                                                    app.packageName in effectiveHomeDrag.packagesToMove
+                                                DockAppTile(
+                                                    app = app,
+                                                    iconSize = clampedDockSize,
+                                                    slotIndex = slotIdx,
+                                                    isDragged = isDraggedDock,
+                                                    onBoundsChanged = { dockItemBounds[slotIdx] = it },
+                                                    onTap = { onLaunchApp(app) },
+                                                    onLongPressMenu = { selectedDockAppForMenu = app },
+                                                    onStartDrag = { startRoot ->
+                                                        activeWidgetResizeId = null
+                                                        isDraggingHomeItem = true
+                                                        activeHomeDrag = HomeGridDragState(
+                                                            leadApp = app,
+                                                            fromDock = true,
+                                                            packagesToMove = setOf(app.packageName),
+                                                            sourceCol = colIdx,
+                                                            sourceRow = 0,
+                                                            sourcePage = 0,
+                                                            startInRoot = startRoot,
+                                                            pointerInRoot = startRoot
                                                         )
-                                                        .padding(4.dp),
-                                                    contentAlignment = Alignment.Center
-                                                ) {
-                                                    AppIconImage(
-                                                        drawable = app.icon,
-                                                        contentDescription = app.label,
-                                                        size = clampedDockSize,
-                                                        cacheKey = app.packageName
-                                                    )
-                                                }
+                                                    },
+                                                    onDragMove = { rootPos ->
+                                                        activeHomeDrag = activeHomeDrag?.copy(pointerInRoot = rootPos)
+                                                    },
+                                                    onDragEnd = finishHomeGridDrag,
+                                                    onDragCancel = {
+                                                        isDraggingHomeItem = false
+                                                        activeHomeDrag = null
+                                                    }
+                                                )
                                             }
                                         } else {
                                             for (c in 0 until dockCols) {
                                                 val app = rowApps.getOrNull(c)
+                                                val slotIdx = rowIdx * dockCols + c
                                                 if (app != null) {
-                                                    Box(
-                                                        modifier = Modifier
-                                                            .weight(1f)
-                                                            .combinedClickable(
-                                                                onClick = { onLaunchApp(app) },
-                                                                onLongClick = {
-                                                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                                    selectedDockAppForMenu = app
-                                                                }
+                                                    val isDraggedDock = effectiveHomeDrag?.fromDock == true &&
+                                                        app.packageName in effectiveHomeDrag.packagesToMove
+                                                    DockAppTile(
+                                                        app = app,
+                                                        iconSize = clampedDockSize,
+                                                        slotIndex = slotIdx,
+                                                        isDragged = isDraggedDock,
+                                                        modifier = Modifier.weight(1f),
+                                                        onBoundsChanged = { dockItemBounds[slotIdx] = it },
+                                                        onTap = { onLaunchApp(app) },
+                                                        onLongPressMenu = { selectedDockAppForMenu = app },
+                                                        onStartDrag = { startRoot ->
+                                                            activeWidgetResizeId = null
+                                                            isDraggingHomeItem = true
+                                                            activeHomeDrag = HomeGridDragState(
+                                                                leadApp = app,
+                                                                fromDock = true,
+                                                                packagesToMove = setOf(app.packageName),
+                                                                sourceCol = c,
+                                                                sourceRow = rowIdx,
+                                                                sourcePage = 0,
+                                                                startInRoot = startRoot,
+                                                                pointerInRoot = startRoot
                                                             )
-                                                            .padding(4.dp),
-                                                        contentAlignment = Alignment.Center
-                                                    ) {
-                                                        AppIconImage(
-                                                            drawable = app.icon,
-                                                            contentDescription = app.label,
-                                                            size = clampedDockSize,
-                                                            cacheKey = app.packageName
-                                                        )
-                                                    }
+                                                        },
+                                                        onDragMove = { rootPos ->
+                                                            activeHomeDrag = activeHomeDrag?.copy(pointerInRoot = rootPos)
+                                                        },
+                                                        onDragEnd = finishHomeGridDrag,
+                                                        onDragCancel = {
+                                                            isDraggingHomeItem = false
+                                                            activeHomeDrag = null
+                                                        }
+                                                    )
                                                 } else {
                                                     Spacer(modifier = Modifier.weight(1f))
                                                 }
@@ -2927,8 +2981,8 @@ private fun OpenedHomeFolderOverlay(
     val isDarkTheme = LocalLauncherIsDark.current
     val backdropColor = when {
         hiddenForDrag -> Color.Transparent
-        isDarkTheme -> Color.Black.copy(alpha = 0.68f)
-        else -> Color(0xFFF5F5F7).copy(alpha = 0.84f)
+        isDarkTheme -> Color.Black.copy(alpha = 0.24f)
+        else -> Color(0xFFF5F5F7).copy(alpha = 0.42f)
     }
 
     Box(
@@ -3121,6 +3175,69 @@ private fun OpenedHomeFolderOverlay(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun DockAppTile(
+    app: InstalledApp,
+    iconSize: Dp,
+    slotIndex: Int,
+    isDragged: Boolean,
+    modifier: Modifier = Modifier,
+    onBoundsChanged: (Rect) -> Unit,
+    onTap: () -> Unit,
+    onLongPressMenu: () -> Unit,
+    onStartDrag: (Offset) -> Unit,
+    onDragMove: (Offset) -> Unit,
+    onDragEnd: () -> Unit,
+    onDragCancel: () -> Unit
+) {
+    val haptic = LocalHapticFeedback.current
+    var originInRoot by remember { mutableStateOf(Offset.Zero) }
+    var dragPointerInRoot by remember { mutableStateOf(Offset.Zero) }
+    val currentOnTap by rememberUpdatedState(onTap)
+    val currentOnLongPressMenu by rememberUpdatedState(onLongPressMenu)
+    val currentOnStartDrag by rememberUpdatedState(onStartDrag)
+    val currentOnDragMove by rememberUpdatedState(onDragMove)
+    val currentOnDragEnd by rememberUpdatedState(onDragEnd)
+    val currentOnDragCancel by rememberUpdatedState(onDragCancel)
+
+    Box(
+        modifier = modifier
+            .alpha(if (isDragged) 0f else 1f)
+            .onGloballyPositioned { coords ->
+                originInRoot = coords.positionInRoot()
+                onBoundsChanged(coords.boundsInRoot())
+            }
+            .pointerInput(app.packageName, slotIndex) {
+                detectTapLongPressOrDrag(
+                    onTap = { currentOnTap() },
+                    onLongPressArmed = {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    },
+                    onLongPressRelease = { currentOnLongPressMenu() },
+                    onDragStart = {
+                        dragPointerInRoot = originInRoot
+                        currentOnStartDrag(dragPointerInRoot)
+                    },
+                    onDrag = { dx, dy ->
+                        dragPointerInRoot += Offset(dx, dy)
+                        currentOnDragMove(dragPointerInRoot)
+                    },
+                    onDragEnd = { currentOnDragEnd() },
+                    onDragCancel = { currentOnDragCancel() }
+                )
+            }
+            .padding(4.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        AppIconImage(
+            drawable = app.icon,
+            contentDescription = app.label,
+            size = iconSize,
+            cacheKey = app.packageName
+        )
     }
 }
 

@@ -341,6 +341,9 @@ class MainActivity : ComponentActivity() {
                                     onRenameHomeFolder = viewModel::renameHomeFolder,
                                     onDeleteHomeFolder = viewModel::deleteHomeFolder,
                                     onToggleDockApp = viewModel::toggleDockApp,
+                                    onAddAppsToDock = viewModel::addAppsToDock,
+                                    onRemoveDockApp = viewModel::removeDockApp,
+                                    onMoveDockApp = viewModel::moveDockApp,
                                     onToggleShowDock = viewModel::setShowDock,
                                     onMoveWidgetToPage = viewModel::moveHomeWidgetToPage,
                                     onMoveHomeWidgetGrid = viewModel::moveHomeWidgetGrid,
@@ -389,6 +392,7 @@ class MainActivity : ComponentActivity() {
                                     onAssignCategory = viewModel::assignAppToCategory,
                                     onTogglePin = viewModel::togglePin,
                                     onPinAppsToHome = { pkgs -> viewModel.pinAppsToHome(pkgs, activeHomePageIndex) },
+                                    onAddAppsToDock = viewModel::addAppsToDock,
                                     onDragPinToHome = { pkg ->
                                         viewModel.pinAppsToHome(setOf(pkg), activeHomePageIndex)
                                         viewModel.updateSearchQuery("")
