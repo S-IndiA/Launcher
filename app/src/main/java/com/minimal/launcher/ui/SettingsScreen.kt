@@ -164,19 +164,18 @@ fun SettingsScreen(
     onDrawerIconSizeChange: (Int) -> Unit,
     onToggleShowDock: (Boolean) -> Unit,
     onToggleDockApp: (String) -> Unit,
-    onAutoFillDock: () -> Unit,
     onSelectWallpaper: (String) -> Unit,
     onPickCustomWallpaperImage: () -> Unit,
     onCustomWallpaperGenerated: () -> Unit = {},
     onOpenSystemWallpaperPicker: () -> Unit,
     onToggleShowHomeApps: (Boolean) -> Unit,
+    onToggleUseHomeSubgrid: (Boolean) -> Unit = {},
     onToggleAllowHomeOverlap: (Boolean) -> Unit,
     onToggleAutoAddNewApps: (Boolean) -> Unit,
     onSetHomeGridDimensions: (Int, Int) -> Unit = { _, _ -> },
     onSetDrawerGridDimensions: (Int, Int) -> Unit = { _, _ -> },
     onSetDockGridDimensions: (Int, Int) -> Unit = { _, _ -> },
     onSetGestureAction: (String, GestureAction) -> Unit,
-    onToggleAutoCheckUpdates: (Boolean) -> Unit,
     onCheckForUpdates: () -> Unit,
     onDownloadAndInstallUpdate: () -> Unit,
     onAddCategory: (String, String) -> Unit,
@@ -591,25 +590,6 @@ fun SettingsScreen(
                                             }
                                             Modifier.background(tint.copy(alpha = drawerOpacity))
                                         }
-                                        DrawerBackgroundMode.MULTI_COLOR -> Modifier.background(
-                                            brush = Brush.linearGradient(
-                                                colors = if (isDarkTheme) {
-                                                    listOf(
-                                                        Color(0xFF1E1B4B).copy(alpha = drawerOpacity),
-                                                        Color(0xFF134E4A).copy(alpha = drawerOpacity),
-                                                        Color(0xFF3B0764).copy(alpha = drawerOpacity),
-                                                        Color(0xFF4C0519).copy(alpha = drawerOpacity)
-                                                    )
-                                                } else {
-                                                    listOf(
-                                                        Color(0xFFEDE9FE).copy(alpha = drawerOpacity),
-                                                        Color(0xFFCCFBF1).copy(alpha = drawerOpacity),
-                                                        Color(0xFFFAE8FF).copy(alpha = drawerOpacity),
-                                                        Color(0xFFFFE4E6).copy(alpha = drawerOpacity)
-                                                    )
-                                                }
-                                            )
-                                        )
                                     }
                                     Box(
                                         modifier = Modifier
@@ -880,26 +860,6 @@ fun SettingsScreen(
                                         )
                                     }
                                     Text(text = "Edit", style = MaterialTheme.typography.labelMedium, color = AccentWhite)
-                                }
-                            }
-                        }
-                        item {
-                            Surface(
-                                onClick = onAutoFillDock,
-                                shape = RoundedCornerShape(12.dp),
-                                color = SurfaceDark,
-                                border = BorderStroke(1.dp, HairlineBorder)
-                            ) {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(16.dp)
-                                ) {
-                                    Text(text = "Auto-fill ${uiState.maxDockApps} common apps", style = MaterialTheme.typography.bodyLarge)
-                                    Text(
-                                        text = "Populate Dock with your most common communication & browser apps",
-                                        style = MaterialTheme.typography.bodyMedium
-                                    )
                                 }
                             }
                         }
@@ -1278,6 +1238,14 @@ fun SettingsScreen(
                                 subtitle = "Turn off to hide the main apps list/grid on Home",
                                 checked = uiState.showHomeApps,
                                 onCheckedChange = onToggleShowHomeApps
+                            )
+                        }
+                        item {
+                            SettingToggleCard(
+                                title = "Home sub-grid",
+                                subtitle = "Allow half-cell positioning between grid slots",
+                                checked = uiState.useHomeSubgrid,
+                                onCheckedChange = onToggleUseHomeSubgrid
                             )
                         }
                         item {
@@ -1725,6 +1693,7 @@ fun SettingsScreen(
                             }
 
                             Surface(
+                                onClick = onClick,
                                 shape = RoundedCornerShape(12.dp),
                                 color = SurfaceDark,
                                 border = BorderStroke(
@@ -1732,46 +1701,23 @@ fun SettingsScreen(
                                     color = if (status is UpdateUiStatus.Available) AccentWhite.copy(alpha = 0.6f) else HairlineBorder
                                 )
                             ) {
-                                Column(modifier = Modifier.fillMaxWidth()) {
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clickable(onClick = onClick)
-                                            .padding(16.dp)
-                                    ) {
-                                        Text(text = title, style = MaterialTheme.typography.bodyLarge)
-                                        Spacer(modifier = Modifier.height(2.dp))
-                                        Text(text = subtitle, style = MaterialTheme.typography.bodyMedium)
-                                        if (status is UpdateUiStatus.Downloading) {
-                                            Spacer(modifier = Modifier.height(10.dp))
-                                            LinearProgressIndicator(
-                                                progress = { status.progressPercent / 100f },
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .height(3.dp),
-                                                color = AccentWhite,
-                                                trackColor = HairlineBorder
-                                            )
-                                        }
-                                    }
-                                    HorizontalDivider(color = HairlineBorder)
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clickable { onToggleAutoCheckUpdates(!uiState.autoCheckUpdates) }
-                                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text("Auto-check for updates", style = MaterialTheme.typography.bodyLarge)
-                                            Text(
-                                                text = "Check GitHub Releases on launch",
-                                                style = MaterialTheme.typography.bodyMedium
-                                            )
-                                        }
-                                        Switch(
-                                            checked = uiState.autoCheckUpdates,
-                                            onCheckedChange = onToggleAutoCheckUpdates
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(16.dp)
+                                ) {
+                                    Text(text = title, style = MaterialTheme.typography.bodyLarge)
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                    Text(text = subtitle, style = MaterialTheme.typography.bodyMedium)
+                                    if (status is UpdateUiStatus.Downloading) {
+                                        Spacer(modifier = Modifier.height(10.dp))
+                                        LinearProgressIndicator(
+                                            progress = { status.progressPercent / 100f },
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(3.dp),
+                                            color = AccentWhite,
+                                            trackColor = HairlineBorder
                                         )
                                     }
                                 }

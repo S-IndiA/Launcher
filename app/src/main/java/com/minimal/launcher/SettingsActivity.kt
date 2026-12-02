@@ -137,7 +137,6 @@ class SettingsActivity : ComponentActivity() {
                         onDrawerIconSizeChange = controller::setDrawerIconSizeDp,
                         onToggleShowDock = controller::setShowDock,
                         onToggleDockApp = controller::toggleDockApp,
-                        onAutoFillDock = controller::autoFillCommonDockApps,
                         onSelectWallpaper = controller::setWallpaperId,
                         onPickCustomWallpaperImage = { customWallpaperPicker.launch("image/*") },
                         onCustomWallpaperGenerated = {
@@ -148,13 +147,13 @@ class SettingsActivity : ComponentActivity() {
                             startActivity(WallpaperStorage.createSystemWallpaperPickerIntent())
                         },
                         onToggleShowHomeApps = controller::setShowHomeApps,
+                        onToggleUseHomeSubgrid = controller::setUseHomeSubgrid,
                         onToggleAllowHomeOverlap = controller::setAllowHomeOverlap,
                         onToggleAutoAddNewApps = controller::setAutoAddNewAppsToHome,
                         onSetHomeGridDimensions = controller::setHomeGridDimensions,
                         onSetDrawerGridDimensions = controller::setDrawerGridDimensions,
                         onSetDockGridDimensions = controller::setDockGridDimensions,
                         onSetGestureAction = controller::setGestureAction,
-                        onToggleAutoCheckUpdates = controller::setAutoCheckUpdates,
                         onCheckForUpdates = { controller.checkForUpdates(manual = true) },
                         onDownloadAndInstallUpdate = controller::downloadAndInstallUpdate,
                         onAddCategory = controller::addCategory,

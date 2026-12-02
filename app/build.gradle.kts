@@ -11,8 +11,8 @@ android {
         applicationId = "com.minimal.launcher"
         minSdk = 26
         targetSdk = 35
-        versionCode = 40
-        versionName = "0.0.38-beta"
+        versionCode = 42
+        versionName = "0.0.42-beta"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

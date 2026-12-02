@@ -357,7 +357,6 @@ class MainActivity : ComponentActivity() {
                                     onToggleShowDock = viewModel::setShowDock,
                                     onMoveWidgetToPage = viewModel::moveHomeWidgetToPage,
                                     onMoveHomeWidgetGrid = viewModel::moveHomeWidgetGrid,
-                                    onAutoFillDock = viewModel::autoFillCommonDockApps,
                                     onAddWidgetForPage = { page -> widgetPickerTargetPage = page },
                                     onRemoveWidget = { id ->
                                         appWidgetHost.deleteAppWidgetId(id)

@@ -50,8 +50,7 @@ enum class DrawerBackgroundMode(
     val subtitle: String
 ) {
     DARK("dark", "Classic", "Adapts to Dark or Light theme"),
-    MATERIAL_YOU("material_you", "Material You", "Wallpaper-based dynamic color tint"),
-    MULTI_COLOR("multi_color", "Multi-Color", "Subtle multi-tone gradient tint");
+    MATERIAL_YOU("material_you", "Material You", "Wallpaper-based dynamic color tint");
 
     companion object {
         fun fromId(id: String?): DrawerBackgroundMode =
@@ -171,7 +170,6 @@ data class LauncherStateData(
     val dockPackages: List<String> = emptyList(),
     val hiddenPackages: Set<String>,
     val bottomAlignedApps: Boolean = false,
-    val autoCheckUpdates: Boolean = true,
     val folderMatrixSize: Int = 2,
     val drawerTransparencyPercent: Int = 20,
     val folderTransparencyPercent: Int = 22,

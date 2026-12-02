@@ -537,29 +537,6 @@ fun AppDrawerScreen(
                                 .background(dynamicTint.copy(alpha = filterAlpha))
                         )
                     }
-
-                    DrawerBackgroundMode.MULTI_COLOR -> {
-                        val gradientColors = if (isDarkTheme) {
-                            listOf(
-                                Color(0xFF1E1B4B).copy(alpha = filterAlpha),
-                                Color(0xFF134E4A).copy(alpha = filterAlpha),
-                                Color(0xFF3B0764).copy(alpha = filterAlpha),
-                                Color(0xFF4C0519).copy(alpha = filterAlpha)
-                            )
-                        } else {
-                            listOf(
-                                Color(0xFFEDE9FE).copy(alpha = filterAlpha),
-                                Color(0xFFCCFBF1).copy(alpha = filterAlpha),
-                                Color(0xFFFAE8FF).copy(alpha = filterAlpha),
-                                Color(0xFFFFE4E6).copy(alpha = filterAlpha)
-                            )
-                        }
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(brush = Brush.linearGradient(colors = gradientColors))
-                        )
-                    }
                 }
             }
 

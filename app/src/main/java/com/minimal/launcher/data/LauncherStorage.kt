@@ -21,7 +21,6 @@ class LauncherStorage(context: Context) {
     fun load(): LauncherStateData {
         val setupCompleted = prefs.getBoolean(KEY_SETUP_COMPLETED, false)
         val bottomAlignedApps = prefs.getBoolean(KEY_BOTTOM_ALIGNED_APPS, false)
-        val autoCheckUpdates = prefs.getBoolean(KEY_AUTO_CHECK_UPDATES, true)
         val folderMatrixSize = 2
         val drawerTransparencyPercent = prefs.getInt(KEY_DRAWER_TRANSPARENCY, 20).coerceIn(0, 100)
         val folderTransparencyPercent = prefs.getInt(KEY_FOLDER_TRANSPARENCY, 22).coerceIn(0, 100)
@@ -81,7 +80,6 @@ class LauncherStorage(context: Context) {
             dockPackages = dock,
             hiddenPackages = hidden,
             bottomAlignedApps = bottomAlignedApps,
-            autoCheckUpdates = autoCheckUpdates,
             folderMatrixSize = folderMatrixSize,
             drawerTransparencyPercent = drawerTransparencyPercent,
             folderTransparencyPercent = folderTransparencyPercent,
@@ -127,7 +125,6 @@ class LauncherStorage(context: Context) {
         prefs.edit()
             .putBoolean(KEY_SETUP_COMPLETED, state.setupCompleted)
             .putBoolean(KEY_BOTTOM_ALIGNED_APPS, state.bottomAlignedApps)
-            .putBoolean(KEY_AUTO_CHECK_UPDATES, state.autoCheckUpdates)
             .putInt(KEY_FOLDER_MATRIX_SIZE, state.folderMatrixSize)
             .putInt(KEY_DRAWER_TRANSPARENCY, state.drawerTransparencyPercent.coerceIn(0, 100))
             .putInt(KEY_FOLDER_TRANSPARENCY, state.folderTransparencyPercent.coerceIn(0, 100))
@@ -445,7 +442,6 @@ class LauncherStorage(context: Context) {
         private const val PREFS_NAME = "minimal_category_launcher"
         private const val KEY_SETUP_COMPLETED = "setup_completed"
         private const val KEY_BOTTOM_ALIGNED_APPS = "bottom_aligned_apps"
-        private const val KEY_AUTO_CHECK_UPDATES = "auto_check_updates"
         private const val KEY_DRAWER_TRANSPARENCY = "drawer_transparency_percent"
         private const val KEY_FOLDER_TRANSPARENCY = "folder_transparency_percent"
         private const val KEY_FOLDER_SORT_MODE = "folder_sort_mode"

@@ -62,7 +62,6 @@ data class LauncherUiState(
     val dockPackages: List<String> = emptyList(),
     val hiddenPackages: Set<String> = emptySet(),
     val bottomAlignedApps: Boolean = false,
-    val autoCheckUpdates: Boolean = true,
     val folderMatrixSize: Int = 2,
     val drawerTransparencyPercent: Int = 20,
     val folderTransparencyPercent: Int = 22,
@@ -103,7 +102,7 @@ data class LauncherUiState(
     val dockGridRows: Int = 1,
     val drawerStyle: AppDrawerStyle = AppDrawerStyle.VERTICAL_GRID,
     val useDrawerFolders: Boolean = false,
-    val currentVersionName: String = "0.0.38-beta",
+    val currentVersionName: String = "0.0.42-beta",
     val updateStatus: UpdateUiStatus = UpdateUiStatus.Idle,
     val isDefaultLauncher: Boolean = false,
     val searchQuery: String = "",
@@ -326,7 +325,6 @@ class LauncherController private constructor(private val appContext: Application
                     dockPackages = saved.dockPackages,
                     hiddenPackages = saved.hiddenPackages,
                     bottomAlignedApps = saved.bottomAlignedApps,
-                    autoCheckUpdates = saved.autoCheckUpdates,
                     folderMatrixSize = saved.folderMatrixSize,
                     drawerTransparencyPercent = saved.drawerTransparencyPercent,
                     folderTransparencyPercent = saved.folderTransparencyPercent,
@@ -369,10 +367,6 @@ class LauncherController private constructor(private val appContext: Application
                     currentVersionName = updater.currentVersionName(),
                     isDefaultLauncher = isDefault
                 )
-            }
-
-            if (saved.autoCheckUpdates) {
-                checkForUpdates(manual = false)
             }
         }
     }
@@ -1308,14 +1302,6 @@ class LauncherController private constructor(private val appContext: Application
         persistCurrentState()
     }
 
-    fun setAutoCheckUpdates(enabled: Boolean) {
-        _uiState.update { it.copy(autoCheckUpdates = enabled) }
-        persistCurrentState()
-        if (enabled) {
-            checkForUpdates(manual = false)
-        }
-    }
-
     fun checkForUpdates(manual: Boolean = true) {
         val currentStatus = _uiState.value.updateStatus
         if (currentStatus is UpdateUiStatus.Checking || currentStatus is UpdateUiStatus.Downloading) {
@@ -1374,7 +1360,11 @@ class LauncherController private constructor(private val appContext: Application
 
     fun completeSetup() {
         _uiState.update { it.copy(setupCompleted = true) }
-        persistCurrentState()
+        if (_uiState.value.dockPackages.isEmpty()) {
+            autoFillCommonDockApps()
+        } else {
+            persistCurrentState()
+        }
     }
 
     fun resetSetup() {
@@ -1432,7 +1422,6 @@ class LauncherController private constructor(private val appContext: Application
             dockPackages = s.dockPackages,
             hiddenPackages = s.hiddenPackages,
             bottomAlignedApps = s.bottomAlignedApps,
-            autoCheckUpdates = s.autoCheckUpdates,
             folderMatrixSize = s.folderMatrixSize,
             drawerTransparencyPercent = s.drawerTransparencyPercent,
             folderTransparencyPercent = s.folderTransparencyPercent,
