@@ -1340,8 +1340,8 @@ fun HomeScreen(
                     } else {
                         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
                             val maxDockIconDp = ((maxWidth.value - 36f - (dockCols - 1) * 8f) / dockCols.toFloat())
-                                .coerceIn(22f, 52f)
-                            val clampedDockSize = uiState.dockIconSizeDp.toFloat().coerceIn(22f, maxDockIconDp).dp
+                                .coerceIn(20f, 64f)
+                            val clampedDockSize = uiState.dockIconSizeDp.toFloat().coerceIn(20f, maxDockIconDp).dp
                             val visibleRows = dockApps.take(maxDockApps).chunked(dockCols)
                             Column(
                                 modifier = Modifier
@@ -2626,7 +2626,7 @@ private fun GridHomeAppCell(
             .padding(horizontal = 4.dp, vertical = 4.dp),
         contentAlignment = Alignment.Center
     ) {
-        val maxFittingIcon = minOf(cellWidth - 10.dp, cellHeight - 28.dp).coerceAtLeast(22.dp)
+        val maxFittingIcon = minOf(cellWidth - 10.dp, cellHeight - 28.dp).coerceAtLeast(20.dp)
         val displayIconSize = minOf(iconSize, maxFittingIcon)
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             if (showIcon) {

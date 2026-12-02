@@ -72,6 +72,16 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <activity
+            android:name=".SettingsActivity"
+            android:alwaysRetainTaskState="true"
+            android:excludeFromRecents="false"
+            android:exported="false"
+            android:label="Launcher Settings"
+            android:launchMode="singleTask"
+            android:taskAffinity="${applicationId}.settings"
+            android:windowSoftInputMode="adjustResize" />
     </application>
 
 </manifest>

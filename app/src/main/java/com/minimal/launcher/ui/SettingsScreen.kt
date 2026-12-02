@@ -3,6 +3,7 @@ package com.minimal.launcher.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,7 +18,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -51,10 +54,12 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
@@ -63,6 +68,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.minimal.launcher.data.AppCategory
 import com.minimal.launcher.data.AppDrawerStyle
@@ -70,6 +76,7 @@ import com.minimal.launcher.data.DrawerBackgroundMode
 import com.minimal.launcher.data.FolderSortMode
 import com.minimal.launcher.data.GestureAction
 import com.minimal.launcher.data.IconPackMode
+import com.minimal.launcher.data.InstalledApp
 import com.minimal.launcher.data.ThirdPartyIconPack
 import com.minimal.launcher.ui.components.AppIconImage
 import com.minimal.launcher.ui.components.CategoryIcons
@@ -83,27 +90,30 @@ import com.minimal.launcher.ui.theme.TextMuted
 import com.minimal.launcher.ui.theme.TextPrimary
 import com.minimal.launcher.ui.theme.TextSecondary
 
-enum class SettingsSection {
-    ROOT,
-    HOME_SCREEN
-}
+enum class SettingsSubMenu(val id: String, val title: String) {
+    ROOT("root", "Launcher Settings"),
+    HOME_SCREEN("home_screen", "Home Screen"),
+    DOCK("dock", "Dock"),
+    APP_DRAWER("app_drawer", "App Drawer"),
+    ICON_PACK("icon_pack", "Icon Pack"),
+    CATEGORIES("categories", "Category Settings"),
+    GESTURES("gestures", "Gestures"),
+    HIDDEN_APPS("hidden_apps", "Hidden Apps"),
+    SYSTEM_UPDATES("system_updates", "Updates & System");
 
-private enum class SettingsSubMenu(val title: String) {
-    ROOT("Launcher Settings"),
-    HOME_SCREEN("Home Screen"),
-    DOCK("Dock"),
-    APP_DRAWER("App Drawer"),
-    ICON_PACK("Icon Pack"),
-    CATEGORIES("Category Settings"),
-    GESTURES("Gestures"),
-    HIDDEN_APPS("Hidden Apps"),
-    SYSTEM_UPDATES("Updates & System")
+    companion object {
+        fun fromId(id: String?): SettingsSubMenu =
+            entries.firstOrNull { it.id == id } ?: ROOT
+    }
 }
 
 @Composable
 fun SettingsScreen(
     uiState: LauncherUiState,
-    initialSection: SettingsSection = SettingsSection.ROOT,
+    activeSubMenu: SettingsSubMenu = SettingsSubMenu.ROOT,
+    getScrollPosition: (SettingsSubMenu) -> Pair<Int, Int> = { 0 to 0 },
+    onSubMenuChange: (SettingsSubMenu) -> Unit = {},
+    onScrollPositionChange: (SettingsSubMenu, Int, Int) -> Unit = { _, _, _ -> },
     onBack: () -> Unit,
     onAddWidgetToHome: () -> Unit = {},
     onToggleShowIcons: (Boolean) -> Unit,
@@ -145,14 +155,6 @@ fun SettingsScreen(
     onFactoryReset: () -> Unit = {},
     onSetDefaultLauncher: () -> Unit
 ) {
-    var activeSubMenu by remember(initialSection) {
-        mutableStateOf(
-            if (initialSection == SettingsSection.HOME_SCREEN) SettingsSubMenu.HOME_SCREEN else SettingsSubMenu.ROOT
-        )
-    }
-    var returnDirectlyFromHomeSettings by remember(initialSection) {
-        mutableStateOf(initialSection == SettingsSection.HOME_SCREEN)
-    }
     var showAddCategory by remember { mutableStateOf(false) }
     var categoryToRename by remember { mutableStateOf<AppCategory?>(null) }
     var categoryForManualSort by remember { mutableStateOf<AppCategory?>(null) }
@@ -175,11 +177,27 @@ fun SettingsScreen(
         }
     }
 
-    val exitToRoot = activeSubMenu != SettingsSubMenu.ROOT &&
-        !(activeSubMenu == SettingsSubMenu.HOME_SCREEN && returnDirectlyFromHomeSettings)
+    val initialScroll = remember(activeSubMenu) { getScrollPosition(activeSubMenu) }
+    val listState = remember(activeSubMenu) {
+        LazyListState(
+            firstVisibleItemIndex = initialScroll.first,
+            firstVisibleItemScrollOffset = initialScroll.second
+        )
+    }
+    LaunchedEffect(activeSubMenu, listState) {
+        snapshotFlow {
+            listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset
+        }.collect { (index, offset) ->
+            onScrollPositionChange(activeSubMenu, index, offset)
+        }
+    }
 
-    BackHandler(enabled = exitToRoot) {
-        activeSubMenu = SettingsSubMenu.ROOT
+    val canStepUpToRoot = activeSubMenu != SettingsSubMenu.ROOT
+    BackHandler(enabled = canStepUpToRoot) {
+        onSubMenuChange(SettingsSubMenu.ROOT)
+    }
+    BackHandler(enabled = !canStepUpToRoot) {
+        onBack()
     }
 
     Surface(
@@ -198,10 +216,10 @@ fun SettingsScreen(
             ) {
                 IconButton(
                     onClick = {
-                        if (!exitToRoot) {
-                            onBack()
+                        if (canStepUpToRoot) {
+                            onSubMenuChange(SettingsSubMenu.ROOT)
                         } else {
-                            activeSubMenu = SettingsSubMenu.ROOT
+                            onBack()
                         }
                     }
                 ) {
@@ -237,6 +255,7 @@ fun SettingsScreen(
                 SettingsSubMenu.ROOT -> {
                     val currentWallpaper = LauncherWallpaper.fromId(uiState.wallpaperId)
                     LazyColumn(
+                        state = listState,
                         modifier = Modifier.fillMaxSize(),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
@@ -245,7 +264,7 @@ fun SettingsScreen(
                                 icon = Icons.Outlined.Apps,
                                 title = "Home Screen",
                                 subtitle = "Wallpaper, ${uiState.homeGridRows} row × ${uiState.homeGridCols} col, widgets, Dock",
-                                onClick = { activeSubMenu = SettingsSubMenu.HOME_SCREEN }
+                                onClick = { onSubMenuChange(SettingsSubMenu.HOME_SCREEN) }
                             )
                         }
                         item {
@@ -253,7 +272,7 @@ fun SettingsScreen(
                                 icon = Icons.Outlined.Apps,
                                 title = "Dock",
                                 subtitle = "${if (uiState.showDock) "${uiState.dockApps.size} / ${uiState.maxDockApps} apps (${uiState.dockGridRows}×${uiState.dockGridCols})" else "Hidden"} · Toggle Dock, grid, choose apps",
-                                onClick = { activeSubMenu = SettingsSubMenu.DOCK }
+                                onClick = { onSubMenuChange(SettingsSubMenu.DOCK) }
                             )
                         }
                         item {
@@ -261,7 +280,7 @@ fun SettingsScreen(
                                 icon = Icons.Outlined.Palette,
                                 title = "App Drawer",
                                 subtitle = "${uiState.drawerStyle.title} · Drawer ${uiState.drawerTransparencyPercent}% · Folders ${uiState.folderTransparencyPercent}%",
-                                onClick = { activeSubMenu = SettingsSubMenu.APP_DRAWER }
+                                onClick = { onSubMenuChange(SettingsSubMenu.APP_DRAWER) }
                             )
                         }
                         item {
@@ -269,7 +288,7 @@ fun SettingsScreen(
                                 icon = Icons.Outlined.Apps,
                                 title = "Icon Pack",
                                 subtitle = "$currentIconPackLabel · Dock, Home & Drawer icon sizes",
-                                onClick = { activeSubMenu = SettingsSubMenu.ICON_PACK }
+                                onClick = { onSubMenuChange(SettingsSubMenu.ICON_PACK) }
                             )
                         }
                         item {
@@ -285,7 +304,7 @@ fun SettingsScreen(
                                 icon = Icons.Outlined.FolderOpen,
                                 title = "Categories",
                                 subtitle = "${uiState.categories.size} folders · Add, rename, manage apps",
-                                onClick = { activeSubMenu = SettingsSubMenu.CATEGORIES }
+                                onClick = { onSubMenuChange(SettingsSubMenu.CATEGORIES) }
                             )
                         }
                         item {
@@ -293,7 +312,7 @@ fun SettingsScreen(
                                 icon = Icons.Outlined.Gesture,
                                 title = "Gestures",
                                 subtitle = "Swipe Up, Swipe Down, Double Tap, Pinch In/Out",
-                                onClick = { activeSubMenu = SettingsSubMenu.GESTURES }
+                                onClick = { onSubMenuChange(SettingsSubMenu.GESTURES) }
                             )
                         }
                         item {
@@ -301,7 +320,7 @@ fun SettingsScreen(
                                 icon = Icons.Outlined.VisibilityOff,
                                 title = "Hidden Apps",
                                 subtitle = if (hiddenApps.isEmpty()) "None hidden" else "${hiddenApps.size} hidden app(s)",
-                                onClick = { activeSubMenu = SettingsSubMenu.HIDDEN_APPS }
+                                onClick = { onSubMenuChange(SettingsSubMenu.HIDDEN_APPS) }
                             )
                         }
                         item {
@@ -309,14 +328,18 @@ fun SettingsScreen(
                                 icon = Icons.Outlined.SystemUpdate,
                                 title = "Updates & System",
                                 subtitle = "v${uiState.currentVersionName} · Auto-update, Setup, Default Home",
-                                onClick = { activeSubMenu = SettingsSubMenu.SYSTEM_UPDATES }
+                                onClick = { onSubMenuChange(SettingsSubMenu.SYSTEM_UPDATES) }
                             )
                         }
                     }
                 }
 
                 SettingsSubMenu.DOCK -> {
+                    val dockPreviewApps = remember(uiState.dockApps, uiState.visibleApps) {
+                        (uiState.dockApps + uiState.visibleApps).distinctBy { it.packageName }.take(4)
+                    }
                     LazyColumn(
+                        state = listState,
                         modifier = Modifier.fillMaxSize(),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
@@ -337,6 +360,19 @@ fun SettingsScreen(
                                 rowRange = 1..3,
                                 colRange = 1..8,
                                 onDimensionsChange = onSetDockGridDimensions
+                            )
+                        }
+                        item {
+                            IconSizeSliderCard(
+                                title = "Dock icon size",
+                                subtitle = "Live Dock preview (${uiState.dockIconSizeDp.coerceIn(20, 64)}dp)",
+                                previewApps = dockPreviewApps,
+                                sizeDp = uiState.dockIconSizeDp,
+                                minDp = 20,
+                                maxDp = 64,
+                                showLabels = false,
+                                dockPillStyle = true,
+                                onSizeChange = onDockIconSizeChange
                             )
                         }
                         item {
@@ -388,7 +424,9 @@ fun SettingsScreen(
                 }
 
                 SettingsSubMenu.APP_DRAWER -> {
+                    val drawerPreviewApps = remember(uiState.visibleApps) { uiState.visibleApps.take(3) }
                     LazyColumn(
+                        state = listState,
                         modifier = Modifier.fillMaxSize(),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
@@ -450,6 +488,18 @@ fun SettingsScreen(
                                 rowRange = 2..12,
                                 colRange = 2..8,
                                 onDimensionsChange = onSetDrawerGridDimensions
+                            )
+                        }
+                        item {
+                            IconSizeSliderCard(
+                                title = "App drawer icon size",
+                                subtitle = "Live Drawer preview (${uiState.drawerIconSizeDp.coerceIn(20, 72)}dp)",
+                                previewApps = drawerPreviewApps,
+                                sizeDp = uiState.drawerIconSizeDp,
+                                minDp = 20,
+                                maxDp = 72,
+                                showLabels = true,
+                                onSizeChange = onDrawerIconSizeChange
                             )
                         }
                         item {
@@ -571,62 +621,58 @@ fun SettingsScreen(
                 }
 
                 SettingsSubMenu.ICON_PACK -> {
-                    val previewApps = remember(uiState.visibleApps) { uiState.visibleApps.take(4) }
+                    val dockPreviewApps = remember(uiState.dockApps, uiState.visibleApps) {
+                        (uiState.dockApps + uiState.visibleApps).distinctBy { it.packageName }.take(4)
+                    }
+                    val homePreviewApps = remember(uiState.pinnedApps, uiState.visibleApps) {
+                        (uiState.pinnedApps + uiState.visibleApps).distinctBy { it.packageName }.take(3)
+                    }
+                    val drawerPreviewApps = remember(uiState.visibleApps) {
+                        uiState.visibleApps.take(3)
+                    }
+                    val minimalPreviewApps = remember(uiState.visibleApps) {
+                        uiState.visibleApps.take(4)
+                    }
                     LazyColumn(
+                        state = listState,
                         modifier = Modifier.fillMaxSize(),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        if (previewApps.isNotEmpty()) {
-                            item {
-                                Surface(
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = SurfaceDark,
-                                    border = BorderStroke(1.dp, HairlineBorder)
-                                ) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(vertical = 14.dp, horizontal = 12.dp),
-                                        horizontalArrangement = Arrangement.SpaceEvenly
-                                    ) {
-                                        previewApps.forEach { app ->
-                                            AppIconImage(
-                                                drawable = app.icon,
-                                                contentDescription = app.label,
-                                                size = 42.dp,
-                                                cacheKey = "preview_${app.packageName}"
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
                         item { SectionHeader("ICON SIZES") }
                         item {
                             IconSizeSliderCard(
                                 title = "Dock icon size",
+                                subtitle = "Live Dock preview",
+                                previewApps = dockPreviewApps,
                                 sizeDp = uiState.dockIconSizeDp,
-                                minDp = 25,
-                                maxDp = 52,
+                                minDp = 20,
+                                maxDp = 64,
+                                showLabels = false,
+                                dockPillStyle = true,
                                 onSizeChange = onDockIconSizeChange
                             )
                         }
                         item {
                             IconSizeSliderCard(
                                 title = "Home icon size",
+                                subtitle = "Live Home app preview",
+                                previewApps = homePreviewApps,
                                 sizeDp = uiState.homeIconSizeDp,
-                                minDp = 25,
-                                maxDp = 56,
+                                minDp = 20,
+                                maxDp = 72,
+                                showLabels = true,
                                 onSizeChange = onHomeIconSizeChange
                             )
                         }
                         item {
                             IconSizeSliderCard(
                                 title = "App drawer icon size",
+                                subtitle = "Live App Drawer preview",
+                                previewApps = drawerPreviewApps,
                                 sizeDp = uiState.drawerIconSizeDp,
-                                minDp = 25,
-                                maxDp = 64,
+                                minDp = 20,
+                                maxDp = 72,
+                                showLabels = true,
                                 onSizeChange = onDrawerIconSizeChange
                             )
                         }
@@ -643,6 +689,23 @@ fun SettingsScreen(
                                         .fillMaxWidth()
                                         .padding(horizontal = 16.dp, vertical = 12.dp)
                                 ) {
+                                    if (minimalPreviewApps.isNotEmpty()) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(bottom = 10.dp),
+                                            horizontalArrangement = Arrangement.SpaceEvenly
+                                        ) {
+                                            minimalPreviewApps.forEach { app ->
+                                                AppIconImage(
+                                                    drawable = app.icon,
+                                                    contentDescription = app.label,
+                                                    size = 40.dp,
+                                                    cacheKey = "minimal_preview_${app.packageName}"
+                                                )
+                                            }
+                                        }
+                                    }
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -757,7 +820,11 @@ fun SettingsScreen(
 
                 SettingsSubMenu.HOME_SCREEN -> {
                     val currentWallpaper = LauncherWallpaper.fromId(uiState.wallpaperId)
+                    val homePreviewApps = remember(uiState.pinnedApps, uiState.visibleApps) {
+                        (uiState.pinnedApps + uiState.visibleApps).distinctBy { it.packageName }.take(3)
+                    }
                     LazyColumn(
+                        state = listState,
                         modifier = Modifier.fillMaxSize(),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
@@ -778,6 +845,18 @@ fun SettingsScreen(
                                 rowRange = MIN_HOME_GRID_ROWS..MAX_HOME_GRID_ROWS,
                                 colRange = MIN_HOME_GRID_COLS..MAX_HOME_GRID_COLS,
                                 onDimensionsChange = onSetHomeGridDimensions
+                            )
+                        }
+                        item {
+                            IconSizeSliderCard(
+                                title = "Home icon size",
+                                subtitle = "Live Home preview (${uiState.homeIconSizeDp.coerceIn(20, 72)}dp)",
+                                previewApps = homePreviewApps,
+                                sizeDp = uiState.homeIconSizeDp,
+                                minDp = 20,
+                                maxDp = 72,
+                                showLabels = true,
+                                onSizeChange = onHomeIconSizeChange
                             )
                         }
                         item {
@@ -826,8 +905,7 @@ fun SettingsScreen(
                                 title = "All Launcher Settings",
                                 subtitle = "Dock, App Drawer, Icon Pack, Gestures & System",
                                 onClick = {
-                                    returnDirectlyFromHomeSettings = false
-                                    activeSubMenu = SettingsSubMenu.ROOT
+                                    onSubMenuChange(SettingsSubMenu.ROOT)
                                 }
                             )
                         }
@@ -841,6 +919,7 @@ fun SettingsScreen(
                         )
                     }
                     LazyColumn(
+                        state = listState,
                         modifier = Modifier.fillMaxSize(),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
@@ -944,6 +1023,7 @@ fun SettingsScreen(
 
                 SettingsSubMenu.GESTURES -> {
                     LazyColumn(
+                        state = listState,
                         modifier = Modifier.fillMaxSize(),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
@@ -989,6 +1069,7 @@ fun SettingsScreen(
                         }
                     } else {
                         LazyColumn(
+                            state = listState,
                             modifier = Modifier.fillMaxSize(),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
@@ -1021,6 +1102,7 @@ fun SettingsScreen(
 
                 SettingsSubMenu.SYSTEM_UPDATES -> {
                     LazyColumn(
+                        state = listState,
                         modifier = Modifier.fillMaxSize(),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
@@ -1296,12 +1378,27 @@ fun SettingsScreen(
 @Composable
 private fun IconSizeSliderCard(
     title: String,
+    subtitle: String,
+    previewApps: List<InstalledApp>,
     sizeDp: Int,
-    minDp: Int = 25,
-    maxDp: Int = 64,
+    minDp: Int = 20,
+    maxDp: Int = 72,
+    showLabels: Boolean = true,
+    dockPillStyle: Boolean = false,
     onSizeChange: (Int) -> Unit
 ) {
     val clamped = sizeDp.coerceIn(minDp, maxDp)
+    val previewCount = if (dockPillStyle) 4 else 3
+    val fallbackNames = listOf("Phone", "Messages", "Browser", "Camera")
+    val resolvedItems: List<Pair<InstalledApp?, String>> = remember(previewApps, previewCount) {
+        if (previewApps.isNotEmpty()) {
+            previewApps.take(previewCount).map { it to it.label }
+        } else {
+            fallbackNames.take(previewCount).map { null to it }
+        }
+    }
+    val previewBoxHeight = (maxDp + if (showLabels) 46 else if (dockPillStyle) 36 else 28).dp
+
     Surface(
         shape = RoundedCornerShape(12.dp),
         color = SurfaceDark,
@@ -1310,16 +1407,100 @@ private fun IconSizeSliderCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .padding(horizontal = 16.dp, vertical = 14.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(text = title, style = MaterialTheme.typography.bodyLarge)
-                Text(text = "${clamped}dp", style = MaterialTheme.typography.labelMedium, color = AccentWhite)
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(text = title, style = MaterialTheme.typography.bodyLarge)
+                    Text(text = subtitle, style = MaterialTheme.typography.bodyMedium)
+                }
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = PureBlack,
+                    border = BorderStroke(1.dp, AccentWhite)
+                ) {
+                    Text(
+                        text = "${clamped}dp",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = AccentWhite,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
+                }
             }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(previewBoxHeight)
+                    .background(PureBlack.copy(alpha = 0.72f), RoundedCornerShape(12.dp))
+                    .border(1.dp, HairlineBorder, RoundedCornerShape(12.dp))
+                    .padding(horizontal = 6.dp, vertical = 8.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                val previewRow: @Composable () -> Unit = {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        resolvedItems.forEach { (app, label) ->
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(horizontal = 2.dp)
+                            ) {
+                                AppIconImage(
+                                    drawable = app?.icon,
+                                    contentDescription = label,
+                                    size = clamped.dp,
+                                    cacheKey = "size_preview_${app?.packageName ?: label}"
+                                )
+                                if (showLabels) {
+                                    Spacer(modifier = Modifier.height(5.dp))
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = TextPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        textAlign = TextAlign.Center
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (dockPillStyle) {
+                    Surface(
+                        shape = CircleShape,
+                        color = SurfaceDark.copy(alpha = 0.85f),
+                        border = BorderStroke(1.dp, HairlineBorder.copy(alpha = 0.85f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 6.dp, vertical = 8.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            previewRow()
+                        }
+                    }
+                } else {
+                    previewRow()
+                }
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
             Slider(
                 value = clamped.toFloat(),
                 onValueChange = { onSizeChange(it.toInt()) },
@@ -1330,6 +1511,13 @@ private fun IconSizeSliderCard(
                     inactiveTrackColor = HairlineBorder
                 )
             )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(text = "${minDp}dp", style = MaterialTheme.typography.labelSmall, color = TextMuted)
+                Text(text = "${maxDp}dp", style = MaterialTheme.typography.labelSmall, color = TextMuted)
+            }
         }
     }
 }

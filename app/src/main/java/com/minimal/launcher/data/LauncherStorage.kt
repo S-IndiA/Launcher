@@ -32,9 +32,9 @@ class LauncherStorage(context: Context) {
         val iconPackTonePercent = prefs.getInt(KEY_ICON_PACK_TONE, 8).coerceIn(0, 100)
         val iconPackUseMaterialYou = prefs.getBoolean(KEY_ICON_PACK_MATERIAL_YOU, false)
         val thirdPartyIconPack = prefs.getString(KEY_THIRD_PARTY_ICON_PACK, null)?.takeIf { it.isNotBlank() }
-        val dockIconSizeDp = prefs.getInt(KEY_DOCK_ICON_SIZE, 40).coerceIn(25, 52)
-        val homeIconSizeDp = prefs.getInt(KEY_HOME_ICON_SIZE, 34).coerceIn(25, 56)
-        val drawerIconSizeDp = prefs.getInt(KEY_DRAWER_ICON_SIZE, 40).coerceIn(25, 64)
+        val dockIconSizeDp = prefs.getInt(KEY_DOCK_ICON_SIZE, 40).coerceIn(20, 64)
+        val homeIconSizeDp = prefs.getInt(KEY_HOME_ICON_SIZE, 34).coerceIn(20, 72)
+        val drawerIconSizeDp = prefs.getInt(KEY_DRAWER_ICON_SIZE, 40).coerceIn(20, 72)
         val showDock = prefs.getBoolean(KEY_SHOW_DOCK, true)
         val wallpaperId = prefs.getString(KEY_WALLPAPER_ID, "system") ?: "system"
         val swipeUp = GestureAction.fromId(prefs.getString(KEY_SWIPE_UP, null), GestureAction.OPEN_DRAWER)
@@ -138,9 +138,9 @@ class LauncherStorage(context: Context) {
             .putInt(KEY_ICON_PACK_TONE, state.iconPackTonePercent.coerceIn(0, 100))
             .putBoolean(KEY_ICON_PACK_MATERIAL_YOU, state.iconPackUseMaterialYou)
             .putString(KEY_THIRD_PARTY_ICON_PACK, state.thirdPartyIconPackPackage ?: "")
-            .putInt(KEY_DOCK_ICON_SIZE, state.dockIconSizeDp.coerceIn(25, 52))
-            .putInt(KEY_HOME_ICON_SIZE, state.homeIconSizeDp.coerceIn(25, 56))
-            .putInt(KEY_DRAWER_ICON_SIZE, state.drawerIconSizeDp.coerceIn(25, 64))
+            .putInt(KEY_DOCK_ICON_SIZE, state.dockIconSizeDp.coerceIn(20, 64))
+            .putInt(KEY_HOME_ICON_SIZE, state.homeIconSizeDp.coerceIn(20, 72))
+            .putInt(KEY_DRAWER_ICON_SIZE, state.drawerIconSizeDp.coerceIn(20, 72))
             .putBoolean(KEY_SHOW_DOCK, state.showDock)
             .putString(KEY_WALLPAPER_ID, state.wallpaperId)
             .putString(KEY_SWIPE_UP, state.swipeUpAction.id)
@@ -425,6 +425,12 @@ class LauncherStorage(context: Context) {
         prefs.edit().putString(KEY_KNOWN_PACKAGES, serializeStringList(packages.toList())).apply()
     }
 
+    fun getLastSettingsSubMenu(): String? = prefs.getString(KEY_LAST_SETTINGS_SUBMENU, null)
+
+    fun setLastSettingsSubMenu(subMenuId: String) {
+        prefs.edit().putString(KEY_LAST_SETTINGS_SUBMENU, subMenuId).apply()
+    }
+
     fun clearAll() {
         prefs.edit().clear().apply()
     }
@@ -475,6 +481,7 @@ class LauncherStorage(context: Context) {
         private const val KEY_USE_DRAWER_FOLDERS = "use_drawer_folders"
         private const val KEY_LAST_NOTIFIED_VERSION = "last_notified_version"
         private const val KEY_KNOWN_PACKAGES = "known_installed_packages"
+        private const val KEY_LAST_SETTINGS_SUBMENU = "last_settings_submenu"
         private const val KEY_CATEGORIES = "categories"
         private const val KEY_ASSIGNMENTS = "assignments"
         private const val KEY_PINNED = "pinned_packages"

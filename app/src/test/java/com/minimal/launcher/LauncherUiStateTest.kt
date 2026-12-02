@@ -374,4 +374,13 @@ class LauncherUiStateTest {
         val pos = widenedHome.homeAppPositions[bankApp.packageName]!!
         assertEquals(7 to 9, fractionToGridCol(pos.xFraction, 8) to fractionToGridRow(pos.yFraction, 10))
     }
+
+    @Test
+    fun `SettingsSubMenu fromId restores tracked submenu and defaults safely to ROOT`() {
+        SettingsSubMenu.entries.forEach { menu ->
+            assertEquals(menu, SettingsSubMenu.fromId(menu.id))
+        }
+        assertEquals(SettingsSubMenu.ROOT, SettingsSubMenu.fromId(null))
+        assertEquals(SettingsSubMenu.ROOT, SettingsSubMenu.fromId("unknown_section"))
+    }
 }

@@ -2,8 +2,6 @@ package com.minimal.launcher.ui
 
 import android.app.Application
 import android.content.Intent
-import androidx.lifecycle.AndroidViewModel
-import androidx.lifecycle.viewModelScope
 import com.minimal.launcher.data.AppCategorizer
 import com.minimal.launcher.data.AppCategory
 import com.minimal.launcher.data.AppDrawerStyle
@@ -23,7 +21,9 @@ import com.minimal.launcher.data.LauncherStateData
 import com.minimal.launcher.data.LauncherStorage
 import com.minimal.launcher.data.ThirdPartyIconPack
 import com.minimal.launcher.data.UpdateCheckResult
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -102,7 +102,7 @@ data class LauncherUiState(
     val dockGridRows: Int = 1,
     val drawerStyle: AppDrawerStyle = AppDrawerStyle.VERTICAL_GRID,
     val useDrawerFolders: Boolean = false,
-    val currentVersionName: String = "0.0.30-beta",
+    val currentVersionName: String = "0.0.31-beta",
     val updateStatus: UpdateUiStatus = UpdateUiStatus.Idle,
     val isDefaultLauncher: Boolean = false,
     val searchQuery: String = "",
@@ -218,22 +218,72 @@ data class LauncherUiState(
     }
 }
 
-class LauncherViewModel(application: Application) : AndroidViewModel(application) {
+/**
+ * Process-wide singleton controller shared between MainActivity and SettingsActivity
+ * so settings edits reflect live in RAM without reopening or reloading.
+ */
+class LauncherController private constructor(private val appContext: Application) {
 
-    private val storage = LauncherStorage(application)
-    private val repository = AppRepository(application)
-    private val iconPackManager = IconPackManager(application)
-    private val updater = AppUpdater(application)
+    private val storage = LauncherStorage(appContext)
+    private val repository = AppRepository(appContext)
+    private val iconPackManager = IconPackManager(appContext)
+    private val updater = AppUpdater(appContext)
+    private val controllerScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     private val _uiState = MutableStateFlow(LauncherUiState())
     val uiState: StateFlow<LauncherUiState> = _uiState.asStateFlow()
+
+    private val _activeSettingsSubMenu = MutableStateFlow(
+        SettingsSubMenu.fromId(storage.getLastSettingsSubMenu())
+    )
+    val activeSettingsSubMenu: StateFlow<SettingsSubMenu> = _activeSettingsSubMenu.asStateFlow()
+
+    private val settingsScrollPositions = mutableMapOf<String, Pair<Int, Int>>()
+
+    private val _pendingWidgetPickerSignal = MutableStateFlow(false)
+    val pendingWidgetPickerSignal: StateFlow<Boolean> = _pendingWidgetPickerSignal.asStateFlow()
+
+    private val _pendingFactoryResetSignal = MutableStateFlow(false)
+    val pendingFactoryResetSignal: StateFlow<Boolean> = _pendingFactoryResetSignal.asStateFlow()
 
     init {
         loadAll()
     }
 
+    fun setActiveSettingsSubMenu(subMenu: SettingsSubMenu) {
+        _activeSettingsSubMenu.value = subMenu
+        storage.setLastSettingsSubMenu(subMenu.id)
+    }
+
+    fun getSettingsScrollPosition(subMenu: SettingsSubMenu): Pair<Int, Int> =
+        settingsScrollPositions[subMenu.id] ?: (0 to 0)
+
+    fun updateSettingsScrollPosition(subMenu: SettingsSubMenu, index: Int, offset: Int) {
+        settingsScrollPositions[subMenu.id] = index to offset
+    }
+
+    fun requestAddWidgetFromSettings() {
+        _pendingWidgetPickerSignal.value = true
+    }
+
+    fun consumeAddWidgetRequest(): Boolean {
+        if (!_pendingWidgetPickerSignal.value) return false
+        _pendingWidgetPickerSignal.value = false
+        return true
+    }
+
+    fun requestFactoryResetFromSettings() {
+        _pendingFactoryResetSignal.value = true
+    }
+
+    fun consumeFactoryResetRequest(): Boolean {
+        if (!_pendingFactoryResetSignal.value) return false
+        _pendingFactoryResetSignal.value = false
+        return true
+    }
+
     fun loadAll() {
-        viewModelScope.launch {
+        controllerScope.launch {
             val saved = withContext(Dispatchers.IO) { storage.load() }
             val packs = withContext(Dispatchers.IO) { iconPackManager.getInstalledIconPacks() }
             val rawApps = withContext(Dispatchers.IO) { repository.loadInstalledApps() }
@@ -311,7 +361,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun refreshApps() {
-        viewModelScope.launch {
+        controllerScope.launch {
             val packs = withContext(Dispatchers.IO) { iconPackManager.getInstalledIconPacks() }
             val rawApps = withContext(Dispatchers.IO) { repository.loadInstalledApps() }
             val packPkg = _uiState.value.thirdPartyIconPackPackage
@@ -1165,17 +1215,17 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun setDockIconSizeDp(dp: Int) {
-        _uiState.update { it.copy(dockIconSizeDp = dp.coerceIn(25, 52)) }
+        _uiState.update { it.copy(dockIconSizeDp = dp.coerceIn(20, 64)) }
         persistCurrentState()
     }
 
     fun setHomeIconSizeDp(dp: Int) {
-        _uiState.update { it.copy(homeIconSizeDp = dp.coerceIn(25, 56)) }
+        _uiState.update { it.copy(homeIconSizeDp = dp.coerceIn(20, 72)) }
         persistCurrentState()
     }
 
     fun setDrawerIconSizeDp(dp: Int) {
-        _uiState.update { it.copy(drawerIconSizeDp = dp.coerceIn(25, 64)) }
+        _uiState.update { it.copy(drawerIconSizeDp = dp.coerceIn(20, 72)) }
         persistCurrentState()
     }
 
@@ -1211,7 +1261,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         if (currentStatus is UpdateUiStatus.Checking || currentStatus is UpdateUiStatus.Downloading) {
             return
         }
-        viewModelScope.launch {
+        controllerScope.launch {
             if (manual) {
                 _uiState.update { it.copy(updateStatus = UpdateUiStatus.Checking) }
             }
@@ -1234,7 +1284,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     fun downloadAndInstallUpdate() {
         val available = _uiState.value.updateStatus as? UpdateUiStatus.Available ?: return
-        val context = getApplication<Application>()
+        val context = appContext
 
         if (!updater.canInstallPackages()) {
             _uiState.update { it.copy(updateStatus = UpdateUiStatus.NeedsInstallPermission) }
@@ -1242,7 +1292,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             return
         }
 
-        viewModelScope.launch {
+        controllerScope.launch {
             _uiState.update { it.copy(updateStatus = UpdateUiStatus.Downloading(0)) }
             try {
                 val apkFile = withContext(Dispatchers.IO) {
@@ -1277,7 +1327,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
      * and hidden apps back to factory defaults.
      */
     fun resetToFactoryDefaults() {
-        viewModelScope.launch {
+        settingsScrollPositions.clear()
+        _activeSettingsSubMenu.value = SettingsSubMenu.ROOT
+        controllerScope.launch {
             withContext(Dispatchers.IO) {
                 storage.clearAll()
             }
@@ -1360,8 +1412,19 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             drawerStyle = s.drawerStyle,
             useDrawerFolders = s.drawerStyle == AppDrawerStyle.FOLDERS
         )
-        viewModelScope.launch(Dispatchers.IO) {
+        controllerScope.launch(Dispatchers.IO) {
             storage.save(data)
         }
+    }
+
+    companion object {
+        @Volatile
+        private var instance: LauncherController? = null
+
+        fun getInstance(application: Application): LauncherController =
+            instance ?: synchronized(this) {
+                instance ?: LauncherController(application.applicationContext as Application)
+                    .also { instance = it }
+            }
     }
 }
