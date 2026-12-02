@@ -1,5 +1,6 @@
 package com.minimal.launcher.ui
 
+import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -55,6 +56,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -69,6 +72,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -82,6 +86,7 @@ import com.minimal.launcher.data.FolderSortMode
 import com.minimal.launcher.data.GestureAction
 import com.minimal.launcher.data.IconPackMode
 import com.minimal.launcher.data.InstalledApp
+import com.minimal.launcher.data.LauncherThemeMode
 import com.minimal.launcher.data.ThirdPartyIconPack
 import com.minimal.launcher.ui.components.AppIconImage
 import com.minimal.launcher.ui.components.CategoryIcons
@@ -89,6 +94,7 @@ import com.minimal.launcher.ui.components.LauncherWallpaper
 import com.minimal.launcher.ui.components.WallpaperBackground
 import com.minimal.launcher.ui.theme.AccentWhite
 import com.minimal.launcher.ui.theme.HairlineBorder
+import com.minimal.launcher.ui.theme.LocalLauncherIsDark
 import com.minimal.launcher.ui.theme.PureBlack
 import com.minimal.launcher.ui.theme.SurfaceDark
 import com.minimal.launcher.ui.theme.TextMuted
@@ -140,7 +146,7 @@ fun SettingsScreen(
     onScrollPositionChange: (SettingsSubMenu, Int, Int) -> Unit = { _, _, _ -> },
     onBack: () -> Unit,
     onAddWidgetToHome: () -> Unit = {},
-    onToggleShowIcons: (Boolean) -> Unit,
+    onSelectThemeMode: (LauncherThemeMode) -> Unit = {},
     onSelectDrawerStyle: (AppDrawerStyle) -> Unit,
     onToggleBottomAlignedApps: (Boolean) -> Unit,
     onDrawerTransparencyChange: (Int) -> Unit,
@@ -327,7 +333,7 @@ fun SettingsScreen(
                             SubMenuCard(
                                 icon = Icons.Outlined.Palette,
                                 title = "Personalize",
-                                subtitle = "${currentWallpaper.title} · ${uiState.drawerBackgroundMode.title} · $currentIconPackLabel",
+                                subtitle = "${currentWallpaper.title} · ${uiState.themeMode.title} · $currentIconPackLabel",
                                 onClick = { onSubMenuChange(SettingsSubMenu.PERSONALIZE) }
                             )
                         }
@@ -335,7 +341,7 @@ fun SettingsScreen(
                             SubMenuCard(
                                 icon = Icons.Outlined.FolderOpen,
                                 title = "Categories",
-                                subtitle = "${uiState.categories.size} folders · Add, rename, manage apps",
+                                subtitle = "${uiState.categories.size} categories · Add, rename, manage apps",
                                 onClick = { onSubMenuChange(SettingsSubMenu.CATEGORIES) }
                             )
                         }
@@ -386,7 +392,7 @@ fun SettingsScreen(
                             SubMenuCard(
                                 icon = Icons.Outlined.Palette,
                                 title = "Theme",
-                                subtitle = "${uiState.drawerBackgroundMode.title} · Drawer ${uiState.drawerTransparencyPercent}% · Folders ${uiState.folderTransparencyPercent}%",
+                                subtitle = "${uiState.themeMode.title} · ${uiState.drawerBackgroundMode.title} · Drawer ${uiState.drawerTransparencyPercent}%",
                                 onClick = { onSubMenuChange(SettingsSubMenu.THEME) }
                             )
                         }
@@ -440,12 +446,12 @@ fun SettingsScreen(
                                             Text(
                                                 text = currentWallpaper.title,
                                                 style = MaterialTheme.typography.titleMedium,
-                                                color = AccentWhite
+                                                color = Color.White
                                             )
                                             Text(
                                                 text = currentWallpaper.subtitle,
                                                 style = MaterialTheme.typography.bodyMedium,
-                                                color = TextPrimary
+                                                color = Color(0xFFE4E4E7)
                                             )
                                         }
                                     }
@@ -529,6 +535,8 @@ fun SettingsScreen(
                 }
 
                 SettingsSubMenu.THEME -> {
+                    val context = LocalContext.current
+                    val isDarkTheme = LocalLauncherIsDark.current
                     val drawerOpacity = 1f - (uiState.drawerTransparencyPercent.coerceIn(0, 100) / 100f)
                     val folderOpacity = 1f - (uiState.folderTransparencyPercent.coerceIn(0, 100) / 100f)
                     LazyColumn(
@@ -551,10 +559,46 @@ fun SettingsScreen(
                                         wallpaper = LauncherWallpaper.fromId(uiState.wallpaperId),
                                         revision = uiState.wallpaperRevision
                                     )
+                                    val previewOverlayModifier = when (uiState.drawerBackgroundMode) {
+                                        DrawerBackgroundMode.DARK -> Modifier.background(
+                                            (if (isDarkTheme) Color.Black else Color(0xFFF5F5F7)).copy(alpha = drawerOpacity)
+                                        )
+                                        DrawerBackgroundMode.MATERIAL_YOU -> {
+                                            val tint = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                                if (isDarkTheme) {
+                                                    dynamicDarkColorScheme(context).surfaceContainerHigh
+                                                } else {
+                                                    dynamicLightColorScheme(context).surfaceContainerHigh
+                                                }
+                                            } else {
+                                                if (isDarkTheme) Color(0xFF1A1F2C) else Color(0xFFE6ECF5)
+                                            }
+                                            Modifier.background(tint.copy(alpha = drawerOpacity))
+                                        }
+                                        DrawerBackgroundMode.MULTI_COLOR -> Modifier.background(
+                                            brush = Brush.linearGradient(
+                                                colors = if (isDarkTheme) {
+                                                    listOf(
+                                                        Color(0xFF1E1B4B).copy(alpha = drawerOpacity),
+                                                        Color(0xFF134E4A).copy(alpha = drawerOpacity),
+                                                        Color(0xFF3B0764).copy(alpha = drawerOpacity),
+                                                        Color(0xFF4C0519).copy(alpha = drawerOpacity)
+                                                    )
+                                                } else {
+                                                    listOf(
+                                                        Color(0xFFEDE9FE).copy(alpha = drawerOpacity),
+                                                        Color(0xFFCCFBF1).copy(alpha = drawerOpacity),
+                                                        Color(0xFFFAE8FF).copy(alpha = drawerOpacity),
+                                                        Color(0xFFFFE4E6).copy(alpha = drawerOpacity)
+                                                    )
+                                                }
+                                            )
+                                        )
+                                    }
                                     Box(
                                         modifier = Modifier
                                             .fillMaxSize()
-                                            .background(PureBlack.copy(alpha = drawerOpacity))
+                                            .then(previewOverlayModifier)
                                             .padding(14.dp),
                                         contentAlignment = Alignment.Center
                                     ) {
@@ -573,12 +617,12 @@ fun SettingsScreen(
                                             ) {
                                                 Column {
                                                     Text(
-                                                        text = uiState.drawerBackgroundMode.title,
+                                                        text = "${uiState.themeMode.title} · ${uiState.drawerBackgroundMode.title}",
                                                         style = MaterialTheme.typography.titleMedium,
                                                         color = TextPrimary
                                                     )
                                                     Text(
-                                                        text = "Drawer ${uiState.drawerTransparencyPercent}% · Folders ${uiState.folderTransparencyPercent}%",
+                                                        text = "Drawer ${uiState.drawerTransparencyPercent}% · Categories ${uiState.folderTransparencyPercent}%",
                                                         style = MaterialTheme.typography.labelMedium,
                                                         color = TextSecondary
                                                     )
@@ -590,6 +634,41 @@ fun SettingsScreen(
                                                 )
                                             }
                                         }
+                                    }
+                                }
+                            }
+                        }
+
+                        item { SectionHeader("APP THEME") }
+
+                        items(LauncherThemeMode.entries, key = { "theme_${it.id}" }) { mode ->
+                            val isSelected = mode == uiState.themeMode
+                            Surface(
+                                onClick = { onSelectThemeMode(mode) },
+                                shape = RoundedCornerShape(12.dp),
+                                color = SurfaceDark,
+                                border = BorderStroke(
+                                    width = if (isSelected) 1.5.dp else 1.dp,
+                                    color = if (isSelected) AccentWhite else HairlineBorder
+                                )
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(text = mode.title, style = MaterialTheme.typography.bodyLarge)
+                                        Text(text = mode.subtitle, style = MaterialTheme.typography.bodyMedium)
+                                    }
+                                    if (isSelected) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.Check,
+                                            contentDescription = "Selected",
+                                            tint = AccentWhite,
+                                            modifier = Modifier.size(18.dp)
+                                        )
                                     }
                                 }
                             }
@@ -693,7 +772,7 @@ fun SettingsScreen(
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Text(
-                                            text = "Folder background transparency",
+                                            text = "Category background transparency",
                                             style = MaterialTheme.typography.bodyLarge
                                         )
                                         Text(
@@ -961,9 +1040,19 @@ fun SettingsScreen(
                             }
                         }
                         item {
+                            val drawerGridSubtitle = when (uiState.drawerStyle) {
+                                AppDrawerStyle.HORIZONTAL_GRID ->
+                                    "Horizontal Grid: ${uiState.drawerGridRows} row × ${uiState.drawerGridCols} col per page"
+                                AppDrawerStyle.VERTICAL_GRID ->
+                                    "Vertical Grid: ${uiState.drawerGridRows} row × ${uiState.drawerGridCols} col scrolling grid"
+                                AppDrawerStyle.FOLDERS ->
+                                    "Categories: ${uiState.drawerGridCols.coerceIn(2, 6)} category cols · ${uiState.drawerGridRows}×${uiState.drawerGridCols} app grid"
+                                AppDrawerStyle.TAB ->
+                                    "Tab Mode: ${uiState.drawerGridRows} row × ${uiState.drawerGridCols} col per tab"
+                            }
                             GridDimensionInputCard(
-                                title = "Drawer grid dimensions",
-                                subtitle = "Used for vertical & horizontal drawer modes (${uiState.drawerGridRows} row × ${uiState.drawerGridCols} col)",
+                                title = "Drawer grid dimensions (${uiState.drawerStyle.title})",
+                                subtitle = drawerGridSubtitle,
                                 rows = uiState.drawerGridRows.coerceIn(2, 12),
                                 cols = uiState.drawerGridCols.coerceIn(2, 8),
                                 rowRange = 2..12,
@@ -981,14 +1070,6 @@ fun SettingsScreen(
                                 maxDp = 72,
                                 showLabels = true,
                                 onSizeChange = onDrawerIconSizeChange
-                            )
-                        }
-                        item {
-                            SettingToggleCard(
-                                title = "Show app icons",
-                                subtitle = "Turn off for a pure text-only drawer",
-                                checked = uiState.showAppIcons,
-                                onCheckedChange = onToggleShowIcons
                             )
                         }
                     }
@@ -1236,9 +1317,9 @@ fun SettingsScreen(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Text("Folder sort order", style = MaterialTheme.typography.bodyLarge)
+                                        Text("Category sort order", style = MaterialTheme.typography.bodyLarge)
                                         Text(
-                                            text = "Order folders and category tabs in the App Drawer",
+                                            text = "Order categories and tabs in the App Drawer",
                                             style = MaterialTheme.typography.bodyMedium
                                         )
                                     }
@@ -1265,7 +1346,7 @@ fun SettingsScreen(
                         }
                         item {
                             Spacer(modifier = Modifier.height(6.dp))
-                            SectionHeader("FOLDERS (${sortedCategories.size})")
+                            SectionHeader("CATEGORIES (${sortedCategories.size})")
                         }
                         items(sortedCategories, key = { it.id }) { category ->
                             Surface(
@@ -1738,7 +1819,7 @@ fun SettingsScreen(
                                         style = MaterialTheme.typography.bodyLarge
                                     )
                                     Text(
-                                        text = "Clear all Home layouts, folders, dock, gestures, and settings",
+                                        text = "Clear all Home layouts, categories, dock, gestures, and settings",
                                         style = MaterialTheme.typography.bodyMedium
                                     )
                                 }
@@ -1757,7 +1838,7 @@ fun SettingsScreen(
             title = { Text("Reset to factory settings?") },
             text = {
                 Text(
-                    text = "This will erase all Home screen apps, folders, widgets, Dock apps, App Drawer folders, gestures, and settings and restart setup.",
+                    text = "This will erase all Home screen apps, categories, widgets, Dock apps, App Drawer categories, gestures, and settings and restart setup.",
                     style = MaterialTheme.typography.bodyMedium
                 )
             },

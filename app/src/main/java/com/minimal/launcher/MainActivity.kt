@@ -46,12 +46,14 @@ import com.minimal.launcher.ui.HomeScreen
 import com.minimal.launcher.ui.LauncherController
 import com.minimal.launcher.ui.SetupScreen
 import com.minimal.launcher.ui.components.IconPackStyle
+import com.minimal.launcher.ui.components.LauncherWallpaper
 import com.minimal.launcher.ui.components.LocalIconPackStyle
 import com.minimal.launcher.ui.components.WallpaperStorage
 import com.minimal.launcher.ui.components.WidgetPickerDialog
 import com.minimal.launcher.ui.theme.AccentWhite
 import com.minimal.launcher.ui.theme.MinimalLauncherTheme
 import com.minimal.launcher.ui.theme.PureBlack
+import com.minimal.launcher.ui.theme.resolveIsDarkTheme
 
 private enum class LauncherRoute {
     HOME,
@@ -143,18 +145,36 @@ class MainActivity : ComponentActivity() {
         }
 
         setContent {
-            MinimalLauncherTheme {
-                val uiState by viewModel.uiState.collectAsState()
-                val pendingWidgetPicker by viewModel.pendingWidgetPickerSignal.collectAsState()
-                val pendingFactoryReset by viewModel.pendingFactoryResetSignal.collectAsState()
-                var currentRoute by remember { mutableStateOf(LauncherRoute.HOME) }
-                var activeHomePageIndex by remember { mutableIntStateOf(0) }
-                var widgetPickerTargetPage by remember { mutableStateOf<Int?>(null) }
-                var handoffDrag by remember { mutableStateOf<DrawerToHomeDrag?>(null) }
-                var handoffDropTrigger by remember { mutableIntStateOf(0) }
-                var handoffCancelTrigger by remember { mutableIntStateOf(0) }
-                var homeEditTrigger by remember { mutableIntStateOf(0) }
-                val homePressCount by homePressCounter
+            val uiState by viewModel.uiState.collectAsState()
+            val pendingWidgetPicker by viewModel.pendingWidgetPickerSignal.collectAsState()
+            val pendingFactoryReset by viewModel.pendingFactoryResetSignal.collectAsState()
+            var currentRoute by remember { mutableStateOf(LauncherRoute.HOME) }
+            var activeHomePageIndex by remember { mutableIntStateOf(0) }
+            var widgetPickerTargetPage by remember { mutableStateOf<Int?>(null) }
+            var handoffDrag by remember { mutableStateOf<DrawerToHomeDrag?>(null) }
+            var handoffDropTrigger by remember { mutableIntStateOf(0) }
+            var handoffCancelTrigger by remember { mutableIntStateOf(0) }
+            var homeEditTrigger by remember { mutableIntStateOf(0) }
+            val homePressCount by homePressCounter
+            val isDarkTheme = resolveIsDarkTheme(uiState.themeMode)
+            val usesDarkSystemBars = isDarkTheme || (uiState.setupCompleted && currentRoute == LauncherRoute.HOME)
+
+            LaunchedEffect(usesDarkSystemBars) {
+                enableEdgeToEdge(
+                    statusBarStyle = if (usesDarkSystemBars) {
+                        SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+                    } else {
+                        SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
+                    },
+                    navigationBarStyle = if (usesDarkSystemBars) {
+                        SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+                    } else {
+                        SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
+                    }
+                )
+            }
+
+            MinimalLauncherTheme(themeMode = uiState.themeMode) {
 
                 LaunchedEffect(pendingWidgetPicker) {
                     if (pendingWidgetPicker && viewModel.consumeAddWidgetRequest()) {

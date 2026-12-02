@@ -9,6 +9,7 @@ import com.minimal.launcher.data.HomeAppPosition
 import com.minimal.launcher.data.HomeFolderItem
 import com.minimal.launcher.data.HomeWidgetItem
 import com.minimal.launcher.data.InstalledApp
+import com.minimal.launcher.data.LauncherThemeMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -391,5 +392,15 @@ class LauncherUiStateTest {
         assertEquals(SettingsSubMenu.CATEGORIES, SettingsSubMenu.CATEGORY_APPS.parentMenu())
         assertEquals(SettingsSubMenu.GESTURES, SettingsSubMenu.GESTURE_ACTION.parentMenu())
         assertNull(SettingsSubMenu.ROOT.parentMenu())
+    }
+
+    @Test
+    fun `LauncherThemeMode fromId maps system dark light and falls back to DARK`() {
+        assertEquals(LauncherThemeMode.SYSTEM, LauncherThemeMode.fromId("system"))
+        assertEquals(LauncherThemeMode.DARK, LauncherThemeMode.fromId("dark"))
+        assertEquals(LauncherThemeMode.LIGHT, LauncherThemeMode.fromId("light"))
+        assertEquals(LauncherThemeMode.DARK, LauncherThemeMode.fromId(null))
+        assertEquals(LauncherThemeMode.DARK, LauncherThemeMode.fromId("unknown"))
+        assertEquals("Categories", AppDrawerStyle.FOLDERS.title)
     }
 }

@@ -137,7 +137,7 @@ private fun WelcomeStep(
             )
             Spacer(modifier = Modifier.height(16.dp))
             Text(
-                text = "mini-Launcher automatically groups your $appCount apps into purposeful folders by their core nature—banking, shopping, communication, and more. You can re-sort or customize anything later.",
+                text = "mini-Launcher automatically groups your $appCount apps into purposeful categories by their core nature—banking, shopping, communication, and more. You can re-sort or customize anything later.",
                 style = MaterialTheme.typography.bodyLarge,
                 color = TextSecondary
             )
@@ -332,12 +332,12 @@ private fun CategoriesStep(
         )
         Spacer(modifier = Modifier.height(6.dp))
         Text(
-            text = "Your core folders",
+            text = "Your core categories",
             style = MaterialTheme.typography.headlineMedium
         )
         Spacer(modifier = Modifier.height(6.dp))
         Text(
-            text = "mini-Launcher will automatically sort your apps into these folders. Add or remove any before continuing.",
+            text = "mini-Launcher will automatically sort your apps into these categories. Add or remove any before continuing.",
             style = MaterialTheme.typography.bodyMedium
         )
         Spacer(modifier = Modifier.height(16.dp))

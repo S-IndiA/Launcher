@@ -80,7 +80,7 @@ object DefaultCategories {
         AppCategory(
             id = "other",
             name = "Other",
-            description = "Apps that don't fit another folder"
+            description = "Apps that don't fit another category"
         )
     ).sortedWith(compareBy<AppCategory> { it.id == "other" }.thenBy { it.name.lowercase() })
 }

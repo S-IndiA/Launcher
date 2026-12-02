@@ -13,6 +13,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import com.minimal.launcher.ui.LauncherController
@@ -22,6 +23,7 @@ import com.minimal.launcher.ui.components.IconPackStyle
 import com.minimal.launcher.ui.components.LocalIconPackStyle
 import com.minimal.launcher.ui.components.WallpaperStorage
 import com.minimal.launcher.ui.theme.MinimalLauncherTheme
+import com.minimal.launcher.ui.theme.resolveIsDarkTheme
 
 /**
  * Separate Recents task for Launcher Settings so it stays alive in RAM and Recent Apps,
@@ -72,12 +74,30 @@ class SettingsActivity : ComponentActivity() {
         handleIncomingIntent(intent)
 
         setContent {
-            MinimalLauncherTheme {
-                val uiState by controller.uiState.collectAsState()
-                val activeSubMenu by controller.activeSettingsSubMenu.collectAsState()
-                val editingCategoryId by controller.editingCategoryId.collectAsState()
-                val editingGestureSlot by controller.editingGestureSlot.collectAsState()
+            val uiState by controller.uiState.collectAsState()
+            val activeSubMenu by controller.activeSettingsSubMenu.collectAsState()
+            val editingCategoryId by controller.editingCategoryId.collectAsState()
+            val editingGestureSlot by controller.editingGestureSlot.collectAsState()
+            val isDarkTheme = resolveIsDarkTheme(uiState.themeMode)
 
+            LaunchedEffect(isDarkTheme) {
+                if (isDarkTheme) {
+                    enableEdgeToEdge(
+                        statusBarStyle = SystemBarStyle.dark(AndroidColor.BLACK),
+                        navigationBarStyle = SystemBarStyle.dark(AndroidColor.BLACK)
+                    )
+                    window.setBackgroundDrawable(ColorDrawable(AndroidColor.BLACK))
+                } else {
+                    val lightBg = AndroidColor.parseColor("#F5F5F7")
+                    enableEdgeToEdge(
+                        statusBarStyle = SystemBarStyle.light(lightBg, lightBg),
+                        navigationBarStyle = SystemBarStyle.light(lightBg, lightBg)
+                    )
+                    window.setBackgroundDrawable(ColorDrawable(lightBg))
+                }
+            }
+
+            MinimalLauncherTheme(themeMode = uiState.themeMode) {
                 CompositionLocalProvider(
                     LocalIconPackStyle provides IconPackStyle(
                         mode = uiState.iconPackMode,
@@ -100,7 +120,7 @@ class SettingsActivity : ComponentActivity() {
                             controller.requestAddWidgetFromSettings()
                             returnToLauncher()
                         },
-                        onToggleShowIcons = controller::setShowAppIcons,
+                        onSelectThemeMode = controller::setThemeMode,
                         onSelectDrawerStyle = controller::setDrawerStyle,
                         onToggleBottomAlignedApps = controller::setBottomAlignedApps,
                         onDrawerTransparencyChange = controller::setDrawerTransparencyPercent,

@@ -77,6 +77,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -135,6 +136,7 @@ import com.minimal.launcher.ui.components.LauncherWallpaper
 import com.minimal.launcher.ui.components.WallpaperBackground
 import com.minimal.launcher.ui.theme.AccentWhite
 import com.minimal.launcher.ui.theme.HairlineBorder
+import com.minimal.launcher.ui.theme.LocalLauncherIsDark
 import com.minimal.launcher.ui.theme.PureBlack
 import com.minimal.launcher.ui.theme.SurfaceDark
 import com.minimal.launcher.ui.theme.SurfaceElevated
@@ -488,20 +490,26 @@ fun AppDrawerScreen(
                 wallpaper = wallpaper,
                 revision = uiState.wallpaperRevision
             )
+            val isDarkTheme = LocalLauncherIsDark.current
             when (uiState.drawerBackgroundMode) {
                 DrawerBackgroundMode.DARK -> {
+                    val classicColor = if (isDarkTheme) Color.Black else Color(0xFFF5F5F7)
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .background(Color.Black.copy(alpha = filterAlpha))
+                            .background(classicColor.copy(alpha = filterAlpha))
                     )
                 }
 
                 DrawerBackgroundMode.MATERIAL_YOU -> {
                     val dynamicTint = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                        dynamicDarkColorScheme(context).surfaceContainerHigh
+                        if (isDarkTheme) {
+                            dynamicDarkColorScheme(context).surfaceContainerHigh
+                        } else {
+                            dynamicLightColorScheme(context).surfaceContainerHigh
+                        }
                     } else {
-                        Color(0xFF1A1F2C)
+                        if (isDarkTheme) Color(0xFF1A1F2C) else Color(0xFFE6ECF5)
                     }
                     Box(
                         modifier = Modifier
@@ -511,19 +519,25 @@ fun AppDrawerScreen(
                 }
 
                 DrawerBackgroundMode.MULTI_COLOR -> {
+                    val gradientColors = if (isDarkTheme) {
+                        listOf(
+                            Color(0xFF1E1B4B).copy(alpha = filterAlpha),
+                            Color(0xFF134E4A).copy(alpha = filterAlpha),
+                            Color(0xFF3B0764).copy(alpha = filterAlpha),
+                            Color(0xFF4C0519).copy(alpha = filterAlpha)
+                        )
+                    } else {
+                        listOf(
+                            Color(0xFFEDE9FE).copy(alpha = filterAlpha),
+                            Color(0xFFCCFBF1).copy(alpha = filterAlpha),
+                            Color(0xFFFAE8FF).copy(alpha = filterAlpha),
+                            Color(0xFFFFE4E6).copy(alpha = filterAlpha)
+                        )
+                    }
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .background(
-                                brush = Brush.linearGradient(
-                                    colors = listOf(
-                                        Color(0xFF1E1B4B).copy(alpha = filterAlpha),
-                                        Color(0xFF134E4A).copy(alpha = filterAlpha),
-                                        Color(0xFF3B0764).copy(alpha = filterAlpha),
-                                        Color(0xFF4C0519).copy(alpha = filterAlpha)
-                                    )
-                                )
-                            )
+                            .background(brush = Brush.linearGradient(colors = gradientColors))
                     )
                 }
             }
@@ -665,7 +679,7 @@ fun AppDrawerScreen(
                                 onValueChange = onSearchQueryChange,
                                 placeholder = {
                                     Text(
-                                        if (uiState.drawerStyle.usesCategories) "Search apps, folders, or web..." else "Search apps or web...",
+                                        if (uiState.drawerStyle.usesCategories) "Search apps, categories, or web..." else "Search apps or web...",
                                         color = TextMuted
                                     )
                                 },
@@ -730,7 +744,7 @@ fun AppDrawerScreen(
                                     contentDescription = if (uiState.drawerStyle == AppDrawerStyle.TAB) {
                                         "Create new tab"
                                     } else {
-                                        "Create new folder"
+                                        "Create new category"
                                     },
                                     tint = TextPrimary
                                 )
@@ -753,6 +767,8 @@ fun AppDrawerScreen(
                 }
 
                 val listAlignment = if (uiState.bottomAlignedApps) Alignment.Bottom else Alignment.Top
+                val drawerCols = uiState.drawerGridCols.coerceIn(2, 8)
+                val drawerRows = uiState.drawerGridRows.coerceIn(2, 12)
                 val query = uiState.searchQuery.trim()
                 if (query.isNotEmpty()) {
                     val filteredApps = uiState.visibleApps.filter {
@@ -779,7 +795,7 @@ fun AppDrawerScreen(
                         if (matchingCategories.isNotEmpty()) {
                             item {
                                 Text(
-                                    text = "FOLDERS",
+                                    text = "CATEGORIES",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = TextMuted
                                 )
@@ -828,10 +844,10 @@ fun AppDrawerScreen(
                         }
 
                         if (filteredApps.isNotEmpty()) {
-                            items(filteredApps.chunked(4)) { rowApps ->
+                            items(filteredApps.chunked(drawerCols)) { rowApps ->
                                 AppGridRow(
                                     apps = rowApps,
-                                    showIcons = uiState.showAppIcons,
+                                    columns = drawerCols,
                                     iconSize = uiState.drawerIconSizeDp.dp,
                                     selectedPackages = selectedPackages,
                                     isSelectionMode = isSelectionMode,
@@ -946,8 +962,6 @@ fun AppDrawerScreen(
                     val normalApps = remember(uiState.visibleApps) {
                         uiState.visibleApps.sortedBy { it.label.lowercase() }
                     }
-                    val drawerCols = uiState.drawerGridCols.coerceIn(2, 8)
-                    val drawerRows = uiState.drawerGridRows.coerceIn(2, 12)
                     when (uiState.drawerStyle) {
                         AppDrawerStyle.VERTICAL_GRID -> {
                             BoxWithConstraints(modifier = Modifier.weight(1f)) {
@@ -970,7 +984,6 @@ fun AppDrawerScreen(
                                         AppGridRow(
                                             apps = rowApps,
                                             columns = drawerCols,
-                                            showIcons = uiState.showAppIcons,
                                             iconSize = effectiveIconSize,
                                             selectedPackages = selectedPackages,
                                             isSelectionMode = isSelectionMode,
@@ -1022,7 +1035,6 @@ fun AppDrawerScreen(
                                                 AppGridRow(
                                                     apps = rowApps,
                                                     columns = drawerCols,
-                                                    showIcons = uiState.showAppIcons,
                                                     iconSize = effectiveIconSize,
                                                     selectedPackages = selectedPackages,
                                                     isSelectionMode = isSelectionMode,
@@ -1080,10 +1092,19 @@ fun AppDrawerScreen(
                             }
                             val looseApps = uiState.looseApps
                             val folderAlpha = 1f - (uiState.folderTransparencyPercent.coerceIn(0, 100) / 100f)
-                            val foldersPerRow = 3
+                            val foldersPerRow = drawerCols.coerceIn(2, 6)
                             val matrixSize = 2
 
-                            Box(modifier = Modifier.weight(1f)) {
+                            BoxWithConstraints(modifier = Modifier.weight(1f)) {
+                                val looseCellWidthDp = maxWidth / drawerCols
+                                val looseCellHeightDp = maxHeight / drawerRows
+                                val effectiveLooseIconSize = minOf(
+                                    uiState.drawerIconSizeDp.dp,
+                                    (looseCellWidthDp - 12.dp).coerceAtLeast(20.dp),
+                                    (looseCellHeightDp - 30.dp).coerceAtLeast(20.dp)
+                                )
+                                val dynamicRowGap = ((maxHeight.value / drawerRows) * 0.14f)
+                                    .coerceIn(8f, 18f).dp
                                 Row(
                                     modifier = Modifier.fillMaxSize(),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -1094,7 +1115,7 @@ fun AppDrawerScreen(
                                         modifier = Modifier
                                             .weight(1f)
                                             .fillMaxHeight(),
-                                        verticalArrangement = Arrangement.spacedBy(16.dp, listAlignment)
+                                        verticalArrangement = Arrangement.spacedBy(dynamicRowGap, listAlignment)
                                     ) {
                                         items(nonEmptyCategories.chunked(foldersPerRow)) { rowCategories ->
                                             Row(
@@ -1148,11 +1169,11 @@ fun AppDrawerScreen(
                                                     HorizontalDivider(color = HairlineBorder.copy(alpha = 0.6f))
                                                 }
                                             }
-                                            items(looseApps.chunked(4)) { rowApps ->
+                                            items(looseApps.chunked(drawerCols)) { rowApps ->
                                                 AppGridRow(
                                                     apps = rowApps,
-                                                    showIcons = uiState.showAppIcons,
-                                                    iconSize = uiState.drawerIconSizeDp.dp,
+                                                    columns = drawerCols,
+                                                    iconSize = effectiveLooseIconSize,
                                                     selectedPackages = selectedPackages,
                                                     isSelectionMode = isSelectionMode,
                                                     onTapApp = handleAppTap,
@@ -1171,7 +1192,7 @@ fun AppDrawerScreen(
                         }
 
                         AppDrawerStyle.TAB -> {
-                            val tabColumns = 4
+                            val tabColumns = drawerCols
                             val railAlpha = (1f - (uiState.folderTransparencyPercent.coerceIn(0, 100) / 100f))
                                 .coerceIn(0.45f, 0.92f)
                             if (tabGroups.isEmpty()) {
@@ -1239,28 +1260,38 @@ fun AppDrawerScreen(
                                                     )
                                                 }
 
-                                                LazyColumn(
-                                                    state = pageListState,
-                                                    userScrollEnabled = activeDrag == null,
-                                                    modifier = Modifier.weight(1f),
-                                                    verticalArrangement = Arrangement.spacedBy(12.dp, listAlignment)
-                                                ) {
-                                                    items(group.apps.chunked(tabColumns)) { rowApps ->
-                                                        AppGridRow(
-                                                            apps = rowApps,
-                                                            columns = tabColumns,
-                                                            showIcons = uiState.showAppIcons,
-                                                            iconSize = uiState.drawerIconSizeDp.dp,
-                                                            selectedPackages = selectedPackages,
-                                                            isSelectionMode = isSelectionMode,
-                                                            onTapApp = handleAppTap,
-                                                            onSelectApp = handleSelectApp,
-                                                            onDragStart = handleStartDrag,
-                                                            onDragMove = { rootPos ->
-                                                                activeDrag = activeDrag?.copy(pointerInRoot = rootPos)
-                                                            },
-                                                            onDragEnd = finishDrawerDrag
-                                                        )
+                                                BoxWithConstraints(modifier = Modifier.weight(1f)) {
+                                                    val cellWidthDp = maxWidth / tabColumns
+                                                    val cellHeightDp = maxHeight / drawerRows
+                                                    val effectiveTabIconSize = minOf(
+                                                        uiState.drawerIconSizeDp.dp,
+                                                        (cellWidthDp - 12.dp).coerceAtLeast(20.dp),
+                                                        (cellHeightDp - 30.dp).coerceAtLeast(20.dp)
+                                                    )
+                                                    val dynamicTabRowGap = ((maxHeight.value / drawerRows) * 0.12f)
+                                                        .coerceIn(6f, 16f).dp
+                                                    LazyColumn(
+                                                        state = pageListState,
+                                                        userScrollEnabled = activeDrag == null,
+                                                        modifier = Modifier.fillMaxSize(),
+                                                        verticalArrangement = Arrangement.spacedBy(dynamicTabRowGap, listAlignment)
+                                                    ) {
+                                                        items(group.apps.chunked(tabColumns)) { rowApps ->
+                                                            AppGridRow(
+                                                                apps = rowApps,
+                                                                columns = tabColumns,
+                                                                iconSize = effectiveTabIconSize,
+                                                                selectedPackages = selectedPackages,
+                                                                isSelectionMode = isSelectionMode,
+                                                                onTapApp = handleAppTap,
+                                                                onSelectApp = handleSelectApp,
+                                                                onDragStart = handleStartDrag,
+                                                                onDragMove = { rootPos ->
+                                                                    activeDrag = activeDrag?.copy(pointerInRoot = rootPos)
+                                                                },
+                                                                onDragEnd = finishDrawerDrag
+                                                            )
+                                                        }
                                                     }
                                                 }
                                             }
@@ -1310,13 +1341,13 @@ fun AppDrawerScreen(
             }
         }
 
-        // Opened folder overlay inside the same Box (fades aside cleanly during drag-out so cross-folder drop works seamlessly)
+        // Opened category overlay inside the same Box (fades aside cleanly during drag-out so cross-category drop works seamlessly)
         if (openedCategory != null) {
             val folderApps = uiState.appsForCategory(openedCategory.id)
             OpenedFolderOverlay(
                 category = openedCategory,
                 apps = folderApps,
-                showIcons = uiState.showAppIcons,
+                columns = uiState.drawerGridCols.coerceIn(2, 6),
                 iconSize = uiState.drawerIconSizeDp.dp,
                 selectedPackages = selectedPackages,
                 isSelectionMode = isSelectionMode,
@@ -1342,7 +1373,7 @@ fun AppDrawerScreen(
             )
         }
 
-        // Multi-select action bar (Create folder, Move, Add to Home, Details)
+        // Multi-select action bar (Create category, Move, Add to Home, Details)
         if (isSelectionMode && activeDrag == null && !isHidingOpenFolderForDrag) {
             val singleSelectedApp = if (selectedPackages.size == 1) {
                 uiState.visibleApps.firstOrNull { it.packageName == selectedPackages.first() }
@@ -1376,12 +1407,12 @@ fun AppDrawerScreen(
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Icon(
                                 imageVector = Icons.Outlined.CreateNewFolder,
-                                contentDescription = "Create folder",
+                                contentDescription = "Create category",
                                 tint = AccentWhite,
                                 modifier = Modifier.size(20.dp)
                             )
                             Text(
-                                text = "Create folder",
+                                text = "Create category",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = AccentWhite
                             )
@@ -1533,7 +1564,7 @@ fun AppDrawerScreen(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = if (drag.packagesToMove.size > 1) "Create folder (${drag.packagesToMove.size})" else "Create folder",
+                            text = if (drag.packagesToMove.size > 1) "Create category (${drag.packagesToMove.size})" else "Create category",
                             style = MaterialTheme.typography.labelMedium,
                             color = if (hoveringCreateFolder) PureBlack else TextPrimary
                         )
@@ -1554,7 +1585,7 @@ fun AppDrawerScreen(
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = "Remove from folder",
+                                text = "Remove from category",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = if (hoveringLooseDrop) PureBlack else TextPrimary,
                                 textAlign = TextAlign.Center
@@ -1667,7 +1698,7 @@ fun AppDrawerScreen(
 
                 SheetActionRow(
                     icon = Icons.Outlined.CreateNewFolder,
-                    label = "Select items / Create folder",
+                    label = "Select items / Create category",
                     onClick = {
                         selectedAppForMenu = null
                         selectedPackages = setOf(app.packageName)
@@ -1675,7 +1706,7 @@ fun AppDrawerScreen(
                 )
                 SheetActionRow(
                     icon = Icons.Outlined.FolderOpen,
-                    label = "Move to folder",
+                    label = "Move to category",
                     onClick = {
                         selectedAppForMenu = null
                         appPendingCategoryMove = app
@@ -1782,7 +1813,6 @@ fun AppDrawerScreen(
         FolderAddAppsDialog(
             folderName = cat.name,
             availableApps = availableApps,
-            showIcons = uiState.showAppIcons,
             onDismiss = { categoryPendingAddApps = null },
             onAddSelected = { picked ->
                 onMoveAppsToFolder(picked, cat.id)
@@ -1795,7 +1825,6 @@ fun AppDrawerScreen(
         CreateDrawerFolderOrTabDialog(
             isTabMode = uiState.drawerStyle == AppDrawerStyle.TAB,
             availableApps = uiState.visibleApps.sortedBy { it.label.lowercase() },
-            showIcons = uiState.showAppIcons,
             onDismiss = { showCreateFolderOrTabDialog = false },
             onCreate = { name, selectedApps ->
                 val cleanName = name.trim()
@@ -1813,13 +1842,13 @@ fun AppDrawerScreen(
         AlertDialog(
             onDismissRequest = { packagesPendingCreateFolder = null },
             containerColor = SurfaceDark,
-            title = { Text("Create Folder (${pkgs.size} app${if (pkgs.size == 1) "" else "s"})") },
+            title = { Text("Create Category (${pkgs.size} app${if (pkgs.size == 1) "" else "s"})") },
             text = {
                 OutlinedTextField(
                     value = folderName,
                     onValueChange = { folderName = it },
                     singleLine = true,
-                    placeholder = { Text("Folder name") },
+                    placeholder = { Text("Category name") },
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = AccentWhite,
                         unfocusedBorderColor = HairlineBorder,
@@ -1889,7 +1918,7 @@ fun AppDrawerScreen(
 
                 SheetActionRow(
                     icon = Icons.Outlined.FolderOpen,
-                    label = if (uiState.drawerStyle == AppDrawerStyle.TAB) "Open tab" else "Open folder",
+                    label = if (uiState.drawerStyle == AppDrawerStyle.TAB) "Open tab" else "Open category",
                     onClick = {
                         selectedFolderForMenu = null
                         if (uiState.drawerStyle == AppDrawerStyle.TAB) {
@@ -1909,7 +1938,7 @@ fun AppDrawerScreen(
                 )
                 SheetActionRow(
                     icon = Icons.Outlined.Settings,
-                    label = "Rename folder",
+                    label = "Rename category",
                     onClick = {
                         selectedFolderForMenu = null
                         folderToRename = folder
@@ -1917,7 +1946,7 @@ fun AppDrawerScreen(
                 )
                 SheetActionRow(
                     icon = Icons.Outlined.Settings,
-                    label = "Folder & Drawer settings",
+                    label = "Category & Drawer settings",
                     onClick = {
                         selectedFolderForMenu = null
                         onOpenSettings()
@@ -1933,13 +1962,13 @@ fun AppDrawerScreen(
         AlertDialog(
             onDismissRequest = { folderToRename = null },
             containerColor = SurfaceDark,
-            title = { Text("Rename Folder") },
+            title = { Text("Rename Category") },
             text = {
                 OutlinedTextField(
                     value = newName,
                     onValueChange = { newName = it },
                     singleLine = true,
-                    placeholder = { Text("Folder name") },
+                    placeholder = { Text("Category name") },
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = AccentWhite,
                         unfocusedBorderColor = HairlineBorder,
@@ -2336,7 +2365,7 @@ private fun MiniClusterIcon(app: InstalledApp?, modifier: Modifier = Modifier) {
 private fun OpenedFolderOverlay(
     category: AppCategory,
     apps: List<InstalledApp>,
-    showIcons: Boolean,
+    columns: Int = 4,
     iconSize: Dp,
     selectedPackages: Set<String>,
     isSelectionMode: Boolean,
@@ -2430,20 +2459,25 @@ private fun OpenedFolderOverlay(
                         onClick = {}
                     )
             ) {
-                Box(modifier = Modifier.fillMaxSize()) {
-                    val columns = if (iconSize.value >= 72f) 3 else 4
+                BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                    val effectiveColumns = columns.coerceIn(2, 6)
+                    val cellWidthDp = (maxWidth - 32.dp) / effectiveColumns
+                    val overlayIconSize = minOf(
+                        iconSize,
+                        (cellWidthDp - 12.dp).coerceAtLeast(20.dp)
+                    )
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(start = 16.dp, end = 16.dp, top = 36.dp, bottom = 16.dp),
                         verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.Top)
                     ) {
-                        items(apps.chunked(columns)) { rowApps ->
+                        items(apps.chunked(effectiveColumns)) { rowApps ->
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                for (i in 0 until columns) {
+                                for (i in 0 until effectiveColumns) {
                                     val app = rowApps.getOrNull(i)
                                     if (app != null) {
                                         val isSelected = app.packageName in selectedPackages
@@ -2463,20 +2497,18 @@ private fun OpenedFolderOverlay(
                                                     .padding(vertical = 6.dp, horizontal = 4.dp),
                                                 horizontalAlignment = Alignment.CenterHorizontally
                                             ) {
-                                                if (showIcons) {
-                                                    Box {
-                                                        AppIconImage(
-                                                            drawable = app.icon,
-                                                            contentDescription = app.label,
-                                                            size = iconSize,
-                                                            cacheKey = app.packageName
-                                                        )
-                                                        if (isSelected) {
-                                                            SelectionCheckBadge(modifier = Modifier.align(Alignment.TopEnd))
-                                                        }
+                                                Box {
+                                                    AppIconImage(
+                                                        drawable = app.icon,
+                                                        contentDescription = app.label,
+                                                        size = overlayIconSize,
+                                                        cacheKey = app.packageName
+                                                    )
+                                                    if (isSelected) {
+                                                        SelectionCheckBadge(modifier = Modifier.align(Alignment.TopEnd))
                                                     }
-                                                    Spacer(modifier = Modifier.height(6.dp))
                                                 }
+                                                Spacer(modifier = Modifier.height(6.dp))
                                                 Text(
                                                     text = app.label,
                                                     style = MaterialTheme.typography.labelMedium,
@@ -2613,7 +2645,7 @@ private fun AppPopupMenuOverlay(
                 if (canMoveFolder) {
                     PopupMenuRow(
                         icon = Icons.Outlined.FolderOpen,
-                        label = "Move to folder",
+                        label = "Move to category",
                         onClick = onMoveFolder
                     )
                 }
@@ -2676,7 +2708,6 @@ private fun PopupMenuRow(
 private fun CreateDrawerFolderOrTabDialog(
     isTabMode: Boolean,
     availableApps: List<InstalledApp>,
-    showIcons: Boolean,
     onDismiss: () -> Unit,
     onCreate: (String, Set<String>) -> Unit
 ) {
@@ -2693,14 +2724,14 @@ private fun CreateDrawerFolderOrTabDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = SurfaceDark,
-        title = { Text(if (isTabMode) "Create New Tab" else "Create New Folder") },
+        title = { Text(if (isTabMode) "Create New Tab" else "Create New Category") },
         text = {
             Column(modifier = Modifier.fillMaxWidth()) {
                 OutlinedTextField(
                     value = folderName,
                     onValueChange = { folderName = it },
                     singleLine = true,
-                    placeholder = { Text(if (isTabMode) "Tab name" else "Folder name") },
+                    placeholder = { Text(if (isTabMode) "Tab name" else "Category name") },
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = AccentWhite,
                         unfocusedBorderColor = HairlineBorder,
@@ -2765,15 +2796,13 @@ private fun CreateDrawerFolderOrTabDialog(
                                 )
                             )
                             Spacer(modifier = Modifier.width(8.dp))
-                            if (showIcons) {
-                                AppIconImage(
-                                    drawable = app.icon,
-                                    contentDescription = app.label,
-                                    size = 26.dp,
-                                    cacheKey = app.packageName
-                                )
-                                Spacer(modifier = Modifier.width(10.dp))
-                            }
+                            AppIconImage(
+                                drawable = app.icon,
+                                contentDescription = app.label,
+                                size = 26.dp,
+                                cacheKey = app.packageName
+                            )
+                            Spacer(modifier = Modifier.width(10.dp))
                             Text(
                                 text = app.label,
                                 style = MaterialTheme.typography.bodyMedium,
@@ -2951,7 +2980,6 @@ private fun CategoryBottomTabBar(
 private fun AppGridRow(
     apps: List<InstalledApp>,
     columns: Int = 4,
-    showIcons: Boolean,
     iconSize: Dp = 44.dp,
     selectedPackages: Set<String> = emptySet(),
     isSelectionMode: Boolean = false,
@@ -2985,20 +3013,18 @@ private fun AppGridRow(
                             .padding(vertical = 8.dp, horizontal = 4.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        if (showIcons) {
-                            Box {
-                                AppIconImage(
-                                    drawable = app.icon,
-                                    contentDescription = app.label,
-                                    size = iconSize,
-                                    cacheKey = app.packageName
-                                )
-                                if (isSelected) {
-                                    SelectionCheckBadge(modifier = Modifier.align(Alignment.TopEnd))
-                                }
+                        Box {
+                            AppIconImage(
+                                drawable = app.icon,
+                                contentDescription = app.label,
+                                size = iconSize,
+                                cacheKey = app.packageName
+                            )
+                            if (isSelected) {
+                                SelectionCheckBadge(modifier = Modifier.align(Alignment.TopEnd))
                             }
-                            Spacer(modifier = Modifier.height(6.dp))
                         }
+                        Spacer(modifier = Modifier.height(6.dp))
                         Text(
                             text = app.label,
                             style = MaterialTheme.typography.labelMedium,
@@ -3078,7 +3104,7 @@ private fun MoveCategoryDialog(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = "Remove from folder (Loose)",
+                                    text = "Remove from category (Loose)",
                                     style = MaterialTheme.typography.bodyLarge,
                                     color = AccentWhite,
                                     modifier = Modifier.weight(1f)

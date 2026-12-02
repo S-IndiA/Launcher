@@ -123,6 +123,7 @@ import com.minimal.launcher.ui.components.WallpaperBackground
 import com.minimal.launcher.ui.components.WallpaperPickerDialog
 import com.minimal.launcher.ui.theme.AccentWhite
 import com.minimal.launcher.ui.theme.HairlineBorder
+import com.minimal.launcher.ui.theme.LocalLauncherIsDark
 import com.minimal.launcher.ui.theme.PureBlack
 import com.minimal.launcher.ui.theme.SurfaceDark
 import com.minimal.launcher.ui.theme.SurfaceElevated
@@ -848,13 +849,13 @@ fun HomeScreen(
                         Column {
                             Text(
                                 text = timeText,
-                                style = MaterialTheme.typography.displayLarge
+                                style = MaterialTheme.typography.displayLarge.copy(color = Color(0xFFF4F4F5))
                             )
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
                                 text = dateText,
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = TextSecondary
+                                color = Color(0xFFD4D4D8)
                             )
                         }
 
@@ -866,7 +867,7 @@ fun HomeScreen(
                                 Icon(
                                     imageVector = Icons.Outlined.Settings,
                                     contentDescription = "Launcher Settings",
-                                    tint = TextMuted
+                                    tint = Color(0xFFA1A1AA)
                                 )
                             }
                         }
@@ -881,13 +882,13 @@ fun HomeScreen(
                                 Icon(
                                     imageVector = Icons.Outlined.Close,
                                     contentDescription = "Cancel selection",
-                                    tint = AccentWhite
+                                    tint = Color.White
                                 )
                             }
                             Text(
                                 text = "${selectedHomePackages.size} selected · Tap apps or drag",
                                 style = MaterialTheme.typography.titleMedium,
-                                color = TextPrimary,
+                                color = Color(0xFFF4F4F5),
                                 modifier = Modifier.weight(1f)
                             )
                         }
@@ -1216,7 +1217,6 @@ fun HomeScreen(
                                     val isDraggedApp = app.packageName in effectiveHomeDrag?.packagesToMove.orEmpty()
                                     GridHomeAppCell(
                                         app = app,
-                                        showIcon = uiState.showAppIcons,
                                         iconSize = homeIconSize,
                                         cellWidth = cellWidthDp,
                                         cellHeight = cellHeightDp,
@@ -1282,7 +1282,7 @@ fun HomeScreen(
                                 Text(
                                     text = "Long-press empty space to edit Home or drag items here",
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = TextMuted,
+                                    color = Color(0xFFA1A1AA),
                                     textAlign = TextAlign.Center
                                 )
                             }
@@ -1304,7 +1304,7 @@ fun HomeScreen(
                                 .padding(horizontal = 4.dp)
                                 .size(if (active) 7.dp else 5.dp)
                                 .clip(CircleShape)
-                                .background(if (active) AccentWhite else TextMuted.copy(alpha = 0.5f))
+                                .background(if (active) Color.White else Color.White.copy(alpha = 0.45f))
                         )
                     }
                 }
@@ -1318,9 +1318,15 @@ fun HomeScreen(
                 val maxDockApps = uiState.maxDockApps
                 val dockApps = uiState.dockApps
                 val dockShape = if (dockRows == 1) CircleShape else RoundedCornerShape(24.dp)
+                val isDarkTheme = LocalLauncherIsDark.current
+                val dockContainerColor = when {
+                    hoveringDockDrop -> AccentWhite.copy(alpha = 0.25f)
+                    isDarkTheme -> Color.Black.copy(alpha = 0.45f)
+                    else -> Color.White.copy(alpha = 0.80f)
+                }
                 Surface(
                     shape = dockShape,
-                    color = if (hoveringDockDrop) AccentWhite.copy(alpha = 0.25f) else Color.Black.copy(alpha = 0.45f),
+                    color = dockContainerColor,
                     border = BorderStroke(
                         width = if (hoveringDockDrop) 1.5.dp else 1.dp,
                         color = if (hoveringDockDrop) AccentWhite else HairlineBorder.copy(alpha = 0.8f)
@@ -1652,7 +1658,6 @@ fun HomeScreen(
             OpenedHomeFolderOverlay(
                 folder = openedHomeFolder,
                 apps = folderApps,
-                showIcons = uiState.showAppIcons,
                 iconSize = uiState.homeIconSizeDp.dp,
                 selectedPackages = selectedHomePackages,
                 isSelectionMode = isHomeSelectionMode,
@@ -1737,7 +1742,7 @@ fun HomeScreen(
                 ) {
                     HomeSelectionActionButton(
                         icon = Icons.Outlined.CreateNewFolder,
-                        label = "Create folder",
+                        label = "Create category",
                         tint = AccentWhite,
                         onClick = {
                             val firstCell = uiState.homeAppPositions[selectedHomePackages.first()]
@@ -1823,7 +1828,7 @@ fun HomeScreen(
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = "Create folder",
+                                text = "Create category",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = if (hoveringCreateHomeFolder) PureBlack else TextPrimary
                             )
@@ -1857,7 +1862,7 @@ fun HomeScreen(
                             Text(
                                 text = when {
                                     drag.widgetItem != null -> "Remove widget"
-                                    drag.folderItem != null -> "Dissolve folder"
+                                    drag.folderItem != null -> "Dissolve category"
                                     else -> "Remove"
                                 },
                                 style = MaterialTheme.typography.labelMedium,
@@ -1909,7 +1914,7 @@ fun HomeScreen(
                         {
                             Icon(
                                 imageVector = Icons.Outlined.FolderOpen,
-                                contentDescription = "Folder",
+                                contentDescription = "Category",
                                 tint = PureBlack,
                                 modifier = Modifier.size(28.dp)
                             )
@@ -2231,7 +2236,7 @@ fun HomeScreen(
 
                 HomeMenuRow(
                     icon = Icons.Outlined.FolderOpen,
-                    label = "Open folder",
+                    label = "Open category",
                     onClick = {
                         selectedHomeFolderForMenu = null
                         openedHomeFolderId = folder.id
@@ -2239,7 +2244,7 @@ fun HomeScreen(
                 )
                 HomeMenuRow(
                     icon = Icons.Outlined.Settings,
-                    label = "Rename folder",
+                    label = "Rename category",
                     onClick = {
                         selectedHomeFolderForMenu = null
                         homeFolderToRename = folder
@@ -2250,7 +2255,7 @@ fun HomeScreen(
                     val targetPage = if (currentPage + 1 < pageCount) currentPage + 1 else currentPage - 1
                     HomeMenuRow(
                         icon = Icons.Outlined.Add,
-                        label = "Move folder to Page ${targetPage + 1}",
+                        label = "Move category to Page ${targetPage + 1}",
                         onClick = {
                             selectedHomeFolderForMenu = null
                             onMoveHomeFolderPosition(folder.id, targetPage, folder.xFraction, folder.yFraction)
@@ -2260,7 +2265,7 @@ fun HomeScreen(
                 }
                 HomeMenuRow(
                     icon = Icons.Outlined.DeleteOutline,
-                    label = "Ungroup folder (keep apps on Home)",
+                    label = "Ungroup category (keep apps on Home)",
                     onClick = {
                         selectedHomeFolderForMenu = null
                         onDeleteHomeFolder(folder.id)
@@ -2276,13 +2281,13 @@ fun HomeScreen(
         AlertDialog(
             onDismissRequest = { homeFolderToRename = null },
             containerColor = SurfaceDark,
-            title = { Text("Rename Folder") },
+            title = { Text("Rename Category") },
             text = {
                 OutlinedTextField(
                     value = newName,
                     onValueChange = { newName = it },
                     singleLine = true,
-                    placeholder = { Text("Folder name") },
+                    placeholder = { Text("Category name") },
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = AccentWhite,
                         unfocusedBorderColor = HairlineBorder,
@@ -2328,13 +2333,13 @@ fun HomeScreen(
         AlertDialog(
             onDismissRequest = { packagesPendingCreateHomeFolder = null },
             containerColor = SurfaceDark,
-            title = { Text("Create Home Folder (${pkgs.size} app${if (pkgs.size == 1) "" else "s"})") },
+            title = { Text("Create Home Category (${pkgs.size} app${if (pkgs.size == 1) "" else "s"})") },
             text = {
                 OutlinedTextField(
                     value = folderName,
                     onValueChange = { folderName = it },
                     singleLine = true,
-                    placeholder = { Text("Folder name") },
+                    placeholder = { Text("Category name") },
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = AccentWhite,
                         unfocusedBorderColor = HairlineBorder,
@@ -2378,7 +2383,7 @@ fun HomeScreen(
         AlertDialog(
             onDismissRequest = { packagesPendingMoveHomeFolder = null },
             containerColor = SurfaceDark,
-            title = { Text("Move ${pkgs.size} app${if (pkgs.size == 1) "" else "s"} to folder") },
+            title = { Text("Move ${pkgs.size} app${if (pkgs.size == 1) "" else "s"} to category") },
             text = {
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     items(currentPageFolders, key = { it.id }) { folder ->
@@ -2420,7 +2425,6 @@ fun HomeScreen(
         FolderAddAppsDialog(
             folderName = folder.name,
             availableApps = availableApps,
-            showIcons = uiState.showAppIcons,
             onDismiss = { folderPendingAddApps = null },
             onAddSelected = { picked ->
                 onMoveAppsToHomeFolder(picked, folder.id)
@@ -2504,7 +2508,6 @@ private suspend fun PointerInputScope.detectTapLongPressOrDrag(
 @Composable
 private fun GridHomeAppCell(
     app: InstalledApp,
-    showIcon: Boolean,
     iconSize: Dp,
     cellWidth: Dp,
     cellHeight: Dp,
@@ -2647,24 +2650,22 @@ private fun GridHomeAppCell(
         val maxFittingIcon = minOf(cellWidth - 10.dp, cellHeight - 28.dp).coerceAtLeast(20.dp)
         val displayIconSize = minOf(iconSize, maxFittingIcon)
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            if (showIcon) {
-                Box {
-                    AppIconImage(
-                        drawable = app.icon,
-                        contentDescription = app.label,
-                        size = displayIconSize,
-                        cacheKey = app.packageName
-                    )
-                    if (isSelected) {
-                        HomeSelectionBadge(modifier = Modifier.align(Alignment.TopEnd))
-                    }
+            Box {
+                AppIconImage(
+                    drawable = app.icon,
+                    contentDescription = app.label,
+                    size = displayIconSize,
+                    cacheKey = app.packageName
+                )
+                if (isSelected) {
+                    HomeSelectionBadge(modifier = Modifier.align(Alignment.TopEnd))
                 }
-                Spacer(modifier = Modifier.height(4.dp))
             }
+            Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = app.label,
                 style = MaterialTheme.typography.labelMedium,
-                color = TextPrimary,
+                color = Color(0xFFF4F4F5),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center
@@ -2877,7 +2878,7 @@ private fun GridHomeFolderCell(
         Text(
             text = folder.name,
             style = MaterialTheme.typography.labelMedium,
-            color = if (isDropTargetHovered) AccentWhite else TextPrimary,
+            color = if (isDropTargetHovered) AccentWhite else Color(0xFFF4F4F5),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,
@@ -2900,7 +2901,6 @@ private fun GridHomeFolderCell(
 private fun OpenedHomeFolderOverlay(
     folder: HomeFolderItem,
     apps: List<InstalledApp>,
-    showIcons: Boolean,
     iconSize: Dp,
     selectedPackages: Set<String>,
     isSelectionMode: Boolean,
@@ -3082,20 +3082,18 @@ private fun OpenedHomeFolderOverlay(
                                                 .padding(vertical = 6.dp, horizontal = 4.dp),
                                             horizontalAlignment = Alignment.CenterHorizontally
                                         ) {
-                                            if (showIcons) {
-                                                Box {
-                                                    AppIconImage(
-                                                        drawable = app.icon,
-                                                        contentDescription = app.label,
-                                                        size = iconSize,
-                                                        cacheKey = app.packageName
-                                                    )
-                                                    if (isSelected) {
-                                                        HomeSelectionBadge(modifier = Modifier.align(Alignment.TopEnd))
-                                                    }
+                                            Box {
+                                                AppIconImage(
+                                                    drawable = app.icon,
+                                                    contentDescription = app.label,
+                                                    size = iconSize,
+                                                    cacheKey = app.packageName
+                                                )
+                                                if (isSelected) {
+                                                    HomeSelectionBadge(modifier = Modifier.align(Alignment.TopEnd))
                                                 }
-                                                Spacer(modifier = Modifier.height(6.dp))
                                             }
+                                            Spacer(modifier = Modifier.height(6.dp))
                                             Text(
                                                 text = app.label,
                                                 style = MaterialTheme.typography.labelMedium,
@@ -3146,9 +3144,10 @@ private fun HomeSelectionBadge(modifier: Modifier = Modifier) {
 private fun HomeSelectionActionButton(
     icon: ImageVector,
     label: String,
-    tint: Color = TextPrimary,
+    tint: Color = Color.Unspecified,
     onClick: () -> Unit
 ) {
+    val effectiveTint = if (tint == Color.Unspecified) TextPrimary else tint
     Column(
         modifier = Modifier
             .clip(RoundedCornerShape(10.dp))
@@ -3159,7 +3158,7 @@ private fun HomeSelectionActionButton(
         Icon(
             imageVector = icon,
             contentDescription = label,
-            tint = tint,
+            tint = effectiveTint,
             modifier = Modifier.size(20.dp)
         )
         Spacer(modifier = Modifier.height(2.dp))

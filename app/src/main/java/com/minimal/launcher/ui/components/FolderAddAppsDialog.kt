@@ -63,7 +63,7 @@ fun FolderAddAppsButton(
         Box(contentAlignment = Alignment.Center) {
             Icon(
                 imageVector = Icons.Outlined.Add,
-                contentDescription = "Add apps to folder",
+                contentDescription = "Add apps to category",
                 tint = AccentWhite,
                 modifier = Modifier.size(15.dp)
             )
@@ -75,7 +75,6 @@ fun FolderAddAppsButton(
 fun FolderAddAppsDialog(
     folderName: String,
     availableApps: List<InstalledApp>,
-    showIcons: Boolean,
     onDismiss: () -> Unit,
     onAddSelected: (Set<String>) -> Unit
 ) {
@@ -117,7 +116,7 @@ fun FolderAddAppsDialog(
                 Spacer(modifier = Modifier.height(10.dp))
                 if (filtered.isEmpty()) {
                     Text(
-                        text = if (availableApps.isEmpty()) "All apps are already in this folder." else "No matching apps.",
+                        text = if (availableApps.isEmpty()) "All apps are already in this category." else "No matching apps.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = TextMuted,
                         modifier = Modifier.padding(vertical = 12.dp)
@@ -150,15 +149,13 @@ fun FolderAddAppsDialog(
                                     )
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
-                                if (showIcons) {
-                                    AppIconImage(
-                                        drawable = app.icon,
-                                        contentDescription = app.label,
-                                        size = 28.dp,
-                                        cacheKey = app.packageName
-                                    )
-                                    Spacer(modifier = Modifier.width(10.dp))
-                                }
+                                AppIconImage(
+                                    drawable = app.icon,
+                                    contentDescription = app.label,
+                                    size = 28.dp,
+                                    cacheKey = app.packageName
+                                )
+                                Spacer(modifier = Modifier.width(10.dp))
                                 Text(
                                     text = app.label,
                                     style = MaterialTheme.typography.bodyLarge,

@@ -20,13 +20,13 @@ class LauncherStorage(context: Context) {
 
     fun load(): LauncherStateData {
         val setupCompleted = prefs.getBoolean(KEY_SETUP_COMPLETED, false)
-        val showAppIcons = prefs.getBoolean(KEY_SHOW_APP_ICONS, true)
         val bottomAlignedApps = prefs.getBoolean(KEY_BOTTOM_ALIGNED_APPS, false)
         val autoCheckUpdates = prefs.getBoolean(KEY_AUTO_CHECK_UPDATES, true)
         val folderMatrixSize = 2
         val drawerTransparencyPercent = prefs.getInt(KEY_DRAWER_TRANSPARENCY, 20).coerceIn(0, 100)
         val folderTransparencyPercent = prefs.getInt(KEY_FOLDER_TRANSPARENCY, 22).coerceIn(0, 100)
         val folderSortMode = FolderSortMode.fromId(prefs.getString(KEY_FOLDER_SORT_MODE, null))
+        val themeMode = LauncherThemeMode.fromId(prefs.getString(KEY_THEME_MODE, null))
         val drawerBackgroundMode = DrawerBackgroundMode.fromId(prefs.getString(KEY_DRAWER_BG_MODE, null))
         val iconPackMode = IconPackMode.fromId(prefs.getString(KEY_ICON_PACK_MODE, null))
         val iconPackTonePercent = prefs.getInt(KEY_ICON_PACK_TONE, 8).coerceIn(0, 100)
@@ -80,13 +80,13 @@ class LauncherStorage(context: Context) {
             pinnedPackages = pinned,
             dockPackages = dock,
             hiddenPackages = hidden,
-            showAppIcons = showAppIcons,
             bottomAlignedApps = bottomAlignedApps,
             autoCheckUpdates = autoCheckUpdates,
             folderMatrixSize = folderMatrixSize,
             drawerTransparencyPercent = drawerTransparencyPercent,
             folderTransparencyPercent = folderTransparencyPercent,
             folderSortMode = folderSortMode,
+            themeMode = themeMode,
             drawerBackgroundMode = drawerBackgroundMode,
             iconPackMode = iconPackMode,
             iconPackTonePercent = iconPackTonePercent,
@@ -126,13 +126,13 @@ class LauncherStorage(context: Context) {
     fun save(state: LauncherStateData) {
         prefs.edit()
             .putBoolean(KEY_SETUP_COMPLETED, state.setupCompleted)
-            .putBoolean(KEY_SHOW_APP_ICONS, state.showAppIcons)
             .putBoolean(KEY_BOTTOM_ALIGNED_APPS, state.bottomAlignedApps)
             .putBoolean(KEY_AUTO_CHECK_UPDATES, state.autoCheckUpdates)
             .putInt(KEY_FOLDER_MATRIX_SIZE, state.folderMatrixSize)
             .putInt(KEY_DRAWER_TRANSPARENCY, state.drawerTransparencyPercent.coerceIn(0, 100))
             .putInt(KEY_FOLDER_TRANSPARENCY, state.folderTransparencyPercent.coerceIn(0, 100))
             .putString(KEY_FOLDER_SORT_MODE, state.folderSortMode.id)
+            .putString(KEY_THEME_MODE, state.themeMode.id)
             .putString(KEY_DRAWER_BG_MODE, state.drawerBackgroundMode.id)
             .putString(KEY_ICON_PACK_MODE, state.iconPackMode.id)
             .putInt(KEY_ICON_PACK_TONE, state.iconPackTonePercent.coerceIn(0, 100))
@@ -375,7 +375,7 @@ class LauncherStorage(context: Context) {
                 for (i in 0 until array.length()) {
                     val obj = array.getJSONObject(i)
                     val id = obj.optString("id")
-                    val name = obj.optString("name", "Folder")
+                    val name = obj.optString("name", "Category")
                     val page = obj.optInt("page", 0).coerceAtLeast(0)
                     val x = obj.optDouble("x", 0.5).toFloat().coerceIn(0f, 1f)
                     val y = obj.optDouble("y", 0.5).toFloat().coerceIn(0f, 1f)
@@ -438,12 +438,12 @@ class LauncherStorage(context: Context) {
     companion object {
         private const val PREFS_NAME = "minimal_category_launcher"
         private const val KEY_SETUP_COMPLETED = "setup_completed"
-        private const val KEY_SHOW_APP_ICONS = "show_app_icons"
         private const val KEY_BOTTOM_ALIGNED_APPS = "bottom_aligned_apps"
         private const val KEY_AUTO_CHECK_UPDATES = "auto_check_updates"
         private const val KEY_DRAWER_TRANSPARENCY = "drawer_transparency_percent"
         private const val KEY_FOLDER_TRANSPARENCY = "folder_transparency_percent"
         private const val KEY_FOLDER_SORT_MODE = "folder_sort_mode"
+        private const val KEY_THEME_MODE = "theme_mode"
         private const val KEY_DRAWER_BG_MODE = "drawer_background_mode"
         private const val KEY_ICON_PACK_MODE = "icon_pack_mode"
         private const val KEY_ICON_PACK_TONE = "icon_pack_tone_percent"

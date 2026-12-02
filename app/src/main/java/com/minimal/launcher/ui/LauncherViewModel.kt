@@ -19,6 +19,7 @@ import com.minimal.launcher.data.IconPackMode
 import com.minimal.launcher.data.InstalledApp
 import com.minimal.launcher.data.LauncherStateData
 import com.minimal.launcher.data.LauncherStorage
+import com.minimal.launcher.data.LauncherThemeMode
 import com.minimal.launcher.data.ThirdPartyIconPack
 import com.minimal.launcher.data.UpdateCheckResult
 import kotlinx.coroutines.CoroutineScope
@@ -60,13 +61,13 @@ data class LauncherUiState(
     val pinnedPackages: List<String> = emptyList(),
     val dockPackages: List<String> = emptyList(),
     val hiddenPackages: Set<String> = emptySet(),
-    val showAppIcons: Boolean = true,
     val bottomAlignedApps: Boolean = false,
     val autoCheckUpdates: Boolean = true,
     val folderMatrixSize: Int = 2,
     val drawerTransparencyPercent: Int = 20,
     val folderTransparencyPercent: Int = 22,
     val folderSortMode: FolderSortMode = FolderSortMode.ALPHABETICAL,
+    val themeMode: LauncherThemeMode = LauncherThemeMode.DARK,
     val drawerBackgroundMode: DrawerBackgroundMode = DrawerBackgroundMode.DARK,
     val iconPackMode: IconPackMode = IconPackMode.DEFAULT,
     val iconPackTonePercent: Int = 8,
@@ -102,7 +103,7 @@ data class LauncherUiState(
     val dockGridRows: Int = 1,
     val drawerStyle: AppDrawerStyle = AppDrawerStyle.VERTICAL_GRID,
     val useDrawerFolders: Boolean = false,
-    val currentVersionName: String = "0.0.32-beta",
+    val currentVersionName: String = "0.0.33-beta",
     val updateStatus: UpdateUiStatus = UpdateUiStatus.Idle,
     val isDefaultLauncher: Boolean = false,
     val searchQuery: String = "",
@@ -324,13 +325,13 @@ class LauncherController private constructor(private val appContext: Application
                     pinnedPackages = saved.pinnedPackages,
                     dockPackages = saved.dockPackages,
                     hiddenPackages = saved.hiddenPackages,
-                    showAppIcons = saved.showAppIcons,
                     bottomAlignedApps = saved.bottomAlignedApps,
                     autoCheckUpdates = saved.autoCheckUpdates,
                     folderMatrixSize = saved.folderMatrixSize,
                     drawerTransparencyPercent = saved.drawerTransparencyPercent,
                     folderTransparencyPercent = saved.folderTransparencyPercent,
                     folderSortMode = saved.folderSortMode,
+                    themeMode = saved.themeMode,
                     drawerBackgroundMode = saved.drawerBackgroundMode,
                     iconPackMode = saved.iconPackMode,
                     iconPackTonePercent = saved.iconPackTonePercent,
@@ -526,7 +527,7 @@ class LauncherController private constructor(private val appContext: Application
         val newCategory = AppCategory(
             id = "custom_${UUID.randomUUID().toString().take(8)}",
             name = cleanName,
-            description = "Custom folder"
+            description = "Custom category"
         )
         _uiState.update { state ->
             val sortedCategories = (state.categories + newCategory).sortedWith(
@@ -692,8 +693,8 @@ class LauncherController private constructor(private val appContext: Application
         persistCurrentState()
     }
 
-    fun setShowAppIcons(show: Boolean) {
-        _uiState.update { it.copy(showAppIcons = show) }
+    fun setThemeMode(mode: LauncherThemeMode) {
+        _uiState.update { it.copy(themeMode = mode) }
         persistCurrentState()
     }
 
@@ -1387,13 +1388,13 @@ class LauncherController private constructor(private val appContext: Application
             pinnedPackages = s.pinnedPackages,
             dockPackages = s.dockPackages,
             hiddenPackages = s.hiddenPackages,
-            showAppIcons = s.showAppIcons,
             bottomAlignedApps = s.bottomAlignedApps,
             autoCheckUpdates = s.autoCheckUpdates,
             folderMatrixSize = s.folderMatrixSize,
             drawerTransparencyPercent = s.drawerTransparencyPercent,
             folderTransparencyPercent = s.folderTransparencyPercent,
             folderSortMode = s.folderSortMode,
+            themeMode = s.themeMode,
             drawerBackgroundMode = s.drawerBackgroundMode,
             iconPackMode = s.iconPackMode,
             iconPackTonePercent = s.iconPackTonePercent,

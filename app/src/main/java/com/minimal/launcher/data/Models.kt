@@ -24,6 +24,24 @@ data class InstalledApp(
 )
 
 /**
+ * App theme brightness mode across Launcher screens and Settings.
+ */
+enum class LauncherThemeMode(
+    val id: String,
+    val title: String,
+    val subtitle: String
+) {
+    SYSTEM("system", "System Default", "Follow device light or dark setting"),
+    DARK("dark", "Dark", "True black OLED theme"),
+    LIGHT("light", "Light", "Clean high-contrast light theme");
+
+    companion object {
+        fun fromId(id: String?): LauncherThemeMode =
+            entries.firstOrNull { it.id == id } ?: DARK
+    }
+}
+
+/**
  * Background color modes for the app drawer overlay (combined with 0-100% transparency).
  */
 enum class DrawerBackgroundMode(
@@ -31,7 +49,7 @@ enum class DrawerBackgroundMode(
     val title: String,
     val subtitle: String
 ) {
-    DARK("dark", "Classic Dark", "True black background filter"),
+    DARK("dark", "Classic", "Adapts to Dark or Light theme"),
     MATERIAL_YOU("material_you", "Material You", "Wallpaper-based dynamic color tint"),
     MULTI_COLOR("multi_color", "Multi-Color", "Subtle multi-tone gradient tint");
 
@@ -85,7 +103,7 @@ enum class AppDrawerStyle(
 ) {
     HORIZONTAL_GRID("horizontal_grid", "Horizontal Grid", "Paged alphabetical app grid"),
     VERTICAL_GRID("vertical_grid", "Vertical Grid", "Continuous alphabetical app grid"),
-    FOLDERS("folders", "Folders", "Category folders on top, remaining apps below"),
+    FOLDERS("folders", "Categories", "Category groups on top, remaining apps below"),
     TAB("tab", "Tab", "Categorized pages with an icon tab rail");
 
     val usesCategories: Boolean
@@ -152,13 +170,13 @@ data class LauncherStateData(
     val pinnedPackages: List<String>,
     val dockPackages: List<String> = emptyList(),
     val hiddenPackages: Set<String>,
-    val showAppIcons: Boolean,
     val bottomAlignedApps: Boolean = false,
     val autoCheckUpdates: Boolean = true,
     val folderMatrixSize: Int = 2,
     val drawerTransparencyPercent: Int = 20,
     val folderTransparencyPercent: Int = 22,
     val folderSortMode: FolderSortMode = FolderSortMode.ALPHABETICAL,
+    val themeMode: LauncherThemeMode = LauncherThemeMode.DARK,
     val drawerBackgroundMode: DrawerBackgroundMode = DrawerBackgroundMode.DARK,
     val iconPackMode: IconPackMode = IconPackMode.DEFAULT,
     val iconPackTonePercent: Int = 8,
