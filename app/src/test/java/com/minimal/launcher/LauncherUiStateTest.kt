@@ -339,4 +339,39 @@ class LauncherUiStateTest {
         assertEquals(1, clamped.colSpan)
         assertEquals(1, clamped.rowSpan)
     }
+
+    @Test
+    fun `dock grid dimensions control maxDockApps and preserve dockPackages safely`() {
+        val extraApp1 = InstalledApp("com.app.one", "Main", "One", ApplicationInfo.CATEGORY_UNDEFINED, false)
+        val extraApp2 = InstalledApp("com.app.two", "Main", "Two", ApplicationInfo.CATEGORY_UNDEFINED, false)
+        val pkgs = listOf(
+            bankApp.packageName,
+            shopApp.packageName,
+            newApp.packageName,
+            extraApp1.packageName,
+            extraApp2.packageName
+        )
+        val state = LauncherUiState(
+            isLoading = false,
+            setupCompleted = true,
+            installedApps = listOf(bankApp, shopApp, newApp, extraApp1, extraApp2),
+            dockPackages = pkgs,
+            dockGridRows = 2,
+            dockGridCols = 4
+        )
+        assertEquals(8, state.maxDockApps)
+        assertEquals(5, state.dockApps.size)
+
+        val compactDock = state.copy(dockGridRows = 1, dockGridCols = 3)
+        assertEquals(3, compactDock.maxDockApps)
+        assertEquals(listOf(bankApp, shopApp, newApp), compactDock.dockApps)
+        assertEquals(5, compactDock.dockPackages.size)
+
+        val widenedHome = addAppsBottomRightToTopLeftState(
+            state = state.copy(homeGridCols = 8, homeGridRows = 10, homeAppPositions = emptyMap()),
+            packageNames = listOf(bankApp.packageName)
+        )
+        val pos = widenedHome.homeAppPositions[bankApp.packageName]!!
+        assertEquals(7 to 9, fractionToGridCol(pos.xFraction, 8) to fractionToGridRow(pos.yFraction, 10))
+    }
 }

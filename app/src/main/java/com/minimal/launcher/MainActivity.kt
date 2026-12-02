@@ -10,10 +10,12 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.graphics.Color as AndroidColor
 import android.os.Build
 import android.os.Bundle
 import androidx.core.content.ContextCompat
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -122,7 +124,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+        )
 
         appWidgetManager = AppWidgetManager.getInstance(this)
         appWidgetHost = AppWidgetHost(this, APPWIDGET_HOST_ID)
@@ -150,7 +155,23 @@ class MainActivity : ComponentActivity() {
                 var handoffDrag by remember { mutableStateOf<DrawerToHomeDrag?>(null) }
                 var handoffDropTrigger by remember { mutableIntStateOf(0) }
                 var handoffCancelTrigger by remember { mutableIntStateOf(0) }
+                var homeEditTrigger by remember { mutableIntStateOf(0) }
                 val homePressCount by homePressCounter
+
+                LaunchedEffect(currentRoute) {
+                    val barColor = if (currentRoute == LauncherRoute.SETTINGS) {
+                        AndroidColor.BLACK
+                    } else {
+                        AndroidColor.TRANSPARENT
+                    }
+                    enableEdgeToEdge(
+                        statusBarStyle = SystemBarStyle.dark(barColor),
+                        navigationBarStyle = SystemBarStyle.dark(barColor)
+                    )
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        window.isNavigationBarContrastEnforced = false
+                    }
+                }
 
                 CompositionLocalProvider(
                     LocalIconPackStyle provides IconPackStyle(
@@ -282,10 +303,16 @@ class MainActivity : ComponentActivity() {
                                     externalDrag = handoffDrag,
                                     externalDropTrigger = handoffDropTrigger,
                                     externalCancelTrigger = handoffCancelTrigger,
+                                    editHomeTrigger = homeEditTrigger,
                                     onExternalDragConsumed = { handoffDrag = null },
                                     onOpenDrawer = { currentRoute = LauncherRoute.DRAWER },
                                     onOpenSettings = openSettings,
                                     onOpenHomeSettings = openHomeSettings,
+                                    onSelectWallpaper = viewModel::setWallpaperId,
+                                    onPickCustomWallpaperImage = { customWallpaperPicker.launch("image/*") },
+                                    onOpenSystemWallpaperPicker = {
+                                        startActivity(WallpaperStorage.createSystemWallpaperPickerIntent())
+                                    },
                                     onPageChanged = { activeHomePageIndex = it },
                                     onLaunchApp = handleAppLaunch,
                                     onUnpinApp = viewModel::togglePin,
@@ -328,7 +355,7 @@ class MainActivity : ComponentActivity() {
                                             }
                                             GestureAction.OPEN_NOTIFICATIONS -> expandNotificationsPanel()
                                             GestureAction.OPEN_SETTINGS -> openSettings()
-                                            GestureAction.EDIT_HOME -> Unit
+                                            GestureAction.EDIT_HOME -> homeEditTrigger += 1
                                             GestureAction.NONE -> Unit
                                         }
                                     }
@@ -408,6 +435,7 @@ class MainActivity : ComponentActivity() {
                                     onToggleAutoAddNewApps = viewModel::setAutoAddNewAppsToHome,
                                     onSetHomeGridDimensions = viewModel::setHomeGridDimensions,
                                     onSetDrawerGridDimensions = viewModel::setDrawerGridDimensions,
+                                    onSetDockGridDimensions = viewModel::setDockGridDimensions,
                                     onSetGestureAction = viewModel::setGestureAction,
                                     onToggleAutoCheckUpdates = viewModel::setAutoCheckUpdates,
                                     onCheckForUpdates = { viewModel.checkForUpdates(manual = true) },

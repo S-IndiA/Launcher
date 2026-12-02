@@ -2,6 +2,10 @@ package com.minimal.launcher.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.minimal.launcher.ui.MAX_HOME_GRID_COLS
+import com.minimal.launcher.ui.MAX_HOME_GRID_ROWS
+import com.minimal.launcher.ui.MIN_HOME_GRID_COLS
+import com.minimal.launcher.ui.MIN_HOME_GRID_ROWS
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -48,10 +52,12 @@ class LauncherStorage(context: Context) {
         val homeFreeMode = prefs.getBoolean(KEY_HOME_FREE_MODE, true)
         val homeAppPositions = parseHomeAppPositions(prefs.getString(KEY_HOME_APP_POSITIONS, null))
         val homeFolders = parseHomeFolders(prefs.getString(KEY_HOME_FOLDERS, null))
-        val homeGridCols = prefs.getInt(KEY_HOME_GRID_COLS, 4).coerceIn(3, 7)
-        val homeGridRows = prefs.getInt(KEY_HOME_GRID_ROWS, 5).coerceIn(4, 8)
-        val drawerGridCols = prefs.getInt(KEY_DRAWER_GRID_COLS, 4).coerceIn(3, 6)
-        val drawerGridRows = prefs.getInt(KEY_DRAWER_GRID_ROWS, 6).coerceIn(4, 8)
+        val homeGridCols = prefs.getInt(KEY_HOME_GRID_COLS, 4).coerceIn(MIN_HOME_GRID_COLS, MAX_HOME_GRID_COLS)
+        val homeGridRows = prefs.getInt(KEY_HOME_GRID_ROWS, 5).coerceIn(MIN_HOME_GRID_ROWS, MAX_HOME_GRID_ROWS)
+        val drawerGridCols = prefs.getInt(KEY_DRAWER_GRID_COLS, 4).coerceIn(2, 8)
+        val drawerGridRows = prefs.getInt(KEY_DRAWER_GRID_ROWS, 6).coerceIn(2, 12)
+        val dockGridCols = prefs.getInt(KEY_DOCK_GRID_COLS, 5).coerceIn(1, 8)
+        val dockGridRows = prefs.getInt(KEY_DOCK_GRID_ROWS, 1).coerceIn(1, 3)
         val useDrawerFolders = prefs.getBoolean(KEY_USE_DRAWER_FOLDERS, false)
         val drawerStyle = prefs.getString(KEY_APP_DRAWER_STYLE, null)?.let { AppDrawerStyle.fromId(it) }
             ?: if (useDrawerFolders) AppDrawerStyle.FOLDERS else AppDrawerStyle.VERTICAL_GRID
@@ -64,7 +70,7 @@ class LauncherStorage(context: Context) {
 
         val assignments = parseStringMap(prefs.getString(KEY_ASSIGNMENTS, null))
         val pinned = parseStringList(prefs.getString(KEY_PINNED, null))
-        val dock = parseStringList(prefs.getString(KEY_DOCK, null)).take(5)
+        val dock = parseStringList(prefs.getString(KEY_DOCK, null)).take(24)
         val hidden = parseStringList(prefs.getString(KEY_HIDDEN, null)).toSet()
 
         return LauncherStateData(
@@ -110,6 +116,8 @@ class LauncherStorage(context: Context) {
             homeGridRows = homeGridRows,
             drawerGridCols = drawerGridCols,
             drawerGridRows = drawerGridRows,
+            dockGridCols = dockGridCols,
+            dockGridRows = dockGridRows,
             drawerStyle = drawerStyle,
             useDrawerFolders = drawerStyle == AppDrawerStyle.FOLDERS
         )
@@ -150,16 +158,18 @@ class LauncherStorage(context: Context) {
             .putBoolean(KEY_HOME_FREE_MODE, state.homeFreeMode)
             .putString(KEY_HOME_APP_POSITIONS, serializeHomeAppPositions(state.homeAppPositions))
             .putString(KEY_HOME_FOLDERS, serializeHomeFolders(state.homeFolders))
-            .putInt(KEY_HOME_GRID_COLS, state.homeGridCols.coerceIn(3, 7))
-            .putInt(KEY_HOME_GRID_ROWS, state.homeGridRows.coerceIn(4, 8))
-            .putInt(KEY_DRAWER_GRID_COLS, state.drawerGridCols.coerceIn(3, 6))
-            .putInt(KEY_DRAWER_GRID_ROWS, state.drawerGridRows.coerceIn(4, 8))
+            .putInt(KEY_HOME_GRID_COLS, state.homeGridCols.coerceIn(MIN_HOME_GRID_COLS, MAX_HOME_GRID_COLS))
+            .putInt(KEY_HOME_GRID_ROWS, state.homeGridRows.coerceIn(MIN_HOME_GRID_ROWS, MAX_HOME_GRID_ROWS))
+            .putInt(KEY_DRAWER_GRID_COLS, state.drawerGridCols.coerceIn(2, 8))
+            .putInt(KEY_DRAWER_GRID_ROWS, state.drawerGridRows.coerceIn(2, 12))
+            .putInt(KEY_DOCK_GRID_COLS, state.dockGridCols.coerceIn(1, 8))
+            .putInt(KEY_DOCK_GRID_ROWS, state.dockGridRows.coerceIn(1, 3))
             .putString(KEY_APP_DRAWER_STYLE, state.drawerStyle.id)
             .putBoolean(KEY_USE_DRAWER_FOLDERS, state.drawerStyle == AppDrawerStyle.FOLDERS)
             .putString(KEY_CATEGORIES, serializeCategories(state.categories))
             .putString(KEY_ASSIGNMENTS, serializeStringMap(state.assignments))
             .putString(KEY_PINNED, serializeStringList(state.pinnedPackages))
-            .putString(KEY_DOCK, serializeStringList(state.dockPackages.take(5)))
+            .putString(KEY_DOCK, serializeStringList(state.dockPackages.take(24)))
             .putString(KEY_HIDDEN, serializeStringList(state.hiddenPackages.toList()))
             .apply()
     }
@@ -459,6 +469,8 @@ class LauncherStorage(context: Context) {
         private const val KEY_HOME_GRID_ROWS = "home_grid_rows"
         private const val KEY_DRAWER_GRID_COLS = "drawer_grid_cols"
         private const val KEY_DRAWER_GRID_ROWS = "drawer_grid_rows"
+        private const val KEY_DOCK_GRID_COLS = "dock_grid_cols"
+        private const val KEY_DOCK_GRID_ROWS = "dock_grid_rows"
         private const val KEY_APP_DRAWER_STYLE = "app_drawer_style"
         private const val KEY_USE_DRAWER_FOLDERS = "use_drawer_folders"
         private const val KEY_LAST_NOTIFIED_VERSION = "last_notified_version"

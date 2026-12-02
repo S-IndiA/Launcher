@@ -8,10 +8,10 @@ import kotlin.math.roundToInt
 
 const val HOME_GRID_COLS = 4
 const val HOME_GRID_ROWS = 5
-const val MIN_HOME_GRID_COLS = 3
-const val MAX_HOME_GRID_COLS = 7
-const val MIN_HOME_GRID_ROWS = 4
-const val MAX_HOME_GRID_ROWS = 8
+const val MIN_HOME_GRID_COLS = 2
+const val MAX_HOME_GRID_COLS = 8
+const val MIN_HOME_GRID_ROWS = 2
+const val MAX_HOME_GRID_ROWS = 10
 
 fun gridColToFraction(col: Int, cols: Int = HOME_GRID_COLS): Float {
     val safeCols = cols.coerceIn(MIN_HOME_GRID_COLS, MAX_HOME_GRID_COLS)

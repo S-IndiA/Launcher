@@ -188,6 +188,8 @@ data class LauncherStateData(
     val homeGridRows: Int = 5,
     val drawerGridCols: Int = 4,
     val drawerGridRows: Int = 6,
+    val dockGridCols: Int = 5,
+    val dockGridRows: Int = 1,
     val drawerStyle: AppDrawerStyle = AppDrawerStyle.VERTICAL_GRID,
     val useDrawerFolders: Boolean = false
 )

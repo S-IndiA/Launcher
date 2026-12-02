@@ -220,6 +220,7 @@ fun AppDrawerScreen(
     val drawerScope = rememberCoroutineScope()
     val drawerContext = LocalContext.current
     val density = LocalDensity.current
+    val drawerHaptic = LocalHapticFeedback.current
 
     val zoomProgress by animateFloatAsState(
         targetValue = if (activeDrag != null) 1f else 0f,
@@ -919,8 +920,8 @@ fun AppDrawerScreen(
                     val normalApps = remember(uiState.visibleApps) {
                         uiState.visibleApps.sortedBy { it.label.lowercase() }
                     }
-                    val drawerCols = uiState.drawerGridCols.coerceIn(3, 6)
-                    val drawerRows = uiState.drawerGridRows.coerceIn(4, 8)
+                    val drawerCols = uiState.drawerGridCols.coerceIn(2, 8)
+                    val drawerRows = uiState.drawerGridRows.coerceIn(2, 12)
                     when (uiState.drawerStyle) {
                         AppDrawerStyle.VERTICAL_GRID -> {
                             BoxWithConstraints(modifier = Modifier.weight(1f)) {
@@ -928,8 +929,8 @@ fun AppDrawerScreen(
                                 val cellHeightDp = maxHeight / drawerRows
                                 val effectiveIconSize = minOf(
                                     uiState.drawerIconSizeDp.dp,
-                                    (cellWidthDp - 12.dp).coerceAtLeast(24.dp),
-                                    (cellHeightDp - 30.dp).coerceAtLeast(24.dp)
+                                    (cellWidthDp - 12.dp).coerceAtLeast(20.dp),
+                                    (cellHeightDp - 30.dp).coerceAtLeast(20.dp)
                                 )
                                 val dynamicRowGap = ((maxHeight.value / drawerRows) * 0.14f)
                                     .coerceIn(6f, 18f).dp
@@ -969,8 +970,8 @@ fun AppDrawerScreen(
                                 val perRowDp = ((usableHeightDp - dynamicRowGapDp * (drawerRows - 1)) / drawerRows).dp
                                 val effectiveIconSize = minOf(
                                     uiState.drawerIconSizeDp.dp,
-                                    (cellWidthDp - 12.dp).coerceAtLeast(24.dp),
-                                    (perRowDp - 32.dp).coerceAtLeast(22.dp)
+                                    (cellWidthDp - 12.dp).coerceAtLeast(20.dp),
+                                    (perRowDp - 32.dp).coerceAtLeast(20.dp)
                                 )
                                 val appsPerPage = drawerCols * drawerRows
                                 val pages = remember(normalApps, appsPerPage) {
@@ -1181,10 +1182,6 @@ fun AppDrawerScreen(
                                                 Row(
                                                     modifier = Modifier
                                                         .fillMaxWidth()
-                                                        .combinedClickable(
-                                                            onClick = {},
-                                                            onLongClick = { selectedFolderForMenu = group.category }
-                                                        )
                                                         .padding(bottom = 10.dp),
                                                     verticalAlignment = Alignment.CenterVertically
                                                 ) {
@@ -1192,7 +1189,16 @@ fun AppDrawerScreen(
                                                         text = group.category.name,
                                                         style = MaterialTheme.typography.titleMedium,
                                                         color = TextPrimary,
-                                                        modifier = Modifier.weight(1f),
+                                                        modifier = Modifier
+                                                            .weight(1f)
+                                                            .combinedClickable(
+                                                                onClick = {},
+                                                                onLongClick = {
+                                                                    drawerHaptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                                    selectedFolderForMenu = group.category
+                                                                }
+                                                            )
+                                                            .padding(vertical = 2.dp),
                                                         maxLines = 1,
                                                         overflow = TextOverflow.Ellipsis
                                                     )
@@ -1257,8 +1263,7 @@ fun AppDrawerScreen(
                                             if (idx != tabPagerState.currentPage) {
                                                 drawerScope.launch { tabPagerState.scrollToPage(idx) }
                                             }
-                                        },
-                                        onLongClickCategory = { cat -> selectedFolderForMenu = cat }
+                                        }
                                     )
                                 }
                             }
@@ -1293,6 +1298,7 @@ fun AppDrawerScreen(
                 onCardBoundsChanged = { openFolderCardBounds = it },
                 onDismiss = { onToggleCategory(openedCategory.id) },
                 onAddAppsToFolder = { categoryPendingAddApps = openedCategory },
+                onLongClickTitle = { selectedFolderForMenu = openedCategory },
                 onTapApp = { app ->
                     if (isSelectionMode) {
                         handleAppTap(app)
@@ -1845,7 +1851,7 @@ fun AppDrawerScreen(
                         selectedFolderForMenu = null
                         if (uiState.drawerStyle == AppDrawerStyle.TAB) {
                             pendingTabCategoryId = folder.id
-                        } else {
+                        } else if (openedCategory?.id != folder.id) {
                             onToggleCategory(folder.id)
                         }
                     }
@@ -1965,10 +1971,7 @@ private fun LibraryCabinetCard(
                 .fillMaxWidth()
                 .aspectRatio(1f)
                 .clip(RoundedCornerShape(18.dp))
-                .combinedClickable(
-                    onClick = onOpenFolder,
-                    onLongClick = onLongClickFolder
-                )
+                .clickable(onClick = onOpenFolder)
         ) {
             Column(
                 modifier = Modifier
@@ -2285,6 +2288,7 @@ private fun MiniClusterIcon(app: InstalledApp?, modifier: Modifier = Modifier) {
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun OpenedFolderOverlay(
     category: AppCategory,
@@ -2297,12 +2301,14 @@ private fun OpenedFolderOverlay(
     onCardBoundsChanged: (Rect) -> Unit,
     onDismiss: () -> Unit,
     onAddAppsToFolder: () -> Unit = {},
+    onLongClickTitle: () -> Unit = {},
     onTapApp: (InstalledApp) -> Unit,
     onSelectApp: (InstalledApp) -> Unit,
     onDragStart: (InstalledApp, Offset) -> Unit,
     onDragMove: (Offset) -> Unit,
     onDragEnd: () -> Unit
 ) {
+    val haptic = LocalHapticFeedback.current
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -2352,7 +2358,16 @@ private fun OpenedFolderOverlay(
                     Text(
                         text = category.name,
                         style = MaterialTheme.typography.headlineMedium,
-                        color = TextPrimary
+                        color = TextPrimary,
+                        modifier = Modifier
+                            .combinedClickable(
+                                onClick = {},
+                                onLongClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    onLongClickTitle()
+                                }
+                            )
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
                     )
                 }
             }
@@ -2622,8 +2637,7 @@ private fun CategoryBottomTabBar(
     hoveredCategoryId: String?,
     onTabCoordsChanged: (String, LayoutCoordinates) -> Unit,
     onSelectIndex: (Int) -> Unit,
-    onScrubIndex: (Int) -> Unit,
-    onLongClickCategory: (AppCategory) -> Unit
+    onScrubIndex: (Int) -> Unit
 ) {
     val haptic = LocalHapticFeedback.current
     val touchTracker = LocalDrawerTouchTracker.current
@@ -2735,10 +2749,7 @@ private fun CategoryBottomTabBar(
                                 itemBounds[idx] = coords.boundsInRoot()
                                 onTabCoordsChanged(group.category.id, coords)
                             }
-                            .combinedClickable(
-                                onClick = { onSelectIndex(idx) },
-                                onLongClick = { onLongClickCategory(group.category) }
-                            )
+                            .clickable(onClick = { onSelectIndex(idx) })
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(

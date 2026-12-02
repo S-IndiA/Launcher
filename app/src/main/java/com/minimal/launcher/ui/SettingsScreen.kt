@@ -3,29 +3,24 @@ package com.minimal.launcher.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
@@ -47,7 +42,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Slider
@@ -60,19 +54,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.positionChange
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import kotlin.math.roundToInt
 import com.minimal.launcher.data.AppCategory
 import com.minimal.launcher.data.AppDrawerStyle
 import com.minimal.launcher.data.DrawerBackgroundMode
@@ -83,7 +74,7 @@ import com.minimal.launcher.data.ThirdPartyIconPack
 import com.minimal.launcher.ui.components.AppIconImage
 import com.minimal.launcher.ui.components.CategoryIcons
 import com.minimal.launcher.ui.components.LauncherWallpaper
-import com.minimal.launcher.ui.components.WallpaperBackground
+import com.minimal.launcher.ui.components.WallpaperPickerDialog
 import com.minimal.launcher.ui.theme.AccentWhite
 import com.minimal.launcher.ui.theme.HairlineBorder
 import com.minimal.launcher.ui.theme.PureBlack
@@ -140,6 +131,7 @@ fun SettingsScreen(
     onToggleAutoAddNewApps: (Boolean) -> Unit,
     onSetHomeGridDimensions: (Int, Int) -> Unit = { _, _ -> },
     onSetDrawerGridDimensions: (Int, Int) -> Unit = { _, _ -> },
+    onSetDockGridDimensions: (Int, Int) -> Unit = { _, _ -> },
     onSetGestureAction: (String, GestureAction) -> Unit,
     onToggleAutoCheckUpdates: (Boolean) -> Unit,
     onCheckForUpdates: () -> Unit,
@@ -191,14 +183,13 @@ fun SettingsScreen(
     }
 
     Surface(
-        modifier = Modifier
-            .fillMaxSize()
-            .systemBarsPadding(),
+        modifier = Modifier.fillMaxSize(),
         color = PureBlack
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .systemBarsPadding()
                 .padding(horizontal = 20.dp, vertical = 14.dp)
         ) {
             Row(
@@ -253,7 +244,7 @@ fun SettingsScreen(
                             SubMenuCard(
                                 icon = Icons.Outlined.Apps,
                                 title = "Home Screen",
-                                subtitle = "Wallpaper, ${uiState.homeGridCols}×${uiState.homeGridRows} grid, widgets, Dock",
+                                subtitle = "Wallpaper, ${uiState.homeGridRows} row × ${uiState.homeGridCols} col, widgets, Dock",
                                 onClick = { activeSubMenu = SettingsSubMenu.HOME_SCREEN }
                             )
                         }
@@ -261,7 +252,7 @@ fun SettingsScreen(
                             SubMenuCard(
                                 icon = Icons.Outlined.Apps,
                                 title = "Dock",
-                                subtitle = "${if (uiState.showDock) "${uiState.dockApps.size} / 5 common apps" else "Hidden"} · Toggle Dock, choose apps",
+                                subtitle = "${if (uiState.showDock) "${uiState.dockApps.size} / ${uiState.maxDockApps} apps (${uiState.dockGridRows}×${uiState.dockGridCols})" else "Hidden"} · Toggle Dock, grid, choose apps",
                                 onClick = { activeSubMenu = SettingsSubMenu.DOCK }
                             )
                         }
@@ -332,9 +323,20 @@ fun SettingsScreen(
                         item {
                             SettingToggleCard(
                                 title = "Show Dock on Home",
-                                subtitle = "Display up to 5 quick apps at the bottom of Home",
+                                subtitle = "Display up to ${uiState.maxDockApps} quick apps (${uiState.dockGridRows} row × ${uiState.dockGridCols} col) at the bottom of Home",
                                 checked = uiState.showDock,
                                 onCheckedChange = onToggleShowDock
+                            )
+                        }
+                        item {
+                            GridDimensionInputCard(
+                                title = "Dock grid dimensions",
+                                subtitle = "Set Dock size as rows (1–3) × columns (1–8)",
+                                rows = uiState.dockGridRows.coerceIn(1, 3),
+                                cols = uiState.dockGridCols.coerceIn(1, 8),
+                                rowRange = 1..3,
+                                colRange = 1..8,
+                                onDimensionsChange = onSetDockGridDimensions
                             )
                         }
                         item {
@@ -353,7 +355,7 @@ fun SettingsScreen(
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(text = "Choose Dock apps", style = MaterialTheme.typography.bodyLarge)
                                         Text(
-                                            text = "${uiState.dockApps.size} / 5 apps selected",
+                                            text = "${uiState.dockApps.size} / ${uiState.maxDockApps} apps selected",
                                             style = MaterialTheme.typography.bodyMedium
                                         )
                                     }
@@ -373,7 +375,7 @@ fun SettingsScreen(
                                         .fillMaxWidth()
                                         .padding(16.dp)
                                 ) {
-                                    Text(text = "Auto-fill 5 common apps", style = MaterialTheme.typography.bodyLarge)
+                                    Text(text = "Auto-fill ${uiState.maxDockApps} common apps", style = MaterialTheme.typography.bodyLarge)
                                     Text(
                                         text = "Populate Dock with your most common communication & browser apps",
                                         style = MaterialTheme.typography.bodyMedium
@@ -440,13 +442,13 @@ fun SettingsScreen(
                             }
                         }
                         item {
-                            HomeGridDimensionCard(
-                                title = "Drawer grid pattern",
-                                subtitle = "Dynamic ${uiState.drawerGridCols}×${uiState.drawerGridRows} pattern for vertical & horizontal drawer grids",
-                                cols = uiState.drawerGridCols.coerceIn(3, 6),
-                                rows = uiState.drawerGridRows.coerceIn(4, 8),
-                                colRange = 3..6,
-                                rowRange = 4..8,
+                            GridDimensionInputCard(
+                                title = "Drawer grid dimensions",
+                                subtitle = "Used for vertical & horizontal drawer modes (${uiState.drawerGridRows} row × ${uiState.drawerGridCols} col)",
+                                rows = uiState.drawerGridRows.coerceIn(2, 12),
+                                cols = uiState.drawerGridCols.coerceIn(2, 8),
+                                rowRange = 2..12,
+                                colRange = 2..8,
                                 onDimensionsChange = onSetDrawerGridDimensions
                             )
                         }
@@ -768,9 +770,13 @@ fun SettingsScreen(
                             )
                         }
                         item {
-                            HomeGridDimensionCard(
-                                cols = uiState.homeGridCols.coerceIn(MIN_HOME_GRID_COLS, MAX_HOME_GRID_COLS),
+                            GridDimensionInputCard(
+                                title = "Home grid dimensions",
+                                subtitle = "Set Home grid as rows (${MIN_HOME_GRID_ROWS}–${MAX_HOME_GRID_ROWS}) × columns (${MIN_HOME_GRID_COLS}–${MAX_HOME_GRID_COLS})",
                                 rows = uiState.homeGridRows.coerceIn(MIN_HOME_GRID_ROWS, MAX_HOME_GRID_ROWS),
+                                cols = uiState.homeGridCols.coerceIn(MIN_HOME_GRID_COLS, MAX_HOME_GRID_COLS),
+                                rowRange = MIN_HOME_GRID_ROWS..MAX_HOME_GRID_ROWS,
+                                colRange = MIN_HOME_GRID_COLS..MAX_HOME_GRID_COLS,
                                 onDimensionsChange = onSetHomeGridDimensions
                             )
                         }
@@ -809,7 +815,7 @@ fun SettingsScreen(
                         item {
                             SettingToggleCard(
                                 title = "Show Dock on Home",
-                                subtitle = "Display up to 5 quick apps at the bottom of Home",
+                                subtitle = "Display up to ${uiState.maxDockApps} quick apps at the bottom of Home",
                                 checked = uiState.showDock,
                                 onCheckedChange = onToggleShowDock
                             )
@@ -1229,19 +1235,9 @@ fun SettingsScreen(
             selectedId = uiState.wallpaperId,
             wallpaperRevision = uiState.wallpaperRevision,
             onDismiss = { showWallpaperPicker = false },
-            onSelect = { id ->
-                if (id == LauncherWallpaper.CUSTOM_IMAGE.id) {
-                    showWallpaperPicker = false
-                    onPickCustomWallpaperImage()
-                } else {
-                    onSelectWallpaper(id)
-                    showWallpaperPicker = false
-                }
-            },
-            onOpenSystemWallpaperPicker = {
-                showWallpaperPicker = false
-                onOpenSystemWallpaperPicker()
-            }
+            onSelectWallpaper = onSelectWallpaper,
+            onPickCustomWallpaperImage = onPickCustomWallpaperImage,
+            onOpenSystemWallpaperPicker = onOpenSystemWallpaperPicker
         )
     }
 
@@ -1344,16 +1340,18 @@ private fun DockAppsPickerDialog(
     onToggleDockApp: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
-    val selectedCount = uiState.dockPackages.size
+    val maxAllowed = uiState.maxDockApps
+    val activePackages = uiState.dockPackages.take(maxAllowed)
+    val selectedCount = uiState.dockApps.size
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = SurfaceDark,
-        title = { Text("Dock Apps ($selectedCount / 5)") },
+        title = { Text("Dock Apps ($selectedCount / $maxAllowed)") },
         text = {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 items(uiState.visibleApps, key = { it.packageName }) { app ->
-                    val isSelected = app.packageName in uiState.dockPackages
-                    val canToggle = isSelected || selectedCount < 5
+                    val isSelected = app.packageName in activePackages
+                    val canToggle = isSelected || activePackages.size < maxAllowed
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1500,75 +1498,6 @@ private fun GestureRow(
             )
         }
     }
-}
-
-@Composable
-private fun WallpaperPickerDialog(
-    selectedId: String,
-    wallpaperRevision: Int,
-    onDismiss: () -> Unit,
-    onSelect: (String) -> Unit,
-    onOpenSystemWallpaperPicker: () -> Unit
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = SurfaceDark,
-        title = { Text("Choose Wallpaper") },
-        text = {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(LauncherWallpaper.entries, key = { it.id }) { wp ->
-                    val isSelected = wp.id == selectedId
-                    Surface(
-                        onClick = { onSelect(wp.id) },
-                        shape = RoundedCornerShape(10.dp),
-                        color = PureBlack,
-                        border = BorderStroke(
-                            width = 1.dp,
-                            color = if (isSelected) AccentWhite else HairlineBorder
-                        )
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(10.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(width = 34.dp, height = 46.dp)
-                                    .clip(RoundedCornerShape(6.dp))
-                            ) {
-                                WallpaperBackground(
-                                    wallpaper = wp,
-                                    revision = wallpaperRevision
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(text = wp.title, style = MaterialTheme.typography.bodyLarge)
-                                Text(text = wp.subtitle, style = MaterialTheme.typography.labelMedium, color = TextMuted)
-                            }
-                        }
-                    }
-                }
-                item {
-                    OutlinedButton(
-                        onClick = onOpenSystemWallpaperPicker,
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(10.dp),
-                        border = BorderStroke(1.dp, HairlineBorder)
-                    ) {
-                        Text("Change Device Wallpaper")
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Close", color = TextSecondary)
-            }
-        }
-    )
 }
 
 @Composable
@@ -1833,15 +1762,41 @@ private fun RenameCategoryDialog(
 }
 
 @Composable
-private fun HomeGridDimensionCard(
-    title: String = "Home grid dimensions",
-    subtitle: String = "Slide horizontally for columns and vertically for rows",
-    cols: Int,
+private fun GridDimensionInputCard(
+    title: String,
+    subtitle: String,
     rows: Int,
-    colRange: IntRange = MIN_HOME_GRID_COLS..MAX_HOME_GRID_COLS,
-    rowRange: IntRange = MIN_HOME_GRID_ROWS..MAX_HOME_GRID_ROWS,
+    cols: Int,
+    rowRange: IntRange,
+    colRange: IntRange,
     onDimensionsChange: (Int, Int) -> Unit
 ) {
+    val focusManager = LocalFocusManager.current
+    var rowsText by remember(rows) { mutableStateOf(rows.toString()) }
+    var colsText by remember(cols) { mutableStateOf(cols.toString()) }
+    var latestRows by remember(rows) { mutableStateOf(rows) }
+    var latestCols by remember(cols) { mutableStateOf(cols) }
+    var rowsFocused by remember { mutableStateOf(false) }
+    var colsFocused by remember { mutableStateOf(false) }
+
+    fun commitRows() {
+        val resolved = (rowsText.toIntOrNull() ?: rows).coerceIn(rowRange)
+        rowsText = resolved.toString()
+        if (resolved != latestRows) {
+            latestRows = resolved
+            onDimensionsChange(latestCols, resolved)
+        }
+    }
+
+    fun commitCols() {
+        val resolved = (colsText.toIntOrNull() ?: cols).coerceIn(colRange)
+        colsText = resolved.toString()
+        if (resolved != latestCols) {
+            latestCols = resolved
+            onDimensionsChange(resolved, latestRows)
+        }
+    }
+
     Surface(
         shape = RoundedCornerShape(12.dp),
         color = SurfaceDark,
@@ -1852,217 +1807,120 @@ private fun HomeGridDimensionCard(
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 14.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(text = title, style = MaterialTheme.typography.bodyLarge)
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = PureBlack,
-                    border = BorderStroke(1.dp, AccentWhite)
-                ) {
-                    Text(
-                        text = "$cols × $rows",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = AccentWhite,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                    )
-                }
-            }
-            Spacer(modifier = Modifier.height(4.dp))
+            Text(text = title, style = MaterialTheme.typography.bodyLarge)
+            Spacer(modifier = Modifier.height(2.dp))
             Text(text = subtitle, style = MaterialTheme.typography.bodyMedium)
             Spacer(modifier = Modifier.height(12.dp))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Box(
+                OutlinedTextField(
+                    value = rowsText,
+                    onValueChange = { raw ->
+                        val digits = raw.filter { it.isDigit() }.take(2)
+                        rowsText = digits
+                        val parsed = digits.toIntOrNull()
+                        if (parsed != null && parsed in rowRange) {
+                            latestRows = parsed
+                            onDimensionsChange(latestCols, parsed)
+                        }
+                    },
+                    singleLine = true,
+                    textStyle = MaterialTheme.typography.titleMedium.copy(
+                        color = AccentWhite,
+                        textAlign = TextAlign.Center
+                    ),
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Number,
+                        imeAction = ImeAction.Done
+                    ),
+                    keyboardActions = KeyboardActions(
+                        onDone = {
+                            commitRows()
+                            focusManager.clearFocus()
+                        }
+                    ),
+                    shape = RoundedCornerShape(10.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = PureBlack,
+                        unfocusedContainerColor = PureBlack,
+                        focusedBorderColor = AccentWhite,
+                        unfocusedBorderColor = HairlineBorder,
+                        focusedTextColor = AccentWhite,
+                        unfocusedTextColor = TextPrimary
+                    ),
                     modifier = Modifier
                         .weight(1f)
-                        .height(168.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(PureBlack.copy(alpha = 0.65f))
-                        .border(1.dp, HairlineBorder, RoundedCornerShape(12.dp))
-                        .padding(10.dp)
-                ) {
-                    Column(
-                        modifier = Modifier.fillMaxSize(),
-                        verticalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        repeat(rows) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .weight(1f),
-                                horizontalArrangement = Arrangement.spacedBy(5.dp)
-                            ) {
-                                repeat(cols) {
-                                    Box(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .fillMaxHeight()
-                                            .clip(RoundedCornerShape(5.dp))
-                                            .background(AccentWhite.copy(alpha = 0.08f))
-                                            .border(0.75.dp, HairlineBorder, RoundedCornerShape(5.dp))
-                                    )
-                                }
+                        .onFocusChanged { state ->
+                            if (rowsFocused && !state.isFocused) {
+                                commitRows()
                             }
+                            rowsFocused = state.isFocused
                         }
-                    }
-                }
-
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.width(44.dp)
-                ) {
-                    Text(
-                        text = "${rowRange.first}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = TextMuted
-                    )
-                    VerticalGridSlider(
-                        value = rows,
-                        range = rowRange,
-                        onValueChange = { nextRows -> onDimensionsChange(cols, nextRows) },
-                        modifier = Modifier
-                            .width(36.dp)
-                            .height(136.dp)
-                    )
-                    Text(
-                        text = "${rowRange.last}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = TextMuted
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(6.dp))
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(end = 54.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Slider(
-                    value = cols.toFloat(),
-                    onValueChange = { onDimensionsChange(it.roundToInt(), rows) },
-                    valueRange = colRange.first.toFloat()..colRange.last.toFloat(),
-                    steps = (colRange.last - colRange.first - 1).coerceAtLeast(0),
-                    colors = SliderDefaults.colors(
-                        thumbColor = AccentWhite,
-                        activeTrackColor = AccentWhite,
-                        inactiveTrackColor = HairlineBorder
+                )
+                Text(
+                    text = "row",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = TextSecondary
+                )
+                Text(
+                    text = "×",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = TextPrimary
+                )
+                OutlinedTextField(
+                    value = colsText,
+                    onValueChange = { raw ->
+                        val digits = raw.filter { it.isDigit() }.take(2)
+                        colsText = digits
+                        val parsed = digits.toIntOrNull()
+                        if (parsed != null && parsed in colRange) {
+                            latestCols = parsed
+                            onDimensionsChange(parsed, latestRows)
+                        }
+                    },
+                    singleLine = true,
+                    textStyle = MaterialTheme.typography.titleMedium.copy(
+                        color = AccentWhite,
+                        textAlign = TextAlign.Center
                     ),
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    text = "Columns (horizontal): $cols",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = TextSecondary
-                )
-                Text(
-                    text = "Rows (vertical): $rows",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = TextSecondary
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun VerticalGridSlider(
-    value: Int,
-    range: IntRange,
-    onValueChange: (Int) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val currentOnValueChange by rememberUpdatedState(onValueChange)
-    val min = range.first
-    val max = range.last.coerceAtLeast(min + 1)
-
-    BoxWithConstraints(
-        modifier = modifier,
-        contentAlignment = Alignment.TopCenter
-    ) {
-        val density = LocalDensity.current
-        val thumbSize = 18.dp
-        val thumbPx = with(density) { thumbSize.toPx() }
-        val totalHeightPx = with(density) { maxHeight.toPx() }
-        val usablePx = (totalHeightPx - thumbPx).coerceAtLeast(1f)
-        val fraction = ((value - min).toFloat() / (max - min).toFloat()).coerceIn(0f, 1f)
-        val thumbOffsetY = (fraction * usablePx).roundToInt()
-
-        fun pickValue(localY: Float): Int {
-            val f = ((localY - thumbPx / 2f) / usablePx).coerceIn(0f, 1f)
-            return (min + (f * (max - min)).roundToInt()).coerceIn(min, max)
-        }
-
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .pointerInput(min, max, usablePx) {
-                    awaitEachGesture {
-                        val down = awaitFirstDown(requireUnconsumed = false)
-                        down.consume()
-                        currentOnValueChange(pickValue(down.position.y))
-                        while (true) {
-                            val event = awaitPointerEvent()
-                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                            if (!change.pressed) break
-                            change.consume()
-                            currentOnValueChange(pickValue(change.position.y))
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Number,
+                        imeAction = ImeAction.Done
+                    ),
+                    keyboardActions = KeyboardActions(
+                        onDone = {
+                            commitCols()
+                            focusManager.clearFocus()
                         }
-                    }
-                },
-            contentAlignment = Alignment.TopCenter
-        ) {
-            Box(
-                modifier = Modifier
-                    .padding(vertical = thumbSize / 2)
-                    .width(4.dp)
-                    .fillMaxHeight()
-                    .clip(CircleShape)
-                    .background(HairlineBorder)
-            )
-            Box(
-                modifier = Modifier
-                    .padding(top = thumbSize / 2)
-                    .width(4.dp)
-                    .height(with(density) { (fraction * usablePx).toDp() })
-                    .clip(CircleShape)
-                    .background(AccentWhite)
-            )
-            repeat(max - min + 1) { idx ->
-                val stepFrac = idx.toFloat() / (max - min).toFloat()
-                val stepY = (stepFrac * usablePx + thumbPx / 2f - 2f).roundToInt()
-                Box(
+                    ),
+                    shape = RoundedCornerShape(10.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = PureBlack,
+                        unfocusedContainerColor = PureBlack,
+                        focusedBorderColor = AccentWhite,
+                        unfocusedBorderColor = HairlineBorder,
+                        focusedTextColor = AccentWhite,
+                        unfocusedTextColor = TextPrimary
+                    ),
                     modifier = Modifier
-                        .offset { IntOffset(0, stepY) }
-                        .size(4.dp)
-                        .clip(CircleShape)
-                        .background(if (idx + min <= value) PureBlack else TextMuted)
+                        .weight(1f)
+                        .onFocusChanged { state ->
+                            if (colsFocused && !state.isFocused) {
+                                commitCols()
+                            }
+                            colsFocused = state.isFocused
+                        }
+                )
+                Text(
+                    text = "column",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = TextSecondary
                 )
             }
-            Box(
-                modifier = Modifier
-                    .offset { IntOffset(0, thumbOffsetY) }
-                    .size(thumbSize)
-                    .clip(CircleShape)
-                    .background(AccentWhite)
-                    .border(1.5.dp, PureBlack, CircleShape)
-            )
         }
     }
 }

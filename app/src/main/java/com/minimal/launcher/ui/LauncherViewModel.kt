@@ -98,9 +98,11 @@ data class LauncherUiState(
     val homeGridRows: Int = HOME_GRID_ROWS,
     val drawerGridCols: Int = 4,
     val drawerGridRows: Int = 6,
+    val dockGridCols: Int = 5,
+    val dockGridRows: Int = 1,
     val drawerStyle: AppDrawerStyle = AppDrawerStyle.VERTICAL_GRID,
     val useDrawerFolders: Boolean = false,
-    val currentVersionName: String = "0.0.29-beta",
+    val currentVersionName: String = "0.0.30-beta",
     val updateStatus: UpdateUiStatus = UpdateUiStatus.Idle,
     val isDefaultLauncher: Boolean = false,
     val searchQuery: String = "",
@@ -133,10 +135,13 @@ data class LauncherUiState(
             return pinnedPackages.mapNotNull { byPkg[it] }
         }
 
+    val maxDockApps: Int
+        get() = dockGridCols.coerceIn(1, 8) * dockGridRows.coerceIn(1, 3)
+
     val dockApps: List<InstalledApp>
         get() {
             val byPkg = visibleApps.associateBy { it.packageName }
-            return dockPackages.mapNotNull { byPkg[it] }.take(5)
+            return dockPackages.mapNotNull { byPkg[it] }.take(maxDockApps)
         }
 
     fun appsForCategory(categoryId: String): List<InstalledApp> =
@@ -290,6 +295,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     homeGridRows = saved.homeGridRows,
                     drawerGridCols = saved.drawerGridCols,
                     drawerGridRows = saved.drawerGridRows,
+                    dockGridCols = saved.dockGridCols,
+                    dockGridRows = saved.dockGridRows,
                     drawerStyle = saved.drawerStyle,
                     useDrawerFolders = saved.useDrawerFolders,
                     currentVersionName = updater.currentVersionName(),
@@ -808,10 +815,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     fun toggleDockApp(packageName: String) {
         _uiState.update { state ->
-            val next = if (packageName in state.dockPackages) {
-                state.dockPackages - packageName
+            val maxAllowed = state.maxDockApps
+            val active = state.dockPackages.take(maxAllowed)
+            val next = if (packageName in active) {
+                active - packageName
             } else {
-                (state.dockPackages + packageName).take(5)
+                (active + packageName).take(maxAllowed)
             }
             state.copy(dockPackages = next)
         }
@@ -827,7 +836,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             }
             val filled = (candidates + state.visibleApps)
                 .distinctBy { it.packageName }
-                .take(5)
+                .take(state.maxDockApps)
                 .map { it.packageName }
             state.copy(dockPackages = filled)
         }
@@ -1124,8 +1133,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun setDrawerGridDimensions(cols: Int, rows: Int) {
-        val safeCols = cols.coerceIn(3, 6)
-        val safeRows = rows.coerceIn(4, 8)
+        val safeCols = cols.coerceIn(2, 8)
+        val safeRows = rows.coerceIn(2, 12)
         _uiState.update { state ->
             if (state.drawerGridCols == safeCols && state.drawerGridRows == safeRows) {
                 state
@@ -1133,6 +1142,22 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 state.copy(
                     drawerGridCols = safeCols,
                     drawerGridRows = safeRows
+                )
+            }
+        }
+        persistCurrentState()
+    }
+
+    fun setDockGridDimensions(cols: Int, rows: Int) {
+        val safeCols = cols.coerceIn(1, 8)
+        val safeRows = rows.coerceIn(1, 3)
+        _uiState.update { state ->
+            if (state.dockGridCols == safeCols && state.dockGridRows == safeRows) {
+                state
+            } else {
+                state.copy(
+                    dockGridCols = safeCols,
+                    dockGridRows = safeRows
                 )
             }
         }
@@ -1330,6 +1355,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             homeGridRows = s.homeGridRows,
             drawerGridCols = s.drawerGridCols,
             drawerGridRows = s.drawerGridRows,
+            dockGridCols = s.dockGridCols,
+            dockGridRows = s.dockGridRows,
             drawerStyle = s.drawerStyle,
             useDrawerFolders = s.drawerStyle == AppDrawerStyle.FOLDERS
         )
