@@ -222,7 +222,6 @@ fun HomeScreen(
     onDownloadUpdate: () -> Unit,
     onGesture: (GestureAction) -> Unit
 ) {
-    var currentTimeMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var showHomeMenuSheet by remember { mutableStateOf(false) }
     var showWallpaperPicker by remember { mutableStateOf(false) }
     var selectedHomeAppForMenu by remember { mutableStateOf<InstalledApp?>(null) }
@@ -309,20 +308,6 @@ fun HomeScreen(
                 arrangingApps = false
             }
         }
-    }
-
-    LaunchedEffect(Unit) {
-        while (true) {
-            currentTimeMillis = System.currentTimeMillis()
-            delay(15_000L)
-        }
-    }
-
-    val timeText = remember(currentTimeMillis) {
-        SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(currentTimeMillis))
-    }
-    val dateText = remember(currentTimeMillis) {
-        SimpleDateFormat("EEEE, MMM d", Locale.getDefault()).format(Date(currentTimeMillis))
     }
 
     val wallpaper = remember(uiState.wallpaperId) {
@@ -860,34 +845,14 @@ fun HomeScreen(
                             .systemBarsPadding()
                             .padding(horizontal = 24.dp, vertical = 20.dp)
                     ) {
-                // Keep Clock and Selection Header inside a fixed-height Box so entering selection never shifts the 4x5 grid.
-                Box(
-                    modifier = Modifier.fillMaxWidth(),
-                    contentAlignment = Alignment.CenterStart
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .alpha(if (isHomeSelectionMode) 0f else 1f),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.Top
+                // Top action / selection header bar (built-in clock removed in favor of widgets)
+                if (isHomeSelectionMode || !isHomeEditMode) {
+                    Box(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentAlignment = Alignment.CenterEnd
                     ) {
-                        Column {
-                            Text(
-                                text = timeText,
-                                style = MaterialTheme.typography.displayLarge.copy(color = Color(0xFFF4F4F5))
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = dateText,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = Color(0xFFD4D4D8)
-                            )
-                        }
-
-                        if (!isHomeEditMode) {
+                        if (!isHomeEditMode && !isHomeSelectionMode) {
                             IconButton(
-                                enabled = !isHomeSelectionMode,
                                 onClick = onOpenSettings
                             ) {
                                 Icon(
@@ -897,26 +862,26 @@ fun HomeScreen(
                                 )
                             }
                         }
-                    }
 
-                    if (isHomeSelectionMode) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            IconButton(onClick = { selectedHomePackages = emptySet() }) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Close,
-                                    contentDescription = "Cancel selection",
-                                    tint = Color.White
+                        if (isHomeSelectionMode) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                IconButton(onClick = { selectedHomePackages = emptySet() }) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Close,
+                                        contentDescription = "Cancel selection",
+                                        tint = Color.White
+                                    )
+                                }
+                                Text(
+                                    text = "${selectedHomePackages.size} selected · Tap apps or drag",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = Color(0xFFF4F4F5),
+                                    modifier = Modifier.weight(1f)
                                 )
                             }
-                            Text(
-                                text = "${selectedHomePackages.size} selected · Tap apps or drag",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = Color(0xFFF4F4F5),
-                                modifier = Modifier.weight(1f)
-                            )
                         }
                     }
                 }

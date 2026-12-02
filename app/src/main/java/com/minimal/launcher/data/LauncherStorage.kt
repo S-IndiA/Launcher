@@ -431,6 +431,12 @@ class LauncherStorage(context: Context) {
         prefs.edit().putString(KEY_LAST_SETTINGS_SUBMENU, subMenuId).apply()
     }
 
+    fun isDefaultClockAttempted(): Boolean = prefs.getBoolean(KEY_DEFAULT_CLOCK_ATTEMPTED, false)
+
+    fun setDefaultClockAttempted(attempted: Boolean = true) {
+        prefs.edit().putBoolean(KEY_DEFAULT_CLOCK_ATTEMPTED, attempted).apply()
+    }
+
     fun clearAll() {
         prefs.edit().clear().apply()
     }
@@ -482,6 +488,7 @@ class LauncherStorage(context: Context) {
         private const val KEY_LAST_NOTIFIED_VERSION = "last_notified_version"
         private const val KEY_KNOWN_PACKAGES = "known_installed_packages"
         private const val KEY_LAST_SETTINGS_SUBMENU = "last_settings_submenu"
+        private const val KEY_DEFAULT_CLOCK_ATTEMPTED = "default_clock_attempted"
         private const val KEY_CATEGORIES = "categories"
         private const val KEY_ASSIGNMENTS = "assignments"
         private const val KEY_PINNED = "pinned_packages"

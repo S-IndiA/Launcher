@@ -154,7 +154,7 @@ private fun WelcomeStep(
                 contentColor = PureBlack
             )
         ) {
-            Text("Get started", fontWeight = FontWeight.SemiBold)
+            Text("Get started", color = PureBlack, fontWeight = FontWeight.SemiBold)
         }
     }
 }
@@ -262,7 +262,7 @@ private fun WallpaperStep(
                     shape = RoundedCornerShape(12.dp),
                     border = BorderStroke(1.dp, HairlineBorder)
                 ) {
-                    Text("Change Device Wallpaper")
+                    Text("Change Device Wallpaper", color = TextPrimary)
                 }
             }
         }
@@ -281,7 +281,7 @@ private fun WallpaperStep(
                 shape = RoundedCornerShape(12.dp),
                 border = BorderStroke(1.dp, HairlineBorder)
             ) {
-                Text("Back")
+                Text("Back", color = TextPrimary)
             }
             OutlinedButton(
                 onClick = onNext,
@@ -291,7 +291,7 @@ private fun WallpaperStep(
                 shape = RoundedCornerShape(12.dp),
                 border = BorderStroke(1.dp, HairlineBorder)
             ) {
-                Text("Skip")
+                Text("Skip", color = TextPrimary)
             }
             Button(
                 onClick = onNext,
@@ -304,7 +304,7 @@ private fun WallpaperStep(
                     contentColor = PureBlack
                 )
             ) {
-                Text("Continue", fontWeight = FontWeight.SemiBold)
+                Text("Continue", color = PureBlack, fontWeight = FontWeight.SemiBold)
             }
         }
     }
@@ -427,7 +427,7 @@ private fun CategoriesStep(
                 shape = RoundedCornerShape(12.dp),
                 border = BorderStroke(1.dp, HairlineBorder)
             ) {
-                Text("Back")
+                Text("Back", color = TextPrimary)
             }
             Button(
                 onClick = onAutoCategorizeAndNext,
@@ -440,7 +440,7 @@ private fun CategoriesStep(
                     contentColor = PureBlack
                 )
             ) {
-                Text("Auto-organize apps", fontWeight = FontWeight.SemiBold)
+                Text("Auto-organize apps", color = PureBlack, fontWeight = FontWeight.SemiBold)
             }
         }
     }
@@ -548,7 +548,7 @@ private fun ReadyStep(
                 contentColor = PureBlack
             )
         ) {
-            Text("Open Home Screen", fontWeight = FontWeight.SemiBold)
+            Text("Open Home Screen", color = PureBlack, fontWeight = FontWeight.SemiBold)
         }
     }
 }

@@ -103,7 +103,7 @@ data class LauncherUiState(
     val dockGridRows: Int = 1,
     val drawerStyle: AppDrawerStyle = AppDrawerStyle.VERTICAL_GRID,
     val useDrawerFolders: Boolean = false,
-    val currentVersionName: String = "0.0.37-beta",
+    val currentVersionName: String = "0.0.38-beta",
     val updateStatus: UpdateUiStatus = UpdateUiStatus.Idle,
     val isDefaultLauncher: Boolean = false,
     val searchQuery: String = "",
@@ -833,6 +833,12 @@ class LauncherController private constructor(private val appContext: Application
         }
         persistCurrentState()
         return removedWidgetIds
+    }
+
+    fun shouldAttemptDefaultClock(): Boolean = !storage.isDefaultClockAttempted()
+
+    fun markDefaultClockAttempted() {
+        storage.setDefaultClockAttempted(true)
     }
 
     fun addHomeWidget(

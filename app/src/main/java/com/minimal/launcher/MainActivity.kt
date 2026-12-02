@@ -184,6 +184,12 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
+                LaunchedEffect(uiState.isLoading, uiState.setupCompleted) {
+                    if (!uiState.isLoading && uiState.setupCompleted) {
+                        maybeAttachDefaultClockWidget()
+                    }
+                }
+
                 LaunchedEffect(pendingFactoryReset) {
                     if (pendingFactoryReset && viewModel.consumeFactoryResetRequest()) {
                         uiState.homeWidgets.forEach { appWidgetHost.deleteAppWidgetId(it.appWidgetId) }
@@ -434,6 +440,35 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    private fun findDefaultClockWidgetProvider(): AppWidgetProviderInfo? {
+        val providers = appWidgetManager.installedProviders
+        val googleClock = providers.filter {
+            it.provider.packageName == "com.google.android.deskclock"
+        }
+        if (googleClock.isNotEmpty()) {
+            return googleClock.firstOrNull {
+                it.provider.className.contains("digital", ignoreCase = true) ||
+                    it.loadLabel(packageManager).toString().contains("digital", ignoreCase = true)
+            } ?: googleClock.first()
+        }
+        return providers.firstOrNull { info ->
+            val pkg = info.provider.packageName.lowercase()
+            val cls = info.provider.className.lowercase()
+            pkg.contains("deskclock") || cls.contains("clock")
+        }
+    }
+
+    private fun maybeAttachDefaultClockWidget() {
+        if (!viewModel.shouldAttemptDefaultClock()) return
+        if (viewModel.uiState.value.homeWidgets.isNotEmpty()) {
+            viewModel.markDefaultClockAttempted()
+            return
+        }
+        val clockInfo = findDefaultClockWidgetProvider() ?: return
+        viewModel.markDefaultClockAttempted()
+        startAddWidgetFlow(clockInfo, pageIndex = 0)
     }
 
     private fun startAddWidgetFlow(info: AppWidgetProviderInfo, pageIndex: Int) {
