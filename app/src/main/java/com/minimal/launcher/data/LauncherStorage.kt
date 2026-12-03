@@ -41,6 +41,9 @@ class LauncherStorage(context: Context) {
         val doubleTap = GestureAction.fromId(prefs.getString(KEY_DOUBLE_TAP, null), GestureAction.OPEN_SEARCH)
         val pinchIn = GestureAction.fromId(prefs.getString(KEY_PINCH_IN, null), GestureAction.EDIT_HOME)
         val pinchOut = GestureAction.fromId(prefs.getString(KEY_PINCH_OUT, null), GestureAction.EDIT_HOME)
+        val twoFingerSwipeUp = GestureAction.fromId(prefs.getString(KEY_TWO_FINGER_SWIPE_UP, null), GestureAction.OPEN_SETTINGS)
+        val twoFingerSwipeDown = GestureAction.fromId(prefs.getString(KEY_TWO_FINGER_SWIPE_DOWN, null), GestureAction.TOGGLE_MINIMAL_MODE)
+        val gestureAppTargets = parseStringMap(prefs.getString(KEY_GESTURE_APP_TARGETS, null))
         val homePageCount = prefs.getInt(KEY_HOME_PAGE_COUNT, 1).coerceAtLeast(1)
         val homeAppPages = parseStringIntMap(prefs.getString(KEY_HOME_APP_PAGES, null))
         val homeWidgets = parseHomeWidgets(prefs.getString(KEY_HOME_WIDGETS, null))
@@ -60,6 +63,13 @@ class LauncherStorage(context: Context) {
         val useDrawerFolders = prefs.getBoolean(KEY_USE_DRAWER_FOLDERS, false)
         val drawerStyle = prefs.getString(KEY_APP_DRAWER_STYLE, null)?.let { AppDrawerStyle.fromId(it) }
             ?: if (useDrawerFolders) AppDrawerStyle.FOLDERS else AppDrawerStyle.VERTICAL_GRID
+        val minimalMode = prefs.getBoolean(KEY_MINIMAL_MODE, false)
+        val enableBlurBehindOverlays = prefs.getBoolean(KEY_ENABLE_BLUR_OVERLAYS, true)
+        val workProfileMode = WorkProfileDisplayMode.fromId(prefs.getString(KEY_WORK_PROFILE_MODE, null))
+        val spacingConfig = parseSpacingConfig(prefs.getString(KEY_SPACING_CONFIG, null))
+        val drawerFolders = parseDrawerFolders(prefs.getString(KEY_DRAWER_FOLDERS, null))
+        val clonedApps = parseClonedApps(prefs.getString(KEY_CLONED_APPS, null))
+        val lastSeenChangelogVersionCode = prefs.getInt(KEY_LAST_SEEN_CHANGELOG_CODE, 0)
 
         val categories = if (prefs.contains(KEY_CATEGORIES)) {
             parseCategories(prefs.getString(KEY_CATEGORIES, null))
@@ -100,6 +110,9 @@ class LauncherStorage(context: Context) {
             doubleTapAction = doubleTap,
             pinchInAction = pinchIn,
             pinchOutAction = pinchOut,
+            twoFingerSwipeUpAction = twoFingerSwipeUp,
+            twoFingerSwipeDownAction = twoFingerSwipeDown,
+            gestureAppTargets = gestureAppTargets,
             homePageCount = homePageCount,
             homeAppPages = homeAppPages,
             homeWidgets = homeWidgets,
@@ -117,7 +130,14 @@ class LauncherStorage(context: Context) {
             dockGridCols = dockGridCols,
             dockGridRows = dockGridRows,
             drawerStyle = drawerStyle,
-            useDrawerFolders = drawerStyle == AppDrawerStyle.FOLDERS
+            useDrawerFolders = drawerStyle == AppDrawerStyle.FOLDERS,
+            minimalMode = minimalMode,
+            enableBlurBehindOverlays = enableBlurBehindOverlays,
+            workProfileMode = workProfileMode,
+            spacingConfig = spacingConfig,
+            drawerFolders = drawerFolders,
+            clonedApps = clonedApps,
+            lastSeenChangelogVersionCode = lastSeenChangelogVersionCode
         )
     }
 
@@ -145,6 +165,9 @@ class LauncherStorage(context: Context) {
             .putString(KEY_DOUBLE_TAP, state.doubleTapAction.id)
             .putString(KEY_PINCH_IN, state.pinchInAction.id)
             .putString(KEY_PINCH_OUT, state.pinchOutAction.id)
+            .putString(KEY_TWO_FINGER_SWIPE_UP, state.twoFingerSwipeUpAction.id)
+            .putString(KEY_TWO_FINGER_SWIPE_DOWN, state.twoFingerSwipeDownAction.id)
+            .putString(KEY_GESTURE_APP_TARGETS, serializeStringMap(state.gestureAppTargets))
             .putInt(KEY_HOME_PAGE_COUNT, state.homePageCount.coerceAtLeast(1))
             .putString(KEY_HOME_APP_PAGES, serializeStringIntMap(state.homeAppPages))
             .putString(KEY_HOME_WIDGETS, serializeHomeWidgets(state.homeWidgets))
@@ -163,6 +186,13 @@ class LauncherStorage(context: Context) {
             .putInt(KEY_DOCK_GRID_ROWS, state.dockGridRows.coerceIn(1, 3))
             .putString(KEY_APP_DRAWER_STYLE, state.drawerStyle.id)
             .putBoolean(KEY_USE_DRAWER_FOLDERS, state.drawerStyle == AppDrawerStyle.FOLDERS)
+            .putBoolean(KEY_MINIMAL_MODE, state.minimalMode)
+            .putBoolean(KEY_ENABLE_BLUR_OVERLAYS, state.enableBlurBehindOverlays)
+            .putString(KEY_WORK_PROFILE_MODE, state.workProfileMode.id)
+            .putString(KEY_SPACING_CONFIG, serializeSpacingConfig(state.spacingConfig))
+            .putString(KEY_DRAWER_FOLDERS, serializeDrawerFolders(state.drawerFolders))
+            .putString(KEY_CLONED_APPS, serializeClonedApps(state.clonedApps.take(MAX_CLONES)))
+            .putInt(KEY_LAST_SEEN_CHANGELOG_CODE, state.lastSeenChangelogVersionCode)
             .putString(KEY_CATEGORIES, serializeCategories(state.categories))
             .putString(KEY_ASSIGNMENTS, serializeStringMap(state.assignments))
             .putString(KEY_PINNED, serializeStringList(state.pinnedPackages))
@@ -303,7 +333,9 @@ class LauncherStorage(context: Context) {
                                 col = col,
                                 row = row,
                                 colSpan = colSpan,
-                                rowSpan = rowSpan
+                                rowSpan = rowSpan,
+                                isPlaceholder = obj.optBoolean("placeholder", false),
+                                placeholderLabel = obj.optString("label", "")
                             )
                         )
                     }
@@ -325,6 +357,10 @@ class LauncherStorage(context: Context) {
                     put("row", item.row)
                     put("colSpan", item.colSpan)
                     put("rowSpan", item.rowSpan)
+                    if (item.isPlaceholder) {
+                        put("placeholder", true)
+                        put("label", item.placeholderLabel)
+                    }
                 }
             )
         }
@@ -382,8 +418,9 @@ class LauncherStorage(context: Context) {
                             pkgArr.optString(j).takeIf { it.isNotBlank() }?.let { add(it) }
                         }
                     }
+                    val style = HomeFolderStyle.fromId(obj.optString("style", null))
                     if (id.isNotBlank() && pkgs.isNotEmpty()) {
-                        add(HomeFolderItem(id = id, name = name, pageIndex = page, packages = pkgs, xFraction = x, yFraction = y))
+                        add(HomeFolderItem(id = id, name = name, pageIndex = page, packages = pkgs, xFraction = x, yFraction = y, style = style))
                     }
                 }
             }
@@ -403,8 +440,140 @@ class LauncherStorage(context: Context) {
                     put("x", f.xFraction.coerceIn(0f, 1f).toDouble())
                     put("y", f.yFraction.coerceIn(0f, 1f).toDouble())
                     put("pkgs", JSONArray(f.packages))
+                    put("style", f.style.id)
                 }
             )
+        }
+        return array.toString()
+    }
+
+    private fun parseSpacingConfig(raw: String?): LauncherSpacingConfig {
+        if (raw.isNullOrBlank()) return LauncherSpacingConfig()
+        return try {
+            val obj = JSONObject(raw)
+            val homeObj = obj.optJSONObject("home")
+            val folderObj = obj.optJSONObject("folder")
+            val drawerObj = obj.optJSONObject("drawer")
+            LauncherSpacingConfig(
+                home = HomeSpacingConfig(
+                    horizontalMarginDp = (homeObj?.optInt("hMargin", 16) ?: 16).coerceIn(0, 48),
+                    verticalMarginDp = (homeObj?.optInt("vMargin", 12) ?: 12).coerceIn(0, 48),
+                    cellSpacingDp = (homeObj?.optInt("cellGap", 6) ?: 6).coerceIn(0, 24),
+                    dockTopMarginDp = (homeObj?.optInt("dockTop", 12) ?: 12).coerceIn(0, 36),
+                    dockBottomMarginDp = (homeObj?.optInt("dockBottom", 4) ?: 4).coerceIn(0, 36),
+                    iconLabelGapDp = (homeObj?.optInt("iconLabelGap", 4) ?: 4).coerceIn(0, 16)
+                ),
+                folder = FolderSpacingConfig(
+                    internalGridSpacingDp = (folderObj?.optInt("gridGap", 8) ?: 8).coerceIn(0, 24),
+                    containerPaddingDp = (folderObj?.optInt("padding", 16) ?: 16).coerceIn(4, 36),
+                    iconLabelGapDp = (folderObj?.optInt("iconLabelGap", 6) ?: 6).coerceIn(0, 16)
+                ),
+                drawer = DrawerSpacingConfig(
+                    horizontalMarginDp = (drawerObj?.optInt("hMargin", 16) ?: 16).coerceIn(0, 48),
+                    verticalMarginDp = (drawerObj?.optInt("vMargin", 12) ?: 12).coerceIn(0, 48),
+                    itemRowSpacingDp = (drawerObj?.optInt("rowGap", 10) ?: 10).coerceIn(0, 28),
+                    itemColSpacingDp = (drawerObj?.optInt("colGap", 8) ?: 8).coerceIn(0, 24),
+                    topBarClearanceDp = (drawerObj?.optInt("topClearance", 8) ?: 8).coerceIn(0, 36)
+                )
+            )
+        } catch (_: Exception) {
+            LauncherSpacingConfig()
+        }
+    }
+
+    private fun serializeSpacingConfig(config: LauncherSpacingConfig): String {
+        return JSONObject().apply {
+            put("home", JSONObject().apply {
+                put("hMargin", config.home.horizontalMarginDp)
+                put("vMargin", config.home.verticalMarginDp)
+                put("cellGap", config.home.cellSpacingDp)
+                put("dockTop", config.home.dockTopMarginDp)
+                put("dockBottom", config.home.dockBottomMarginDp)
+                put("iconLabelGap", config.home.iconLabelGapDp)
+            })
+            put("folder", JSONObject().apply {
+                put("gridGap", config.folder.internalGridSpacingDp)
+                put("padding", config.folder.containerPaddingDp)
+                put("iconLabelGap", config.folder.iconLabelGapDp)
+            })
+            put("drawer", JSONObject().apply {
+                put("hMargin", config.drawer.horizontalMarginDp)
+                put("vMargin", config.drawer.verticalMarginDp)
+                put("rowGap", config.drawer.itemRowSpacingDp)
+                put("colGap", config.drawer.itemColSpacingDp)
+                put("topClearance", config.drawer.topBarClearanceDp)
+            })
+        }.toString()
+    }
+
+    private fun parseDrawerFolders(raw: String?): List<DrawerFolderItem> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return try {
+            val array = JSONArray(raw)
+            buildList(array.length()) {
+                for (i in 0 until array.length()) {
+                    val obj = array.optJSONObject(i) ?: continue
+                    val id = obj.optString("id").trim()
+                    val name = obj.optString("name").trim()
+                    val pkgArr = obj.optJSONArray("pkgs") ?: JSONArray()
+                    val pkgs = buildList {
+                        for (j in 0 until pkgArr.length()) {
+                            pkgArr.optString(j).takeIf { it.isNotBlank() }?.let { add(it) }
+                        }
+                    }
+                    if (id.isNotEmpty() && name.isNotEmpty()) {
+                        add(DrawerFolderItem(id = id, name = name, packages = pkgs))
+                    }
+                }
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    private fun serializeDrawerFolders(folders: List<DrawerFolderItem>): String {
+        val array = JSONArray()
+        folders.forEach { f ->
+            array.put(JSONObject().apply {
+                put("id", f.id)
+                put("name", f.name)
+                put("pkgs", JSONArray(f.packages))
+            })
+        }
+        return array.toString()
+    }
+
+    private fun parseClonedApps(raw: String?): List<ClonedAppEntry> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return try {
+            val array = JSONArray(raw)
+            buildList(array.length()) {
+                for (i in 0 until array.length()) {
+                    if (size >= MAX_CLONES) break
+                    val obj = array.optJSONObject(i) ?: continue
+                    val id = obj.optString("id").trim()
+                    val pkg = obj.optString("pkg").trim()
+                    val label = obj.optString("label").trim()
+                    val profileIndex = obj.optInt("profileIndex", i + 1).coerceAtLeast(1)
+                    if (id.isNotEmpty() && pkg.isNotEmpty() && label.isNotEmpty()) {
+                        add(ClonedAppEntry(id = id, packageName = pkg, label = label, profileIndex = profileIndex))
+                    }
+                }
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    private fun serializeClonedApps(clones: List<ClonedAppEntry>): String {
+        val array = JSONArray()
+        clones.take(MAX_CLONES).forEach { c ->
+            array.put(JSONObject().apply {
+                put("id", c.id)
+                put("pkg", c.packageName)
+                put("label", c.label)
+                put("profileIndex", c.profileIndex)
+            })
         }
         return array.toString()
     }
@@ -457,6 +626,16 @@ class LauncherStorage(context: Context) {
         private const val KEY_DOUBLE_TAP = "gesture_double_tap"
         private const val KEY_PINCH_IN = "gesture_pinch_in"
         private const val KEY_PINCH_OUT = "gesture_pinch_out"
+        private const val KEY_TWO_FINGER_SWIPE_UP = "gesture_two_finger_swipe_up"
+        private const val KEY_TWO_FINGER_SWIPE_DOWN = "gesture_two_finger_swipe_down"
+        private const val KEY_GESTURE_APP_TARGETS = "gesture_app_targets"
+        private const val KEY_MINIMAL_MODE = "minimal_mode"
+        private const val KEY_ENABLE_BLUR_OVERLAYS = "enable_blur_overlays"
+        private const val KEY_WORK_PROFILE_MODE = "work_profile_mode"
+        private const val KEY_SPACING_CONFIG = "spacing_config"
+        private const val KEY_DRAWER_FOLDERS = "drawer_folders"
+        private const val KEY_CLONED_APPS = "cloned_apps"
+        private const val KEY_LAST_SEEN_CHANGELOG_CODE = "last_seen_changelog_code"
         private const val KEY_HOME_PAGE_COUNT = "home_page_count"
         private const val KEY_HOME_APP_PAGES = "home_app_pages"
         private const val KEY_HOME_WIDGETS = "home_widgets"

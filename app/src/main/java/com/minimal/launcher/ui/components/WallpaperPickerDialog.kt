@@ -20,10 +20,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -45,11 +41,8 @@ fun WallpaperPickerDialog(
     onDismiss: () -> Unit,
     onSelectWallpaper: (String) -> Unit,
     onPickCustomWallpaperImage: () -> Unit,
-    onCustomWallpaperGenerated: () -> Unit = {},
     onOpenSystemWallpaperPicker: () -> Unit
 ) {
-    var showGenerator by remember { mutableStateOf(false) }
-
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = SurfaceDark,
@@ -101,16 +94,6 @@ fun WallpaperPickerDialog(
                 }
                 item {
                     OutlinedButton(
-                        onClick = { showGenerator = true },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(10.dp),
-                        border = BorderStroke(1.dp, HairlineBorder)
-                    ) {
-                        Text("Generate Random Wallpaper")
-                    }
-                }
-                item {
-                    OutlinedButton(
                         onClick = {
                             onDismiss()
                             onOpenSystemWallpaperPicker()
@@ -130,14 +113,4 @@ fun WallpaperPickerDialog(
             }
         }
     )
-
-    if (showGenerator) {
-        WallpaperGeneratorDialog(
-            onDismiss = { showGenerator = false },
-            onApplyWallpaper = {
-                onCustomWallpaperGenerated()
-                onDismiss()
-            }
-        )
-    }
 }

@@ -16,7 +16,7 @@ data class ThirdPartyIconPack(
 )
 
 /**
- * Discovers installed third-party Android icon packs (ADW / Nova / Apex / Go)
+ * Discovers installed third-party Android icon packs via generic theme intent actions
  * and resolves app icons from their appfilter.xml mappings.
  */
 class IconPackManager(private val context: Context) {
@@ -126,11 +126,7 @@ class IconPackManager(private val context: Context) {
 
     companion object {
         private val THEME_ACTIONS = listOf(
-            "org.adw.launcher.THEMES",
-            "com.novalauncher.THEME",
-            "com.anddoes.launcher.THEME",
-            "com.teslacoilsw.launcher.THEME",
-            "com.gau.go.launcherex.theme"
+            "com.minimal.launcher.ICON_PACK"
         )
     }
 }

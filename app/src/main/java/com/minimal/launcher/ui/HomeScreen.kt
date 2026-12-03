@@ -3,6 +3,7 @@ package com.minimal.launcher.ui
 import android.appwidget.AppWidgetHost
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProviderInfo
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
@@ -86,6 +87,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -102,16 +104,20 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.minimal.launcher.data.GestureAction
 import com.minimal.launcher.data.HomeAppPosition
 import com.minimal.launcher.data.HomeFolderItem
+import com.minimal.launcher.data.HomeFolderStyle
 import com.minimal.launcher.data.HomeWidgetItem
 import com.minimal.launcher.data.InstalledApp
 import com.minimal.launcher.ui.components.AppIconImage
@@ -163,6 +169,75 @@ private data class DockPopupMenuState(
     val anchorInRoot: Rect
 )
 
+private data class DockDropTarget(
+    val targetIndex: Int,
+    val isOverItemCenter: Boolean,
+    val hoveredExistingPackage: String?
+)
+
+/**
+ * Single source of truth for Dock drop slot geometry used by BOTH the live
+ * drag-over drop preview indicator AND the final drop commit handler.
+ */
+private fun computeDockDropTarget(
+    localX: Float,
+    localY: Float,
+    contentWidthPx: Float,
+    contentHeightPx: Float,
+    horizontalPaddingPx: Float,
+    dockApps: List<InstalledApp>,
+    fromDock: Boolean,
+    draggedPackages: Set<String>,
+    dockCols: Int,
+    dockRows: Int,
+    maxDockApps: Int
+): DockDropTarget {
+    val usableWidth = (contentWidthPx - horizontalPaddingPx * 2f).coerceAtLeast(1f)
+    val relX = ((localX - horizontalPaddingPx) / usableWidth).coerceIn(0f, 0.9999f)
+    val relY = (localY / contentHeightPx.coerceAtLeast(1f)).coerceIn(0f, 0.9999f)
+    val effectiveBaseCount = if (fromDock) {
+        dockApps.count { it.packageName !in draggedPackages }.coerceAtLeast(0)
+    } else {
+        dockApps.size
+    }
+
+    if (dockRows <= 1) {
+        val postInsertCount = (effectiveBaseCount + 1).coerceIn(1, maxDockApps)
+        val rawSlotFloat = relX * postInsertCount
+        val targetIndex = rawSlotFloat.toInt().coerceIn(0, postInsertCount - 1)
+        val existingCount = dockApps.size.coerceAtLeast(1)
+        val existingFloat = relX * existingCount
+        val nearestExistingIdx = existingFloat.toInt().coerceIn(0, existingCount - 1)
+        val fracWithinExisting = abs((existingFloat - nearestExistingIdx) - 0.5f)
+        val isOverCenter = dockApps.isNotEmpty() && fracWithinExisting <= 0.18f
+        val hoveredPkg = if (isOverCenter) dockApps.getOrNull(nearestExistingIdx)?.packageName else null
+        return DockDropTarget(
+            targetIndex = targetIndex,
+            isOverItemCenter = isOverCenter && hoveredPkg !in draggedPackages,
+            hoveredExistingPackage = hoveredPkg
+        )
+    }
+
+    val col = (relX * dockCols).toInt().coerceIn(0, dockCols - 1)
+    val row = (relY * dockRows).toInt().coerceIn(0, dockRows - 1)
+    val maxValidIdx = if (fromDock) {
+        (dockApps.size - 1).coerceAtLeast(0)
+    } else {
+        dockApps.size.coerceAtMost(maxDockApps - 1)
+    }
+    val targetIndex = (row * dockCols + col).coerceIn(0, maxValidIdx)
+    val cellCenterRelX = (col + 0.5f) / dockCols.toFloat()
+    val cellCenterRelY = (row + 0.5f) / dockRows.toFloat()
+    val isOverCenter = abs(relX - cellCenterRelX) * dockCols <= 0.22f &&
+        abs(relY - cellCenterRelY) * dockRows <= 0.25f
+    val hoveredPkg = if (isOverCenter) dockApps.getOrNull(targetIndex)?.packageName else null
+    return DockDropTarget(
+        targetIndex = targetIndex,
+        isOverItemCenter = isOverCenter && hoveredPkg !in draggedPackages,
+        hoveredExistingPackage = hoveredPkg
+    )
+}
+
 private data class HomeGridDragState(
     val leadApp: InstalledApp?,
     val folderItem: HomeFolderItem? = null,
@@ -193,7 +268,6 @@ fun HomeScreen(
     onOpenHomeSettings: () -> Unit = onOpenSettings,
     onSelectWallpaper: (String) -> Unit = {},
     onPickCustomWallpaperImage: () -> Unit = {},
-    onCustomWallpaperGenerated: () -> Unit = {},
     onOpenSystemWallpaperPicker: () -> Unit = {},
     onPageChanged: (Int) -> Unit = {},
     onLaunchApp: (InstalledApp) -> Unit,
@@ -206,20 +280,25 @@ fun HomeScreen(
     onMoveHomeAppsToPage: (Set<String>, Int) -> Unit = { _, _ -> },
     onMoveHomeAppsBatch: (List<String>, Int, Int, Int, Int, Int, Int) -> Unit = { _, _, _, _, _, _, _ -> },
     onSetHomeAppPosition: (String, Float, Float) -> Unit = { _, _, _ -> },
-    onCreateHomeFolder: (String, Int, Set<String>, Float, Float) -> Unit = { _, _, _, _, _ -> },
+    onCreateHomeFolder: (String, Int, Set<String>, Float, Float, HomeFolderStyle) -> Unit = { _, _, _, _, _, _ -> },
     onMoveAppsToHomeFolder: (Set<String>, String) -> Unit = { _, _ -> },
     onRemoveAppFromHomeFolder: (String, String, Int, Float, Float) -> Unit = { _, _, _, _, _ -> },
     onMoveHomeFolderPosition: (String, Int, Float, Float) -> Unit = { _, _, _, _ -> },
     onRenameHomeFolder: (String, String) -> Unit = { _, _ -> },
+    onSetHomeFolderStyle: (String, HomeFolderStyle) -> Unit = { _, _ -> },
     onDeleteHomeFolder: (String) -> Unit = {},
     onToggleDockApp: (String) -> Unit = {},
     onAddAppsToDock: (Set<String>) -> Unit = {},
+    onInsertAppsToDock: (List<String>, Int) -> Unit = { pkgs, _ -> onAddAppsToDock(pkgs.toSet()) },
     onRemoveDockApp: (String) -> Unit = {},
     onMoveDockApp: (String, Int) -> Unit = { _, _ -> },
     onToggleShowDock: (Boolean) -> Unit = {},
+    onToggleMinimalMode: (Boolean) -> Unit = {},
+    onCycleDrawerStyle: () -> Unit = {},
     onMoveWidgetToPage: (Int, Int) -> Unit,
     onMoveHomeWidgetGrid: (Int, Int, Int, Int, Int?, Int?) -> Unit = { _, _, _, _, _, _ -> },
     onAddWidgetForPage: (Int) -> Unit,
+    onBindWidgetPlaceholder: (HomeWidgetItem) -> Unit = {},
     onRemoveWidget: (Int) -> Unit,
     onAddPage: () -> Unit,
     onRemovePage: (Int) -> Unit,
@@ -259,6 +338,9 @@ fun HomeScreen(
     var removeHomeDropBounds by remember { mutableStateOf<Rect?>(null) }
     var dockDropBounds by remember { mutableStateOf<Rect?>(null) }
     var dockRootBounds by remember { mutableStateOf<Rect?>(null) }
+    var dockCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    var dockContentBoundsInRoot by remember { mutableStateOf<Rect?>(null) }
+    var dockContentCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
     val dockItemBounds = remember { mutableStateMapOf<Int, Rect>() }
     val touchTracker = remember { HomeTouchClaimTracker() }
     val haptic = LocalHapticFeedback.current
@@ -365,9 +447,69 @@ fun HomeScreen(
         it.sourcePage >= 0 && removeHomeDropBounds?.contains(it.pointerInRoot) == true
     } ?: false
     val hoveringDockDrop = effectiveHomeDrag?.let { drag ->
-        drag.folderItem == null && drag.widgetItem == null &&
-            dockDropBounds?.contains(toHomeContentCoords(drag.pointerInRoot)) == true
+        val eligible = drag.folderItem == null &&
+            drag.widgetItem == null &&
+            (drag.fromDock || uiState.dockApps.size < uiState.maxDockApps)
+        if (!eligible) {
+            false
+        } else {
+            val coords = dockCoords
+            if (coords != null && coords.isAttached) {
+                val localInDock = coords.windowToLocal(drag.pointerInRoot)
+                localInDock.x in 0f..coords.size.width.toFloat() &&
+                    localInDock.y in 0f..coords.size.height.toFloat()
+            } else {
+                dockRootBounds?.contains(drag.pointerInRoot) == true
+            }
+        }
     } ?: false
+
+    val dockInnerPaddingPx = with(density) { 18.dp.toPx() }
+    val currentDockDropTarget: DockDropTarget? = if (!hoveringDockDrop) {
+        null
+    } else {
+        val drag = effectiveHomeDrag!!
+        val coords = dockContentCoords ?: dockCoords
+        val dockAppsTrimmed = uiState.dockApps.take(uiState.maxDockApps)
+        val dockCols = uiState.dockGridCols.coerceIn(1, 8)
+        val dockRows = uiState.dockGridRows.coerceIn(1, 3)
+        if (coords != null && coords.isAttached) {
+            val localPos = coords.windowToLocal(drag.pointerInRoot)
+            computeDockDropTarget(
+                localX = localPos.x,
+                localY = localPos.y,
+                contentWidthPx = coords.size.width.toFloat(),
+                contentHeightPx = coords.size.height.toFloat(),
+                horizontalPaddingPx = if (dockContentCoords != null) dockInnerPaddingPx else 0f,
+                dockApps = dockAppsTrimmed,
+                fromDock = drag.fromDock,
+                draggedPackages = drag.packagesToMove,
+                dockCols = dockCols,
+                dockRows = dockRows,
+                maxDockApps = uiState.maxDockApps
+            )
+        } else {
+            val rect = dockContentBoundsInRoot ?: dockRootBounds
+            if (rect == null || rect.width <= 1f) {
+                DockDropTarget(0, false, null)
+            } else {
+                computeDockDropTarget(
+                    localX = drag.pointerInRoot.x - rect.left,
+                    localY = drag.pointerInRoot.y - rect.top,
+                    contentWidthPx = rect.width,
+                    contentHeightPx = rect.height,
+                    horizontalPaddingPx = if (dockContentBoundsInRoot != null) dockInnerPaddingPx else 0f,
+                    dockApps = dockAppsTrimmed,
+                    fromDock = drag.fromDock,
+                    draggedPackages = drag.packagesToMove,
+                    dockCols = dockCols,
+                    dockRows = dockRows,
+                    maxDockApps = uiState.maxDockApps
+                )
+            }
+        }
+    }
+    val hoveredDockSlotIndex: Int? = currentDockDropTarget?.targetIndex
 
     val hoveredGridCell: Pair<Int, Int>? = effectiveHomeDrag?.let { drag ->
         val gBounds = gridBoundsInRoot
@@ -470,19 +612,14 @@ fun HomeScreen(
             }
 
             hoveringDockDrop && drag.folderItem == null && drag.widgetItem == null -> {
+                val targetIdx = hoveredDockSlotIndex ?: 0
                 if (drag.fromDock) {
                     val leadPkg = drag.leadApp?.packageName
-                    if (leadPkg != null && dockItemBounds.isNotEmpty()) {
-                        val ptr = drag.pointerInRoot
-                        val targetIdx = dockItemBounds.entries.minByOrNull { (_, rect) ->
-                            val dx = rect.center.x - ptr.x
-                            val dy = rect.center.y - ptr.y
-                            dx * dx + dy * dy
-                        }?.key ?: 0
+                    if (leadPkg != null) {
                         onMoveDockApp(leadPkg, targetIdx)
                     }
                 } else {
-                    onAddAppsToDock(orderedPackages.toSet())
+                    onInsertAppsToDock(orderedPackages, targetIdx)
                     if (drag.sourcePage >= 0 && drag.fromFolderId == null) {
                         onUnpinApps(drag.packagesToMove)
                     }
@@ -642,9 +779,12 @@ fun HomeScreen(
             }
             .pointerInput(
                 uiState.pinchInAction,
-                uiState.pinchOutAction
+                uiState.pinchOutAction,
+                uiState.twoFingerSwipeUpAction,
+                uiState.twoFingerSwipeDownAction
             ) {
                 val pinchThresholdPx = 48.dp.toPx()
+                val twoFingerSwipeThresholdPx = 76.dp.toPx()
                 awaitEachGesture {
                     awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                     if (isDraggingHomeItem || activeHomeDrag != null || openedHomeFolderId != null || isHomeSelectionMode || activeWidgetResizeId != null || selectedDockAppForMenu != null) {
@@ -652,6 +792,7 @@ fun HomeScreen(
                     }
                     var pinchTriggered = false
                     var initialPinchDist = -1f
+                    var initialMidY = Float.NaN
 
                     while (true) {
                         val event = awaitPointerEvent(PointerEventPass.Initial)
@@ -662,10 +803,13 @@ fun HomeScreen(
                             val p0 = pressedChanges[0].position
                             val p1 = pressedChanges[1].position
                             val dist = (p0 - p1).getDistance()
+                            val midY = (p0.y + p1.y) * 0.5f
                             if (initialPinchDist < 0f) {
                                 initialPinchDist = dist
+                                initialMidY = midY
                             } else {
                                 val diff = dist - initialPinchDist
+                                val dy = midY - initialMidY
                                 if (diff < -pinchThresholdPx && dist < initialPinchDist * 0.78f) {
                                     pinchTriggered = true
                                     pressedChanges.forEach { it.consume() }
@@ -684,6 +828,14 @@ fun HomeScreen(
                                     } else {
                                         onGesture(uiState.pinchOutAction)
                                     }
+                                } else if (dy < -twoFingerSwipeThresholdPx && abs(diff) < pinchThresholdPx) {
+                                    pinchTriggered = true
+                                    pressedChanges.forEach { it.consume() }
+                                    onGesture(uiState.twoFingerSwipeUpAction)
+                                } else if (dy > twoFingerSwipeThresholdPx && abs(diff) < pinchThresholdPx) {
+                                    pinchTriggered = true
+                                    pressedChanges.forEach { it.consume() }
+                                    onGesture(uiState.twoFingerSwipeDownAction)
                                 }
                             }
                         }
@@ -843,7 +995,8 @@ fun HomeScreen(
                 }
             }
     ) {
-        val blurBackground = openedHomeFolder != null && !isHidingOpenFolderForDrag
+        val folderOverlayOpen = openedHomeFolder != null && !isHidingOpenFolderForDrag
+        val blurBackground = folderOverlayOpen && uiState.enableBlurBehindOverlays && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -900,7 +1053,10 @@ fun HomeScreen(
                         modifier = Modifier
                             .fillMaxSize()
                             .systemBarsPadding()
-                            .padding(horizontal = 24.dp, vertical = 20.dp)
+                            .padding(
+                                horizontal = uiState.spacingConfig.home.horizontalMarginDp.dp,
+                                vertical = uiState.spacingConfig.home.verticalMarginDp.dp
+                            )
                     ) {
                 // Top action / selection header bar (built-in clock removed in favor of widgets)
                 if (isHomeSelectionMode || !isHomeEditMode) {
@@ -1170,6 +1326,10 @@ fun HomeScreen(
                                     activeWidgetResizeId = null
                                     selectedWidgetForMenu = widget
                                 },
+                                onBindPlaceholder = {
+                                    activeWidgetResizeId = null
+                                    onBindWidgetPlaceholder(widget)
+                                },
                                 onRemove = {
                                     if (activeWidgetResizeId == widget.appWidgetId) activeWidgetResizeId = null
                                     onRemoveWidget(widget.appWidgetId)
@@ -1223,6 +1383,7 @@ fun HomeScreen(
                                     row = displayRow,
                                     cellWidthPx = cellWidthPx,
                                     cellHeightPx = cellHeightPx,
+                                    minimalMode = uiState.minimalMode,
                                     isDropTargetHovered = hoveredHomeFolderId == folder.id,
                                     selectedPackages = selectedHomePackages,
                                     isSelectionMode = isHomeSelectionMode,
@@ -1299,6 +1460,9 @@ fun HomeScreen(
                                         row = displayRow,
                                         cellWidthPx = cellWidthPx,
                                         cellHeightPx = cellHeightPx,
+                                        minimalMode = uiState.minimalMode,
+                                        cellPaddingDp = uiState.spacingConfig.home.cellSpacingDp.dp,
+                                        iconLabelGapDp = uiState.spacingConfig.home.iconLabelGapDp.dp,
                                         isSelected = app.packageName in selectedHomePackages,
                                         isSelectionMode = isHomeSelectionMode,
                                         arranging = arrangingApps,
@@ -1387,7 +1551,7 @@ fun HomeScreen(
 
             // Bottom Dock (configurable row × column grid)
             if (uiState.showDock) {
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(uiState.spacingConfig.home.dockTopMarginDp.dp))
                 val dockCols = uiState.dockGridCols.coerceIn(1, 8)
                 val dockRows = uiState.dockGridRows.coerceIn(1, 3)
                 val maxDockApps = uiState.maxDockApps
@@ -1396,7 +1560,8 @@ fun HomeScreen(
                 val isDarkTheme = LocalLauncherIsDark.current
                 val canDropOnDock = effectiveHomeDrag != null &&
                     effectiveHomeDrag.folderItem == null &&
-                    effectiveHomeDrag.widgetItem == null
+                    effectiveHomeDrag.widgetItem == null &&
+                    (effectiveHomeDrag.fromDock || dockApps.size < maxDockApps)
                 val dockContainerColor = when {
                     hoveringDockDrop -> AccentWhite.copy(alpha = 0.25f)
                     isDarkTheme -> Color.Black.copy(alpha = 0.45f)
@@ -1417,15 +1582,20 @@ fun HomeScreen(
                         .fillMaxWidth()
                         .claimHomeTouch(touchTracker)
                         .onGloballyPositioned { coords ->
+                            dockCoords = coords
                             dockRootBounds = coords.boundsInRoot()
                             dockDropBounds = homeInnerCoords?.localBoundingBoxOf(coords, clipBounds = false)
                                 ?: coords.boundsInRoot()
                         }
                 ) {
-                    if (dockApps.isEmpty()) {
+                    if (dockApps.isEmpty() && !hoveringDockDrop) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .onGloballyPositioned { coords ->
+                                    dockContentCoords = coords
+                                    dockContentBoundsInRoot = coords.boundsInRoot()
+                                }
                                 .padding(horizontal = 20.dp, vertical = 14.dp),
                             horizontalArrangement = Arrangement.Center,
                             verticalAlignment = Alignment.CenterVertically
@@ -1441,10 +1611,27 @@ fun HomeScreen(
                             val maxDockIconDp = ((maxWidth.value - 36f - (dockCols - 1) * 8f) / dockCols.toFloat())
                                 .coerceIn(20f, 64f)
                             val clampedDockSize = uiState.dockIconSizeDp.toFloat().coerceIn(20f, maxDockIconDp).dp
-                            val visibleRows = dockApps.take(maxDockApps).chunked(dockCols)
+                            val activeDrag = effectiveHomeDrag
+                            val showDropPreview = hoveringDockDrop && hoveredDockSlotIndex != null && activeDrag != null
+                            val displayDockSlots: List<InstalledApp?> = if (showDropPreview) {
+                                val baseApps = dockApps.take(maxDockApps).toMutableList<InstalledApp?>()
+                                if (activeDrag!!.fromDock) {
+                                    baseApps.removeAll { it != null && it.packageName in activeDrag.packagesToMove }
+                                }
+                                val insertAt = hoveredDockSlotIndex!!.coerceIn(0, baseApps.size)
+                                baseApps.add(insertAt, null)
+                                baseApps
+                            } else {
+                                dockApps.take(maxDockApps)
+                            }
+                            val visibleRows = displayDockSlots.chunked(dockCols)
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .onGloballyPositioned { coords ->
+                                        dockContentCoords = coords
+                                        dockContentBoundsInRoot = coords.boundsInRoot()
+                                    }
                                     .padding(horizontal = 18.dp, vertical = if (dockRows > 1) 12.dp else 10.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
@@ -1461,47 +1648,13 @@ fun HomeScreen(
                                         if (dockRows == 1) {
                                             rowApps.forEachIndexed { colIdx, app ->
                                                 val slotIdx = rowIdx * dockCols + colIdx
-                                                val isDraggedDock = effectiveHomeDrag?.fromDock == true &&
-                                                    app.packageName in effectiveHomeDrag.packagesToMove
-                                                DockAppTile(
-                                                    app = app,
-                                                    iconSize = clampedDockSize,
-                                                    slotIndex = slotIdx,
-                                                    isDragged = isDraggedDock,
-                                                    onBoundsChanged = { dockItemBounds[slotIdx] = it },
-                                                    onTap = { onLaunchApp(app) },
-                                                    onLongPressMenu = { rect ->
-                                                        selectedDockAppForMenu = DockPopupMenuState(app, rect)
-                                                    },
-                                                    onStartDrag = { startRoot ->
-                                                        activeWidgetResizeId = null
-                                                        isDraggingHomeItem = true
-                                                        activeHomeDrag = HomeGridDragState(
-                                                            leadApp = app,
-                                                            fromDock = true,
-                                                            packagesToMove = setOf(app.packageName),
-                                                            sourceCol = colIdx,
-                                                            sourceRow = 0,
-                                                            sourcePage = 0,
-                                                            startInRoot = startRoot,
-                                                            pointerInRoot = startRoot
-                                                        )
-                                                    },
-                                                    onDragMove = { rootPos ->
-                                                        activeHomeDrag = activeHomeDrag?.copy(pointerInRoot = rootPos)
-                                                    },
-                                                    onDragEnd = finishHomeGridDrag,
-                                                    onDragCancel = {
-                                                        isDraggingHomeItem = false
-                                                        activeHomeDrag = null
-                                                    }
-                                                )
-                                            }
-                                        } else {
-                                            for (c in 0 until dockCols) {
-                                                val app = rowApps.getOrNull(c)
-                                                val slotIdx = rowIdx * dockCols + c
-                                                if (app != null) {
+                                                if (app == null) {
+                                                    DockDropSlotIndicator(
+                                                        iconSize = clampedDockSize,
+                                                        previewApp = activeDrag?.leadApp,
+                                                        minimalMode = uiState.minimalMode
+                                                    )
+                                                } else {
                                                     val isDraggedDock = effectiveHomeDrag?.fromDock == true &&
                                                         app.packageName in effectiveHomeDrag.packagesToMove
                                                     DockAppTile(
@@ -1509,6 +1662,58 @@ fun HomeScreen(
                                                         iconSize = clampedDockSize,
                                                         slotIndex = slotIdx,
                                                         isDragged = isDraggedDock,
+                                                        minimalMode = uiState.minimalMode,
+                                                        onBoundsChanged = { dockItemBounds[slotIdx] = it },
+                                                        onTap = { onLaunchApp(app) },
+                                                        onLongPressMenu = { rect ->
+                                                            selectedDockAppForMenu = DockPopupMenuState(app, rect)
+                                                        },
+                                                        onStartDrag = { startRoot ->
+                                                            activeWidgetResizeId = null
+                                                            isDraggingHomeItem = true
+                                                            activeHomeDrag = HomeGridDragState(
+                                                                leadApp = app,
+                                                                fromDock = true,
+                                                                packagesToMove = setOf(app.packageName),
+                                                                sourceCol = colIdx,
+                                                                sourceRow = 0,
+                                                                sourcePage = 0,
+                                                                startInRoot = startRoot,
+                                                                pointerInRoot = startRoot
+                                                            )
+                                                        },
+                                                        onDragMove = { rootPos ->
+                                                            activeHomeDrag = activeHomeDrag?.copy(pointerInRoot = rootPos)
+                                                        },
+                                                        onDragEnd = finishHomeGridDrag,
+                                                        onDragCancel = {
+                                                            isDraggingHomeItem = false
+                                                            activeHomeDrag = null
+                                                        }
+                                                    )
+                                                }
+                                            }
+                                        } else {
+                                            for (c in 0 until dockCols) {
+                                                val slotIdx = rowIdx * dockCols + c
+                                                val hasSlot = c < rowApps.size
+                                                val app = if (hasSlot) rowApps[c] else null
+                                                if (hasSlot && app == null) {
+                                                    DockDropSlotIndicator(
+                                                        iconSize = clampedDockSize,
+                                                        previewApp = activeDrag?.leadApp,
+                                                        minimalMode = uiState.minimalMode,
+                                                        modifier = Modifier.weight(1f)
+                                                    )
+                                                } else if (app != null) {
+                                                    val isDraggedDock = effectiveHomeDrag?.fromDock == true &&
+                                                        app.packageName in effectiveHomeDrag.packagesToMove
+                                                    DockAppTile(
+                                                        app = app,
+                                                        iconSize = clampedDockSize,
+                                                        slotIndex = slotIdx,
+                                                        isDragged = isDraggedDock,
+                                                        minimalMode = uiState.minimalMode,
                                                         modifier = Modifier.weight(1f),
                                                         onBoundsChanged = { dockItemBounds[slotIdx] = it },
                                                         onTap = { onLaunchApp(app) },
@@ -1549,9 +1754,13 @@ fun HomeScreen(
                         }
                     }
                 }
+                Spacer(modifier = Modifier.height(uiState.spacingConfig.home.dockBottomMarginDp.dp))
             } else {
                 dockDropBounds = null
                 dockRootBounds = null
+                dockCoords = null
+                dockContentBoundsInRoot = null
+                dockContentCoords = null
             }
 
             if (isHomeSelectionMode && !isHidingOpenFolderForDrag) {
@@ -1587,6 +1796,19 @@ fun HomeScreen(
                             style = MaterialTheme.typography.labelMedium,
                             color = TextPrimary,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                        )
+                    }
+                    Surface(
+                        onClick = { onToggleMinimalMode(!uiState.minimalMode) },
+                        shape = CircleShape,
+                        color = if (uiState.minimalMode) AccentWhite else SurfaceDark.copy(alpha = 0.90f),
+                        border = BorderStroke(1.dp, if (uiState.minimalMode) AccentWhite else HairlineBorder)
+                    ) {
+                        Text(
+                            text = if (uiState.minimalMode) "Text Mode" else "Minimal",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (uiState.minimalMode) PureBlack else TextPrimary,
+                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp)
                         )
                     }
                     if (pageCount > 1 && pagerState.currentPage > 0) {
@@ -1769,6 +1991,11 @@ fun HomeScreen(
                 folder = openedHomeFolder,
                 apps = folderApps,
                 iconSize = uiState.drawerIconSizeDp.dp,
+                minimalMode = uiState.minimalMode,
+                transparencyPercent = uiState.drawerTransparencyPercent,
+                containerPaddingDp = uiState.spacingConfig.folder.containerPaddingDp.dp,
+                gridSpacingDp = uiState.spacingConfig.folder.internalGridSpacingDp.dp,
+                iconLabelGapDp = uiState.spacingConfig.folder.iconLabelGapDp.dp,
                 selectedPackages = selectedHomePackages,
                 isSelectionMode = isHomeSelectionMode,
                 hiddenForDrag = isHidingOpenFolderForDrag,
@@ -2346,10 +2573,19 @@ fun HomeScreen(
                 )
                 HomeMenuRow(
                     icon = Icons.Outlined.Settings,
-                    label = "Rename category",
+                    label = "Rename folder",
                     onClick = {
                         selectedHomeFolderForMenu = null
                         homeFolderToRename = folder
+                    }
+                )
+                HomeMenuRow(
+                    icon = Icons.Outlined.Apps,
+                    label = if (folder.style == HomeFolderStyle.LARGE) "Switch to Traditional Folder" else "Switch to Large Folder",
+                    onClick = {
+                        val next = if (folder.style == HomeFolderStyle.LARGE) HomeFolderStyle.TRADITIONAL else HomeFolderStyle.LARGE
+                        selectedHomeFolderForMenu = null
+                        onSetHomeFolderStyle(folder.id, next)
                     }
                 )
                 if (pageCount > 1) {
@@ -2426,31 +2662,53 @@ fun HomeScreen(
             onDismiss = { showWallpaperPicker = false },
             onSelectWallpaper = onSelectWallpaper,
             onPickCustomWallpaperImage = onPickCustomWallpaperImage,
-            onCustomWallpaperGenerated = onCustomWallpaperGenerated,
             onOpenSystemWallpaperPicker = onOpenSystemWallpaperPicker
         )
     }
 
     packagesPendingCreateHomeFolder?.let { pkgs ->
         var folderName by remember(pkgs) { mutableStateOf("") }
+        var folderStyle by remember(pkgs) { mutableStateOf(HomeFolderStyle.TRADITIONAL) }
         AlertDialog(
             onDismissRequest = { packagesPendingCreateHomeFolder = null },
             containerColor = SurfaceDark,
-            title = { Text("Create Home Category (${pkgs.size} app${if (pkgs.size == 1) "" else "s"})") },
+            title = { Text("Create Home Folder (${pkgs.size} app${if (pkgs.size == 1) "" else "s"})") },
             text = {
-                OutlinedTextField(
-                    value = folderName,
-                    onValueChange = { folderName = it },
-                    singleLine = true,
-                    placeholder = { Text("Category name") },
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = AccentWhite,
-                        unfocusedBorderColor = HairlineBorder,
-                        focusedTextColor = TextPrimary,
-                        unfocusedTextColor = TextPrimary
-                    ),
-                    modifier = Modifier.fillMaxWidth()
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = folderName,
+                        onValueChange = { folderName = it },
+                        singleLine = true,
+                        placeholder = { Text("Folder name") },
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = AccentWhite,
+                            unfocusedBorderColor = HairlineBorder,
+                            focusedTextColor = TextPrimary,
+                            unfocusedTextColor = TextPrimary
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        HomeFolderStyle.entries.forEach { styleOption ->
+                            val selected = folderStyle == styleOption
+                            Surface(
+                                onClick = { folderStyle = styleOption },
+                                shape = RoundedCornerShape(10.dp),
+                                color = if (selected) AccentWhite else PureBlack,
+                                border = BorderStroke(1.dp, if (selected) AccentWhite else HairlineBorder),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(
+                                    text = styleOption.title,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = if (selected) PureBlack else TextPrimary,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.padding(vertical = 8.dp, horizontal = 6.dp)
+                                )
+                            }
+                        }
+                    }
+                }
             },
             confirmButton = {
                 TextButton(
@@ -2462,7 +2720,8 @@ fun HomeScreen(
                                 cell.first,
                                 pkgs,
                                 gridColToFraction(cell.second, cols = gridCols),
-                                gridRowToFraction(cell.third, rows = gridRows)
+                                gridRowToFraction(cell.third, rows = gridRows),
+                                folderStyle
                             )
                             packagesPendingCreateHomeFolder = null
                             createHomeFolderTargetCell = null
@@ -2618,6 +2877,9 @@ private fun GridHomeAppCell(
     row: Float,
     cellWidthPx: Float,
     cellHeightPx: Float,
+    minimalMode: Boolean = false,
+    cellPaddingDp: Dp = 4.dp,
+    iconLabelGapDp: Dp = 4.dp,
     isSelected: Boolean,
     isSelectionMode: Boolean,
     arranging: Boolean,
@@ -2747,32 +3009,62 @@ private fun GridHomeAppCell(
                     }
                 }
             )
-            .padding(horizontal = 4.dp, vertical = 4.dp),
+            .padding(cellPaddingDp)
+            .semantics { contentDescription = app.label },
         contentAlignment = Alignment.Center
     ) {
-        val maxFittingIcon = minOf(cellWidth - 10.dp, cellHeight - 28.dp).coerceAtLeast(20.dp)
-        val displayIconSize = minOf(iconSize, maxFittingIcon)
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Box {
-                AppIconImage(
-                    drawable = app.icon,
-                    contentDescription = app.label,
-                    size = displayIconSize,
-                    cacheKey = app.packageName
+        val labelShadow = Shadow(
+            color = Color.Black.copy(alpha = 0.72f),
+            offset = Offset(0f, 1.5f),
+            blurRadius = 4f
+        )
+        if (minimalMode) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 4.dp, vertical = 2.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = app.label,
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        fontWeight = FontWeight.Medium,
+                        shadow = labelShadow
+                    ),
+                    color = Color(0xFFF4F4F5),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center
                 )
                 if (isSelected) {
                     HomeSelectionBadge(modifier = Modifier.align(Alignment.TopEnd))
                 }
             }
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = app.label,
-                style = MaterialTheme.typography.labelMedium,
-                color = Color(0xFFF4F4F5),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center
-            )
+        } else {
+            val maxFittingIcon = minOf(cellWidth - 10.dp, cellHeight - 28.dp).coerceAtLeast(20.dp)
+            val displayIconSize = minOf(iconSize, maxFittingIcon)
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Box {
+                    AppIconImage(
+                        drawable = app.icon,
+                        contentDescription = app.label,
+                        size = displayIconSize,
+                        cacheKey = app.packageName
+                    )
+                    if (isSelected) {
+                        HomeSelectionBadge(modifier = Modifier.align(Alignment.TopEnd))
+                    }
+                }
+                Spacer(modifier = Modifier.height(iconLabelGapDp))
+                Text(
+                    text = app.label,
+                    style = MaterialTheme.typography.labelMedium.copy(shadow = labelShadow),
+                    color = Color(0xFFF4F4F5),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center
+                )
+            }
         }
     }
 }
@@ -2788,6 +3080,7 @@ private fun GridHomeFolderCell(
     row: Float,
     cellWidthPx: Float,
     cellHeightPx: Float,
+    minimalMode: Boolean = false,
     isDropTargetHovered: Boolean,
     selectedPackages: Set<String>,
     isSelectionMode: Boolean,
@@ -2812,9 +3105,13 @@ private fun GridHomeFolderCell(
     val currentOnStartDragFolder by rememberUpdatedState(onStartDragFolder)
     val currentOnDragMove by rememberUpdatedState(onDragMove)
     val currentOnDragEnd by rememberUpdatedState(onDragEnd)
-    val hasOverflow = apps.size > 4
-    val directCount = if (hasOverflow) 3 else 4
-    val overflowApps = if (hasOverflow) apps.drop(3) else emptyList()
+    val isLargeFolder = folder.style == HomeFolderStyle.LARGE
+    val displayWidth = if (isLargeFolder) cellWidth * 2f else cellWidth
+    val displayHeight = if (isLargeFolder) cellHeight * 2f else cellHeight
+    val maxPreviewCount = if (isLargeFolder) 9 else 4
+    val hasOverflow = apps.size > maxPreviewCount
+    val directCount = if (hasOverflow) maxPreviewCount - 1 else maxPreviewCount
+    val overflowApps = if (hasOverflow) apps.drop(directCount) else emptyList()
 
     fun boxToRoot(localOffset: Offset): Offset =
         folderBoxCoords?.localToRoot(localOffset) ?: (originInRoot + localOffset)
@@ -2827,7 +3124,7 @@ private fun GridHomeFolderCell(
                     (row * cellHeightPx).roundToInt()
                 )
             }
-            .size(cellWidth, cellHeight)
+            .size(displayWidth, displayHeight)
             .onGloballyPositioned { coords ->
                 originInRoot = coords.positionInRoot()
                 onCoordsChanged(coords)
@@ -2837,15 +3134,21 @@ private fun GridHomeFolderCell(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
+        val boxModifier = if (isLargeFolder) {
+            Modifier
+                .fillMaxWidth()
+                .weight(1f)
+        } else {
+            Modifier.size(54.dp)
+        }
         Surface(
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(if (isLargeFolder) 18.dp else 14.dp),
             color = if (isDropTargetHovered) AccentWhite.copy(alpha = 0.25f) else SurfaceDark.copy(alpha = 0.78f),
             border = BorderStroke(
                 width = if (isDropTargetHovered) 2.dp else 1.dp,
                 color = if (isDropTargetHovered) AccentWhite else HairlineBorder.copy(alpha = 0.8f)
             ),
-            modifier = Modifier
-                .size(54.dp)
+            modifier = boxModifier
                 .onGloballyPositioned { folderBoxCoords = it }
                 .pointerInput(folder.id, col, row, arranging) {
                     awaitEachGesture {
@@ -2910,22 +3213,23 @@ private fun GridHomeFolderCell(
                     }
                 }
         ) {
+            val previewGridDim = if (isLargeFolder) 3 else 2
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(5.dp),
-                verticalArrangement = Arrangement.spacedBy(3.dp)
+                    .padding(if (isLargeFolder) 8.dp else 5.dp),
+                verticalArrangement = Arrangement.spacedBy(if (isLargeFolder) 6.dp else 3.dp)
             ) {
-                for (r in 0 until 2) {
+                for (r in 0 until previewGridDim) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f),
-                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                        horizontalArrangement = Arrangement.spacedBy(if (isLargeFolder) 6.dp else 3.dp)
                     ) {
-                        for (c in 0 until 2) {
-                            val idx = r * 2 + c
-                            val isLast = (r == 1 && c == 1)
+                        for (c in 0 until previewGridDim) {
+                            val idx = r * previewGridDim + c
+                            val isLast = (r == previewGridDim - 1 && c == previewGridDim - 1)
                             if (isLast && overflowApps.isNotEmpty()) {
                                 Surface(
                                     onClick = onOpenFolder,
@@ -2956,12 +3260,23 @@ private fun GridHomeFolderCell(
                                             ),
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        AppIconImage(
-                                            drawable = slotApp.icon,
-                                            contentDescription = slotApp.label,
-                                            size = maxWidth,
-                                            cacheKey = slotApp.packageName
-                                        )
+                                        if (minimalMode) {
+                                            Text(
+                                                text = slotApp.label,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = TextPrimary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                textAlign = TextAlign.Center
+                                            )
+                                        } else {
+                                            AppIconImage(
+                                                drawable = slotApp.icon,
+                                                contentDescription = slotApp.label,
+                                                size = maxWidth,
+                                                cacheKey = slotApp.packageName
+                                            )
+                                        }
                                         if (isSelectionMode && slotApp.packageName in selectedPackages) {
                                             HomeSelectionBadge(modifier = Modifier.align(Alignment.TopEnd))
                                         }
@@ -2980,7 +3295,13 @@ private fun GridHomeFolderCell(
         Spacer(modifier = Modifier.height(3.dp))
         Text(
             text = folder.name,
-            style = MaterialTheme.typography.labelMedium,
+            style = MaterialTheme.typography.labelMedium.copy(
+                shadow = Shadow(
+                    color = Color.Black.copy(alpha = 0.72f),
+                    offset = Offset(0f, 1.5f),
+                    blurRadius = 4f
+                )
+            ),
             color = if (isDropTargetHovered) AccentWhite else Color(0xFFF4F4F5),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -3005,6 +3326,11 @@ private fun OpenedHomeFolderOverlay(
     folder: HomeFolderItem,
     apps: List<InstalledApp>,
     iconSize: Dp,
+    minimalMode: Boolean = false,
+    transparencyPercent: Int = 20,
+    containerPaddingDp: Dp = 20.dp,
+    gridSpacingDp: Dp = 8.dp,
+    iconLabelGapDp: Dp = 6.dp,
     selectedPackages: Set<String>,
     isSelectionMode: Boolean,
     hiddenForDrag: Boolean,
@@ -3028,10 +3354,11 @@ private fun OpenedHomeFolderOverlay(
     val currentOnDragEnd by rememberUpdatedState(onDragEnd)
 
     val isDarkTheme = LocalLauncherIsDark.current
+    val overlayAlpha = ((100 - transparencyPercent.coerceIn(0, 100)) / 100f).coerceIn(0.18f, 0.94f)
     val backdropColor = when {
         hiddenForDrag -> Color.Transparent
-        isDarkTheme -> Color.Black.copy(alpha = 0.24f)
-        else -> Color(0xFFF5F5F7).copy(alpha = 0.42f)
+        isDarkTheme -> Color.Black.copy(alpha = overlayAlpha)
+        else -> Color(0xFFF5F5F7).copy(alpha = overlayAlpha)
     }
 
     Box(
@@ -3052,9 +3379,9 @@ private fun OpenedHomeFolderOverlay(
                 }
             )
             .padding(
-                start = 20.dp,
-                end = 20.dp,
-                top = 20.dp,
+                start = containerPaddingDp,
+                end = containerPaddingDp,
+                top = containerPaddingDp,
                 bottom = if (isSelectionMode && !hiddenForDrag) 96.dp else 28.dp
             )
     ) {
@@ -3073,7 +3400,10 @@ private fun OpenedHomeFolderOverlay(
             ) {
                 Text(
                     text = folder.name,
-                    style = MaterialTheme.typography.headlineMedium,
+                    style = MaterialTheme.typography.headlineLarge.copy(
+                        fontSize = 26.sp,
+                        fontWeight = FontWeight.SemiBold
+                    ),
                     color = TextPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -3113,7 +3443,7 @@ private fun OpenedHomeFolderOverlay(
                     items(apps.chunked(columns)) { rowApps ->
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(gridSpacingDp)
                         ) {
                             for (i in 0 until columns) {
                                 val app = rowApps.getOrNull(i)
@@ -3191,29 +3521,57 @@ private fun OpenedHomeFolderOverlay(
                                                     }
                                                 }
                                             }
-                                            .padding(vertical = 6.dp, horizontal = 4.dp),
+                                            .padding(vertical = 6.dp, horizontal = 4.dp)
+                                            .semantics { contentDescription = app.label },
                                         horizontalAlignment = Alignment.CenterHorizontally
                                     ) {
-                                        Box {
-                                            AppIconImage(
-                                                drawable = app.icon,
-                                                contentDescription = app.label,
-                                                size = overlayIconSize,
-                                                cacheKey = app.packageName
-                                            )
-                                            if (isSelected) {
-                                                HomeSelectionBadge(modifier = Modifier.align(Alignment.TopEnd))
+                                        if (minimalMode) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .height(48.dp),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Text(
+                                                    text = app.label,
+                                                    style = MaterialTheme.typography.bodyMedium.copy(
+                                                        fontSize = 14.sp,
+                                                        fontWeight = FontWeight.Medium
+                                                    ),
+                                                    color = TextPrimary,
+                                                    maxLines = 2,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    textAlign = TextAlign.Center
+                                                )
+                                                if (isSelected) {
+                                                    HomeSelectionBadge(modifier = Modifier.align(Alignment.TopEnd))
+                                                }
                                             }
+                                        } else {
+                                            Box {
+                                                AppIconImage(
+                                                    drawable = app.icon,
+                                                    contentDescription = app.label,
+                                                    size = overlayIconSize,
+                                                    cacheKey = app.packageName
+                                                )
+                                                if (isSelected) {
+                                                    HomeSelectionBadge(modifier = Modifier.align(Alignment.TopEnd))
+                                                }
+                                            }
+                                            Spacer(modifier = Modifier.height(iconLabelGapDp))
+                                            Text(
+                                                text = app.label,
+                                                style = MaterialTheme.typography.bodyMedium.copy(
+                                                    fontSize = 14.sp,
+                                                    fontWeight = FontWeight.Medium
+                                                ),
+                                                color = TextPrimary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                textAlign = TextAlign.Center
+                                            )
                                         }
-                                        Spacer(modifier = Modifier.height(6.dp))
-                                        Text(
-                                            text = app.label,
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = TextPrimary,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            textAlign = TextAlign.Center
-                                        )
                                     }
                                 } else {
                                     Spacer(modifier = Modifier.weight(1f))
@@ -3233,6 +3591,7 @@ private fun DockAppTile(
     iconSize: Dp,
     slotIndex: Int,
     isDragged: Boolean,
+    minimalMode: Boolean = false,
     modifier: Modifier = Modifier,
     onBoundsChanged: (Rect) -> Unit,
     onTap: () -> Unit,
@@ -3280,15 +3639,41 @@ private fun DockAppTile(
                     onDragCancel = { currentOnDragCancel() }
                 )
             }
-            .padding(4.dp),
+            .padding(4.dp)
+            .semantics { contentDescription = app.label },
         contentAlignment = Alignment.Center
     ) {
-        AppIconImage(
-            drawable = app.icon,
-            contentDescription = app.label,
-            size = iconSize,
-            cacheKey = app.packageName
-        )
+        if (minimalMode) {
+            Box(
+                modifier = Modifier
+                    .size(width = (iconSize + 18.dp).coerceAtLeast(52.dp), height = 48.dp)
+                    .padding(horizontal = 4.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = app.label,
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontWeight = FontWeight.Medium,
+                        shadow = Shadow(
+                            color = Color.Black.copy(alpha = 0.72f),
+                            offset = Offset(0f, 1f),
+                            blurRadius = 3f
+                        )
+                    ),
+                    color = TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center
+                )
+            }
+        } else {
+            AppIconImage(
+                drawable = app.icon,
+                contentDescription = app.label,
+                size = iconSize,
+                cacheKey = app.packageName
+            )
+        }
     }
 }
 
@@ -3366,6 +3751,7 @@ private fun FreeGridHomeWidgetCell(
     onFinishResize: () -> Unit,
     onCommitResize: (col: Int, row: Int, colSpan: Int, rowSpan: Int) -> Unit,
     onOpenOptions: () -> Unit,
+    onBindPlaceholder: () -> Unit = {},
     onRemove: () -> Unit,
     onStartDrag: (Offset) -> Unit,
     onDragMove: (Offset) -> Unit,
@@ -3375,8 +3761,10 @@ private fun FreeGridHomeWidgetCell(
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val providerInfo = remember(widget.appWidgetId) {
-        AppWidgetManager.getInstance(context).getAppWidgetInfo(widget.appWidgetId)
-    } ?: return
+        if (widget.isPlaceholder) null
+        else AppWidgetManager.getInstance(context).getAppWidgetInfo(widget.appWidgetId)
+    }
+    if (!widget.isPlaceholder && providerInfo == null) return
 
     val clamped = widget.clampedForGrid(cols = gridCols, rows = gridRows)
     var originInRoot by remember { mutableStateOf(Offset.Zero) }
@@ -3489,22 +3877,56 @@ private fun FreeGridHomeWidgetCell(
                     }
                 }
         ) {
-            AndroidView(
-                factory = { ctx ->
-                    appWidgetHost.createView(ctx, widget.appWidgetId, providerInfo).apply {
-                        setAppWidget(widget.appWidgetId, providerInfo)
+            if (widget.isPlaceholder) {
+                Surface(
+                    onClick = onBindPlaceholder,
+                    shape = RoundedCornerShape(14.dp),
+                    color = SurfaceDark.copy(alpha = 0.72f),
+                    border = BorderStroke(1.5.dp, AccentWhite.copy(alpha = 0.55f)),
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.Center,
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Widgets,
+                            contentDescription = "Bind widget",
+                            tint = AccentWhite,
+                            modifier = Modifier.size(24.dp)
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = widget.placeholderLabel.ifBlank { "Tap to bind widget (${displayColSpan}x$displayRowSpan)" },
+                            style = MaterialTheme.typography.labelMedium,
+                            color = TextPrimary,
+                            textAlign = TextAlign.Center,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
-                },
-                update = { hostView ->
-                    val wDp = (cellWidth.value * displayColSpan).roundToInt().coerceAtLeast(48)
-                    val hDp = (cellHeight.value * displayRowSpan).roundToInt().coerceAtLeast(48)
-                    runCatching {
-                        @Suppress("DEPRECATION")
-                        hostView.updateAppWidgetSize(null, wDp, hDp, wDp, hDp)
-                    }
-                },
-                modifier = Modifier.fillMaxSize()
-            )
+                }
+            } else {
+                AndroidView(
+                    factory = { ctx ->
+                        appWidgetHost.createView(ctx, widget.appWidgetId, providerInfo!!).apply {
+                            setAppWidget(widget.appWidgetId, providerInfo)
+                        }
+                    },
+                    update = { hostView ->
+                        val wDp = (cellWidth.value * displayColSpan).roundToInt().coerceAtLeast(48)
+                        val hDp = (cellHeight.value * displayRowSpan).roundToInt().coerceAtLeast(48)
+                        runCatching {
+                            @Suppress("DEPRECATION")
+                            hostView.updateAppWidgetSize(null, wDp, hDp, wDp, hDp)
+                        }
+                    },
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
         }
 
         if (isSelected) {
@@ -3812,5 +4234,52 @@ private fun DockPopupMenuRow(
             style = MaterialTheme.typography.bodyMedium,
             color = TextPrimary
         )
+    }
+}
+
+@Composable
+private fun DockDropSlotIndicator(
+    iconSize: Dp,
+    previewApp: InstalledApp?,
+    minimalMode: Boolean = false,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier.padding(4.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Surface(
+            shape = RoundedCornerShape(14.dp),
+            color = AccentWhite.copy(alpha = 0.22f),
+            border = BorderStroke(1.5.dp, AccentWhite),
+            modifier = if (minimalMode) {
+                Modifier.size(width = (iconSize + 18.dp).coerceAtLeast(52.dp), height = 48.dp)
+            } else {
+                Modifier.size(iconSize + 6.dp)
+            }
+        ) {
+            Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 4.dp)) {
+                if (previewApp != null) {
+                    if (minimalMode) {
+                        Text(
+                            text = previewApp.label,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = AccentWhite.copy(alpha = 0.75f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Center
+                        )
+                    } else {
+                        AppIconImage(
+                            drawable = previewApp.icon,
+                            contentDescription = previewApp.label,
+                            size = (iconSize - 4.dp).coerceAtLeast(18.dp),
+                            cacheKey = previewApp.packageName,
+                            modifier = Modifier.alpha(0.55f)
+                        )
+                    }
+                }
+            }
+        }
     }
 }

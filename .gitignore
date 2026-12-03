@@ -1,5 +1,6 @@
 # Gradle
 .gradle/
+.kotlin/
 build/
 */build/
 
@@ -9,15 +10,19 @@ build/
 local.properties
 .cxx/
 
-# Outputs
+# Outputs & generated release notes
 *.apk
 *.aab
 *.ap_
 *.dex
+release_notes.md
 
-# Keystores (never commit signing keys)
+# Keystores & signing secrets (never commit signing keys or credentials)
 *.jks
 *.keystore
+*.pepk
+key.properties
+google-services.json
 
 # OS
 .DS_Store

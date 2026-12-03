@@ -12,9 +12,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
@@ -36,6 +38,7 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Gesture
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.SystemUpdate
@@ -78,22 +81,27 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import kotlin.math.roundToInt
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.minimal.launcher.data.AppCategory
 import com.minimal.launcher.data.AppDrawerStyle
+import com.minimal.launcher.data.ChangelogCatalog
 import com.minimal.launcher.data.DrawerBackgroundMode
+import com.minimal.launcher.data.DrawerSpacingConfig
 import com.minimal.launcher.data.FolderSortMode
+import com.minimal.launcher.data.FolderSpacingConfig
 import com.minimal.launcher.data.GestureAction
+import com.minimal.launcher.data.HomeSpacingConfig
 import com.minimal.launcher.data.IconPackMode
 import com.minimal.launcher.data.InstalledApp
 import com.minimal.launcher.data.LauncherThemeMode
 import com.minimal.launcher.data.ThirdPartyIconPack
+import com.minimal.launcher.data.WorkProfileDisplayMode
 import com.minimal.launcher.ui.components.AppIconImage
 import com.minimal.launcher.ui.components.CategoryIcons
 import com.minimal.launcher.ui.components.LauncherWallpaper
 import com.minimal.launcher.ui.components.WallpaperBackground
-import com.minimal.launcher.ui.components.WallpaperGeneratorDialog
 import com.minimal.launcher.ui.theme.AccentWhite
 import com.minimal.launcher.ui.theme.HairlineBorder
 import com.minimal.launcher.ui.theme.LocalLauncherIsDark
@@ -166,7 +174,6 @@ fun SettingsScreen(
     onToggleDockApp: (String) -> Unit,
     onSelectWallpaper: (String) -> Unit,
     onPickCustomWallpaperImage: () -> Unit,
-    onCustomWallpaperGenerated: () -> Unit = {},
     onOpenSystemWallpaperPicker: () -> Unit,
     onToggleShowHomeApps: (Boolean) -> Unit,
     onToggleUseHomeSubgrid: (Boolean) -> Unit = {},
@@ -176,6 +183,20 @@ fun SettingsScreen(
     onSetDrawerGridDimensions: (Int, Int) -> Unit = { _, _ -> },
     onSetDockGridDimensions: (Int, Int) -> Unit = { _, _ -> },
     onSetGestureAction: (String, GestureAction) -> Unit,
+    onSetGestureAppTarget: (String, String?) -> Unit = { _, _ -> },
+    onToggleMinimalMode: (Boolean) -> Unit = {},
+    onToggleBlurBehindOverlays: (Boolean) -> Unit = {},
+    onSelectWorkProfileMode: (WorkProfileDisplayMode) -> Unit = {},
+    onUpdateHomeSpacing: ((HomeSpacingConfig) -> HomeSpacingConfig) -> Unit = {},
+    onResetHomeSpacing: () -> Unit = {},
+    onUpdateFolderSpacing: ((FolderSpacingConfig) -> FolderSpacingConfig) -> Unit = {},
+    onResetFolderSpacing: () -> Unit = {},
+    onUpdateDrawerSpacing: ((DrawerSpacingConfig) -> DrawerSpacingConfig) -> Unit = {},
+    onResetDrawerSpacing: () -> Unit = {},
+    onExportBackupJson: () -> Unit = {},
+    onExportBackupZip: () -> Unit = {},
+    onImportBackup: () -> Unit = {},
+    onImportHandoverLayout: () -> Unit = {},
     onCheckForUpdates: () -> Unit,
     onDownloadAndInstallUpdate: () -> Unit,
     onAddCategory: (String, String) -> Unit,
@@ -190,7 +211,8 @@ fun SettingsScreen(
     var showAddCategory by remember { mutableStateOf(false) }
     var categoryToRename by remember { mutableStateOf<AppCategory?>(null) }
     var showFactoryResetConfirm by remember { mutableStateOf(false) }
-    var showWallpaperGenerator by remember { mutableStateOf(false) }
+    var showChangelogDialog by remember { mutableStateOf(false) }
+    var showGestureAppPickerSlot by remember { mutableStateOf<String?>(null) }
 
     val hiddenApps = remember(uiState.installedApps, uiState.hiddenPackages) {
         uiState.installedApps.filter { it.packageName in uiState.hiddenPackages }
@@ -524,14 +546,6 @@ fun SettingsScreen(
 
                         item {
                             SubMenuCard(
-                                icon = Icons.Outlined.Palette,
-                                title = "Random Wallpaper Generator",
-                                subtitle = "Generate unique minimalist wallpapers and save to Gallery",
-                                onClick = { showWallpaperGenerator = true }
-                            )
-                        }
-                        item {
-                            SubMenuCard(
                                 icon = Icons.Outlined.Wallpaper,
                                 title = "Pick Custom Image",
                                 subtitle = "Choose any photo from device gallery",
@@ -752,46 +766,44 @@ fun SettingsScreen(
                         }
 
                         item {
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = SurfaceDark,
-                                border = BorderStroke(1.dp, HairlineBorder)
+                            SettingToggleCard(
+                                title = "Minimal Mode (Text-Only)",
+                                subtitle = "Hide app icons and render clean, accessible text labels on Home, Dock, and App Drawer",
+                                checked = uiState.minimalMode,
+                                onCheckedChange = onToggleMinimalMode
+                            )
+                        }
+                        item {
+                            SettingToggleCard(
+                                title = "Blur behind Drawer & Folders",
+                                subtitle = "Blur background behind overlays (uses translucent scrim on older Android)",
+                                checked = uiState.enableBlurBehindOverlays,
+                                onCheckedChange = onToggleBlurBehindOverlays
+                            )
+                        }
+                        item {
+                            SpacingSectionCard(
+                                title = "FOLDER SPACING",
+                                onReset = onResetFolderSpacing
                             ) {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 16.dp, vertical = 12.dp)
-                                ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text(
-                                            text = "Category background transparency",
-                                            style = MaterialTheme.typography.bodyLarge
-                                        )
-                                        Text(
-                                            text = "${uiState.folderTransparencyPercent}%",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = AccentWhite
-                                        )
-                                    }
-                                    Text(
-                                        text = "0% solid background · 100% transparent",
-                                        style = MaterialTheme.typography.bodyMedium
-                                    )
-                                    Slider(
-                                        value = uiState.folderTransparencyPercent.toFloat(),
-                                        onValueChange = { onFolderTransparencyChange(it.toInt()) },
-                                        valueRange = 0f..100f,
-                                        colors = SliderDefaults.colors(
-                                            thumbColor = AccentWhite,
-                                            activeTrackColor = AccentWhite,
-                                            inactiveTrackColor = HairlineBorder
-                                        )
-                                    )
-                                }
+                                SpacingSliderRow(
+                                    label = "Internal grid spacing",
+                                    valueDp = uiState.spacingConfig.folder.internalGridSpacingDp,
+                                    range = 0..24,
+                                    onChange = { v -> onUpdateFolderSpacing { it.copy(internalGridSpacingDp = v) } }
+                                )
+                                SpacingSliderRow(
+                                    label = "Outer container padding",
+                                    valueDp = uiState.spacingConfig.folder.containerPaddingDp,
+                                    range = 4..36,
+                                    onChange = { v -> onUpdateFolderSpacing { it.copy(containerPaddingDp = v) } }
+                                )
+                                SpacingSliderRow(
+                                    label = "Icon-to-label gap",
+                                    valueDp = uiState.spacingConfig.folder.iconLabelGapDp,
+                                    range = 0..16,
+                                    onChange = { v -> onUpdateFolderSpacing { it.copy(iconLabelGapDp = v) } }
+                                )
                             }
                         }
                     }
@@ -1040,6 +1052,82 @@ fun SettingsScreen(
                                 onSizeChange = onDrawerIconSizeChange
                             )
                         }
+                        item {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = SurfaceDark,
+                                border = BorderStroke(1.dp, HairlineBorder)
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Text("Work Profile Display", style = MaterialTheme.typography.bodyLarge)
+                                    Text(
+                                        text = "Choose how work profile apps appear in the App Drawer",
+                                        style = MaterialTheme.typography.bodyMedium
+                                    )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                        WorkProfileDisplayMode.entries.forEach { mode ->
+                                            val selected = uiState.workProfileMode == mode
+                                            Surface(
+                                                onClick = { onSelectWorkProfileMode(mode) },
+                                                shape = RoundedCornerShape(10.dp),
+                                                color = if (selected) AccentWhite else PureBlack,
+                                                border = BorderStroke(1.dp, if (selected) AccentWhite else HairlineBorder),
+                                                modifier = Modifier.weight(1f)
+                                            ) {
+                                                Text(
+                                                    text = mode.title,
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    color = if (selected) PureBlack else TextPrimary,
+                                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        item {
+                            SpacingSectionCard(
+                                title = "APP DRAWER SPACING",
+                                onReset = onResetDrawerSpacing
+                            ) {
+                                SpacingSliderRow(
+                                    label = "Horizontal edge margin",
+                                    valueDp = uiState.spacingConfig.drawer.horizontalMarginDp,
+                                    range = 0..48,
+                                    onChange = { v -> onUpdateDrawerSpacing { it.copy(horizontalMarginDp = v) } }
+                                )
+                                SpacingSliderRow(
+                                    label = "Vertical edge margin",
+                                    valueDp = uiState.spacingConfig.drawer.verticalMarginDp,
+                                    range = 0..48,
+                                    onChange = { v -> onUpdateDrawerSpacing { it.copy(verticalMarginDp = v) } }
+                                )
+                                SpacingSliderRow(
+                                    label = "Row spacing",
+                                    valueDp = uiState.spacingConfig.drawer.itemRowSpacingDp,
+                                    range = 0..28,
+                                    onChange = { v -> onUpdateDrawerSpacing { it.copy(itemRowSpacingDp = v) } }
+                                )
+                                SpacingSliderRow(
+                                    label = "Column spacing",
+                                    valueDp = uiState.spacingConfig.drawer.itemColSpacingDp,
+                                    range = 0..24,
+                                    onChange = { v -> onUpdateDrawerSpacing { it.copy(itemColSpacingDp = v) } }
+                                )
+                                SpacingSliderRow(
+                                    label = "Top bar clearance",
+                                    valueDp = uiState.spacingConfig.drawer.topBarClearanceDp,
+                                    range = 0..36,
+                                    onChange = { v -> onUpdateDrawerSpacing { it.copy(topBarClearanceDp = v) } }
+                                )
+                            }
+                        }
                     }
                 }
 
@@ -1263,6 +1351,49 @@ fun SettingsScreen(
                                 checked = uiState.autoAddNewAppsToHome,
                                 onCheckedChange = onToggleAutoAddNewApps
                             )
+                        }
+                        item {
+                            SpacingSectionCard(
+                                title = "HOME SCREEN SPACING",
+                                onReset = onResetHomeSpacing
+                            ) {
+                                SpacingSliderRow(
+                                    label = "Horizontal screen margin",
+                                    valueDp = uiState.spacingConfig.home.horizontalMarginDp,
+                                    range = 0..48,
+                                    onChange = { v -> onUpdateHomeSpacing { it.copy(horizontalMarginDp = v) } }
+                                )
+                                SpacingSliderRow(
+                                    label = "Vertical screen margin",
+                                    valueDp = uiState.spacingConfig.home.verticalMarginDp,
+                                    range = 0..48,
+                                    onChange = { v -> onUpdateHomeSpacing { it.copy(verticalMarginDp = v) } }
+                                )
+                                SpacingSliderRow(
+                                    label = "Grid cell padding",
+                                    valueDp = uiState.spacingConfig.home.cellSpacingDp,
+                                    range = 0..24,
+                                    onChange = { v -> onUpdateHomeSpacing { it.copy(cellSpacingDp = v) } }
+                                )
+                                SpacingSliderRow(
+                                    label = "Dock top margin",
+                                    valueDp = uiState.spacingConfig.home.dockTopMarginDp,
+                                    range = 0..36,
+                                    onChange = { v -> onUpdateHomeSpacing { it.copy(dockTopMarginDp = v) } }
+                                )
+                                SpacingSliderRow(
+                                    label = "Dock bottom margin",
+                                    valueDp = uiState.spacingConfig.home.dockBottomMarginDp,
+                                    range = 0..36,
+                                    onChange = { v -> onUpdateHomeSpacing { it.copy(dockBottomMarginDp = v) } }
+                                )
+                                SpacingSliderRow(
+                                    label = "Icon-to-label gap",
+                                    valueDp = uiState.spacingConfig.home.iconLabelGapDp,
+                                    range = 0..16,
+                                    onChange = { v -> onUpdateHomeSpacing { it.copy(iconLabelGapDp = v) } }
+                                )
+                            }
                         }
                     }
                 }
@@ -1537,6 +1668,16 @@ fun SettingsScreen(
                                 onOpenGestureActionEditor("pinch_out", "Pinch Out")
                             }
                         }
+                        item {
+                            GestureRow("Two-Finger Swipe Up", uiState.twoFingerSwipeUpAction) {
+                                onOpenGestureActionEditor("two_finger_swipe_up", "Two-Finger Swipe Up")
+                            }
+                        }
+                        item {
+                            GestureRow("Two-Finger Swipe Down", uiState.twoFingerSwipeDownAction) {
+                                onOpenGestureActionEditor("two_finger_swipe_down", "Two-Finger Swipe Down")
+                            }
+                        }
                     }
                 }
 
@@ -1550,6 +1691,8 @@ fun SettingsScreen(
                             "double_tap" -> uiState.doubleTapAction
                             "pinch_in" -> uiState.pinchInAction
                             "pinch_out" -> uiState.pinchOutAction
+                            "two_finger_swipe_up" -> uiState.twoFingerSwipeUpAction
+                            "two_finger_swipe_down" -> uiState.twoFingerSwipeDownAction
                             else -> GestureAction.NONE
                         }
                         LazyColumn(
@@ -1563,7 +1706,11 @@ fun SettingsScreen(
                                 Surface(
                                     onClick = {
                                         onSetGestureAction(slotKey, action)
-                                        onSubMenuChange(SettingsSubMenu.GESTURES)
+                                        if (action == GestureAction.LAUNCH_APP) {
+                                            showGestureAppPickerSlot = slotKey
+                                        } else {
+                                            onSubMenuChange(SettingsSubMenu.GESTURES)
+                                        }
                                     },
                                     shape = RoundedCornerShape(12.dp),
                                     color = SurfaceDark,
@@ -1725,6 +1872,50 @@ fun SettingsScreen(
                         }
                         item {
                             Spacer(modifier = Modifier.height(6.dp))
+                            SectionHeader("BACKUP & HANDOVER")
+                        }
+                        item {
+                            SubMenuCard(
+                                icon = Icons.Outlined.SystemUpdate,
+                                title = "Export Backup (.json)",
+                                subtitle = "Save full layout, folders, spacing, gestures, and clones",
+                                onClick = onExportBackupJson
+                            )
+                        }
+                        item {
+                            SubMenuCard(
+                                icon = Icons.Outlined.SystemUpdate,
+                                title = "Export Backup Archive (.zip)",
+                                subtitle = "Save compressed versioned launcher backup archive",
+                                onClick = onExportBackupZip
+                            )
+                        }
+                        item {
+                            SubMenuCard(
+                                icon = Icons.Outlined.FolderOpen,
+                                title = "Restore Backup (.json / .zip)",
+                                subtitle = "Restore your saved mini-Launcher configuration",
+                                onClick = onImportBackup
+                            )
+                        }
+                        item {
+                            SubMenuCard(
+                                icon = Icons.Outlined.Apps,
+                                title = "Import External Layout (.zip / .db / .xml)",
+                                subtitle = "Preview and import pages, dock, folders, and widget frames",
+                                onClick = onImportHandoverLayout
+                            )
+                        }
+                        item {
+                            SubMenuCard(
+                                icon = Icons.Outlined.Info,
+                                title = "Update Changelog",
+                                subtitle = "View what's new in v${uiState.currentVersionName}",
+                                onClick = { showChangelogDialog = true }
+                            )
+                        }
+                        item {
+                            Spacer(modifier = Modifier.height(6.dp))
                             SectionHeader("SYSTEM")
                         }
                         item {
@@ -1799,10 +1990,78 @@ fun SettingsScreen(
         }
     }
 
-    if (showWallpaperGenerator) {
-        WallpaperGeneratorDialog(
-            onDismiss = { showWallpaperGenerator = false },
-            onApplyWallpaper = { onCustomWallpaperGenerated() }
+    if (showChangelogDialog) {
+        AlertDialog(
+            onDismissRequest = { showChangelogDialog = false },
+            containerColor = SurfaceDark,
+            title = { Text("What's New") },
+            text = {
+                LazyColumn(
+                    modifier = Modifier.heightIn(max = 360.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    items(ChangelogCatalog.entries, key = { it.versionCode }) { entry ->
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                text = "v${entry.versionName} (Build ${entry.versionCode})",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = AccentWhite
+                            )
+                            entry.highlights.forEach { bullet ->
+                                Text(
+                                    text = "• $bullet",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = TextSecondary
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showChangelogDialog = false }) {
+                    Text("Close", color = AccentWhite)
+                }
+            }
+        )
+    }
+
+    showGestureAppPickerSlot?.let { slotKey ->
+        AlertDialog(
+            onDismissRequest = { showGestureAppPickerSlot = null },
+            containerColor = SurfaceDark,
+            title = { Text("Choose App for Gesture") },
+            text = {
+                LazyColumn(modifier = Modifier.heightIn(max = 340.dp)) {
+                    items(uiState.visibleApps, key = { it.packageName }) { app ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    onSetGestureAppTarget(slotKey, app.packageName)
+                                    showGestureAppPickerSlot = null
+                                    onSubMenuChange(SettingsSubMenu.GESTURES)
+                                }
+                                .padding(vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            AppIconImage(
+                                drawable = app.icon,
+                                contentDescription = app.label,
+                                size = 28.dp,
+                                cacheKey = app.packageName
+                            )
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Text(text = app.label, style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showGestureAppPickerSlot = null }) {
+                    Text("Cancel", color = TextMuted)
+                }
+            }
         )
     }
 
@@ -2314,5 +2573,74 @@ private fun GridDimensionInputCard(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun SpacingSectionCard(
+    title: String,
+    onReset: () -> Unit,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = SurfaceDark,
+        border = BorderStroke(1.dp, HairlineBorder)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = TextMuted
+                )
+                TextButton(onClick = onReset) {
+                    Text(
+                        text = "Reset Spacing to Default",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = AccentWhite
+                    )
+                }
+            }
+            content()
+        }
+    }
+}
+
+@Composable
+private fun SpacingSliderRow(
+    label: String,
+    valueDp: Int,
+    range: IntRange,
+    onChange: (Int) -> Unit
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(text = label, style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
+            Text(text = "${valueDp}dp", style = MaterialTheme.typography.labelMedium, color = AccentWhite)
+        }
+        Slider(
+            value = valueDp.coerceIn(range.first, range.last).toFloat(),
+            onValueChange = { onChange(it.roundToInt().coerceIn(range.first, range.last)) },
+            valueRange = range.first.toFloat()..range.last.toFloat(),
+            colors = SliderDefaults.colors(
+                thumbColor = AccentWhite,
+                activeTrackColor = AccentWhite,
+                inactiveTrackColor = HairlineBorder
+            )
+        )
     }
 }

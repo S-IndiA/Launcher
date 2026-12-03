@@ -37,6 +37,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -118,6 +119,9 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -125,14 +129,18 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.minimal.launcher.data.AppCategory
 import com.minimal.launcher.data.AppDrawerStyle
 import com.minimal.launcher.data.DefaultCategories
 import com.minimal.launcher.data.DrawerBackgroundMode
+import com.minimal.launcher.data.DrawerFolderItem
 import com.minimal.launcher.data.FolderSortMode
 import com.minimal.launcher.data.InstalledApp
+import com.minimal.launcher.data.MAX_CLONES
+import com.minimal.launcher.data.WorkProfileDisplayMode
 import com.minimal.launcher.ui.components.AppIconImage
 import com.minimal.launcher.ui.components.CategoryIcons
 import com.minimal.launcher.ui.components.DragGhostPill
@@ -202,12 +210,25 @@ fun AppDrawerScreen(
     onHandoffDragToHome: (InstalledApp, Set<String>, Offset) -> Unit = { _, _, _ -> },
     onHideApp: (String) -> Unit,
     onOpenAppInfo: (String) -> Unit,
-    onUninstallApp: (String) -> Unit
+    onUninstallApp: (String) -> Unit,
+    onCycleDrawerStyle: () -> Unit = {},
+    onToggleMinimalMode: (Boolean) -> Unit = {},
+    onCreateDrawerFolder: (String, Set<String>) -> Unit = { _, _ -> },
+    onRenameDrawerFolder: (String, String) -> Unit = { _, _ -> },
+    onDeleteDrawerFolder: (String) -> Unit = {},
+    onAddAppsToDrawerFolder: (String, Set<String>) -> Unit = { _, _ -> },
+    onRemoveAppFromDrawerFolder: (String, String) -> Unit = { _, _ -> },
+    onCloneApp: (InstalledApp) -> Boolean = { false },
+    onRemoveClonedApp: (String) -> Unit = {}
 ) {
     var selectedAppForMenu by remember { mutableStateOf<InstalledApp?>(null) }
     var appPopupMenu by remember { mutableStateOf<AppPopupMenuState?>(null) }
     var selectedFolderForMenu by remember { mutableStateOf<AppCategory?>(null) }
     var folderToRename by remember { mutableStateOf<AppCategory?>(null) }
+    var selectedWorkTab by remember { mutableStateOf(false) }
+    var openedDrawerFolderId by remember { mutableStateOf<String?>(null) }
+    var showCreateDrawerFolderDialog by remember { mutableStateOf(false) }
+    var drawerFolderToRename by remember { mutableStateOf<DrawerFolderItem?>(null) }
     var appPendingCategoryMove by remember { mutableStateOf<InstalledApp?>(null) }
     var selectedPackages by remember { mutableStateOf<Set<String>>(emptySet()) }
     var packagesPendingCreateFolder by remember { mutableStateOf<Set<String>?>(null) }
@@ -496,7 +517,9 @@ fun AppDrawerScreen(
                 rootSizePx = Offset(coords.size.width.toFloat(), coords.size.height.toFloat())
             }
     ) {
-        val blurBackground = openedCategory != null && !isHidingOpenFolderForDrag
+        val openedDrawerFolder = uiState.drawerFolders.firstOrNull { it.id == openedDrawerFolderId }
+        val overlayOpen = (openedCategory != null || openedDrawerFolder != null) && !isHidingOpenFolderForDrag
+        val blurBackground = overlayOpen && uiState.enableBlurBehindOverlays && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -636,7 +659,10 @@ fun AppDrawerScreen(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = 20.dp, vertical = 14.dp)
+                    .padding(
+                        horizontal = uiState.spacingConfig.drawer.horizontalMarginDp.dp,
+                        vertical = uiState.spacingConfig.drawer.verticalMarginDp.dp
+                    )
             ) {
                 val searchBar: @Composable () -> Unit = {
                     if (isSelectionMode) {
@@ -737,15 +763,44 @@ fun AppDrawerScreen(
                                 modifier = Modifier.weight(1f)
                             )
 
-                            IconButton(onClick = { showCreateFolderOrTabDialog = true }) {
+                            IconButton(
+                                onClick = {
+                                    if (uiState.drawerStyle == AppDrawerStyle.VERTICAL_GRID ||
+                                        uiState.drawerStyle == AppDrawerStyle.HORIZONTAL_GRID
+                                    ) {
+                                        showCreateDrawerFolderDialog = true
+                                    } else {
+                                        showCreateFolderOrTabDialog = true
+                                    }
+                                }
+                            ) {
                                 Icon(
                                     imageVector = Icons.Outlined.Add,
-                                    contentDescription = if (uiState.drawerStyle == AppDrawerStyle.TAB) {
-                                        "Create new tab"
-                                    } else {
-                                        "Create new category"
+                                    contentDescription = when (uiState.drawerStyle) {
+                                        AppDrawerStyle.TAB -> "Create new tab"
+                                        AppDrawerStyle.FOLDERS -> "Create new category"
+                                        else -> "Create new folder"
                                     },
                                     tint = TextPrimary
+                                )
+                            }
+
+                            Surface(
+                                onClick = onCycleDrawerStyle,
+                                shape = CircleShape,
+                                color = SurfaceDark,
+                                border = BorderStroke(1.dp, HairlineBorder)
+                            ) {
+                                Text(
+                                    text = when (uiState.drawerStyle) {
+                                        AppDrawerStyle.VERTICAL_GRID -> "Vert"
+                                        AppDrawerStyle.HORIZONTAL_GRID -> "Horiz"
+                                        AppDrawerStyle.FOLDERS -> "Cat"
+                                        AppDrawerStyle.TAB -> "Tab"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = AccentWhite,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                                 )
                             }
 
@@ -762,7 +817,34 @@ fun AppDrawerScreen(
 
                 if (!uiState.bottomAlignedApps) {
                     searchBar()
-                    Spacer(modifier = Modifier.height(16.dp))
+                    Spacer(modifier = Modifier.height((8 + uiState.spacingConfig.drawer.topBarClearanceDp).dp))
+                    if (uiState.workProfileApps.isNotEmpty() && uiState.workProfileMode == WorkProfileDisplayMode.TAB) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            listOf(false to "Personal (${uiState.personalApps.size})", true to "Work (${uiState.workProfileApps.size})").forEach { (isWork, title) ->
+                                val active = selectedWorkTab == isWork
+                                Surface(
+                                    onClick = { selectedWorkTab = isWork },
+                                    shape = CircleShape,
+                                    color = if (active) AccentWhite else SurfaceDark,
+                                    border = BorderStroke(1.dp, if (active) AccentWhite else HairlineBorder),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text(
+                                        text = title,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = if (active) PureBlack else TextPrimary,
+                                        textAlign = TextAlign.Center,
+                                        modifier = Modifier.padding(vertical = 8.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
 
                 val listAlignment = if (uiState.bottomAlignedApps) Alignment.Bottom else Alignment.Top
@@ -819,13 +901,15 @@ fun AppDrawerScreen(
                                             .padding(horizontal = 14.dp, vertical = 10.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Icon(
-                                            imageVector = CategoryIcons.iconFor(cat),
-                                            contentDescription = cat.name,
-                                            tint = AccentWhite,
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(12.dp))
+                                        if (uiState.drawerStyle != AppDrawerStyle.FOLDERS) {
+                                            Icon(
+                                                imageVector = CategoryIcons.iconFor(cat),
+                                                contentDescription = cat.name,
+                                                tint = AccentWhite,
+                                                modifier = Modifier.size(20.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(12.dp))
+                                        }
                                         Text(
                                             text = cat.name,
                                             style = MaterialTheme.typography.bodyLarge,
@@ -959,41 +1043,97 @@ fun AppDrawerScreen(
                         folderBounds.clear()
                         tabFolderBounds.clear()
                     }
-                    val normalApps = remember(uiState.visibleApps) {
-                        uiState.visibleApps.sortedBy { it.label.lowercase() }
+                    val baseDrawerApps = remember(
+                        uiState.visibleApps,
+                        uiState.workProfileMode,
+                        selectedWorkTab,
+                        uiState.workProfileApps
+                    ) {
+                        when {
+                            uiState.workProfileApps.isEmpty() -> uiState.visibleApps
+                            uiState.workProfileMode == WorkProfileDisplayMode.TAB ->
+                                if (selectedWorkTab) uiState.workProfileApps else uiState.personalApps
+                            else -> uiState.personalApps
+                        }
+                    }
+                    val folderAssignedPackages = remember(uiState.drawerFolders) {
+                        uiState.drawerFolders.flatMap { it.packages }.toSet()
+                    }
+                    val normalApps = remember(baseDrawerApps, folderAssignedPackages, uiState.drawerStyle) {
+                        val filtered = if (uiState.drawerStyle == AppDrawerStyle.VERTICAL_GRID ||
+                            uiState.drawerStyle == AppDrawerStyle.HORIZONTAL_GRID
+                        ) {
+                            baseDrawerApps.filter { it.packageName !in folderAssignedPackages }
+                        } else {
+                            baseDrawerApps
+                        }
+                        filtered.sortedBy { it.label.lowercase() }
+                    }
+                    val activeDrawerFolders = remember(uiState.drawerFolders, uiState.workProfileMode, uiState.workProfileApps) {
+                        buildList {
+                            addAll(uiState.drawerFolders)
+                            if (uiState.workProfileApps.isNotEmpty() && uiState.workProfileMode == WorkProfileDisplayMode.FOLDER) {
+                                add(
+                                    DrawerFolderItem(
+                                        id = "__work_profile_folder__",
+                                        name = "Work",
+                                        packages = uiState.workProfileApps.map { it.packageName }
+                                    )
+                                )
+                            }
+                        }
                     }
                     when (uiState.drawerStyle) {
                         AppDrawerStyle.VERTICAL_GRID -> {
-                            BoxWithConstraints(modifier = Modifier.weight(1f)) {
-                                val cellWidthDp = maxWidth / drawerCols
-                                val cellHeightDp = maxHeight / drawerRows
-                                val effectiveIconSize = minOf(
-                                    uiState.drawerIconSizeDp.dp,
-                                    (cellWidthDp - 8.dp).coerceAtLeast(16.dp),
-                                    (cellHeightDp - 26.dp).coerceAtLeast(16.dp)
-                                )
-                                LazyColumn(
-                                    state = listState,
-                                    userScrollEnabled = activeDrag == null,
-                                    modifier = Modifier.fillMaxSize(),
-                                    verticalArrangement = Arrangement.spacedBy(0.dp, listAlignment)
-                                ) {
-                                    items(normalApps.chunked(drawerCols)) { rowApps ->
-                                        AppGridRow(
-                                            apps = rowApps,
-                                            columns = drawerCols,
-                                            iconSize = effectiveIconSize,
-                                            rowHeight = cellHeightDp,
-                                            selectedPackages = selectedPackages,
-                                            isSelectionMode = isSelectionMode,
-                                            onTapApp = handleAppTap,
-                                            onSelectApp = handleSelectApp,
-                                            onDragStart = handleStartDrag,
-                                            onDragMove = { rootPos ->
-                                                activeDrag = activeDrag?.copy(pointerInRoot = rootPos)
-                                            },
-                                            onDragEnd = finishDrawerDrag
+                            Column(modifier = Modifier.weight(1f)) {
+                                if (activeDrawerFolders.isNotEmpty() && !selectedWorkTab) {
+                                    DrawerFolderStrip(
+                                        folders = activeDrawerFolders,
+                                        onOpenFolder = { openedDrawerFolderId = it.id },
+                                        onLongPressFolder = { folder ->
+                                            if (folder.id != "__work_profile_folder__") {
+                                                drawerFolderToRename = folder
+                                            }
+                                        }
+                                    )
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                }
+                                BoxWithConstraints(modifier = Modifier.weight(1f)) {
+                                    val cellWidthDp = maxWidth / drawerCols
+                                    val cellHeightDp = maxHeight / drawerRows
+                                    val effectiveIconSize = minOf(
+                                        uiState.drawerIconSizeDp.dp,
+                                        (cellWidthDp - 8.dp).coerceAtLeast(16.dp),
+                                        (cellHeightDp - 26.dp).coerceAtLeast(16.dp)
+                                    )
+                                    LazyColumn(
+                                        state = listState,
+                                        userScrollEnabled = activeDrag == null,
+                                        modifier = Modifier.fillMaxSize(),
+                                        verticalArrangement = Arrangement.spacedBy(
+                                            uiState.spacingConfig.drawer.itemRowSpacingDp.dp,
+                                            listAlignment
                                         )
+                                    ) {
+                                        items(normalApps.chunked(drawerCols)) { rowApps ->
+                                            AppGridRow(
+                                                apps = rowApps,
+                                                columns = drawerCols,
+                                                iconSize = effectiveIconSize,
+                                                rowHeight = cellHeightDp,
+                                                minimalMode = uiState.minimalMode,
+                                                colSpacingDp = uiState.spacingConfig.drawer.itemColSpacingDp.dp,
+                                                selectedPackages = selectedPackages,
+                                                isSelectionMode = isSelectionMode,
+                                                onTapApp = handleAppTap,
+                                                onSelectApp = handleSelectApp,
+                                                onDragStart = handleStartDrag,
+                                                onDragMove = { rootPos ->
+                                                    activeDrag = activeDrag?.copy(pointerInRoot = rootPos)
+                                                },
+                                                onDragEnd = finishDrawerDrag
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -1011,6 +1151,18 @@ fun AppDrawerScreen(
                                     .weight(1f)
                                     .fillMaxWidth()
                             ) {
+                                if (activeDrawerFolders.isNotEmpty() && !selectedWorkTab) {
+                                    DrawerFolderStrip(
+                                        folders = activeDrawerFolders,
+                                        onOpenFolder = { openedDrawerFolderId = it.id },
+                                        onLongPressFolder = { folder ->
+                                            if (folder.id != "__work_profile_folder__") {
+                                                drawerFolderToRename = folder
+                                            }
+                                        }
+                                    )
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                }
                                 BoxWithConstraints(
                                     modifier = Modifier
                                         .weight(1f)
@@ -1031,7 +1183,10 @@ fun AppDrawerScreen(
                                         val pageApps = pages.getOrElse(pageIdx) { emptyList() }
                                         Column(
                                             modifier = Modifier.fillMaxSize(),
-                                            verticalArrangement = Arrangement.spacedBy(0.dp, listAlignment)
+                                            verticalArrangement = Arrangement.spacedBy(
+                                                uiState.spacingConfig.drawer.itemRowSpacingDp.dp,
+                                                listAlignment
+                                            )
                                         ) {
                                             pageApps.chunked(drawerCols).forEach { rowApps ->
                                                 AppGridRow(
@@ -1039,6 +1194,8 @@ fun AppDrawerScreen(
                                                     columns = drawerCols,
                                                     iconSize = effectiveIconSize,
                                                     rowHeight = cellHeightDp,
+                                                    minimalMode = uiState.minimalMode,
+                                                    colSpacingDp = uiState.spacingConfig.drawer.itemColSpacingDp.dp,
                                                     selectedPackages = selectedPackages,
                                                     isSelectionMode = isSelectionMode,
                                                     onTapApp = handleAppTap,
@@ -1345,6 +1502,12 @@ fun AppDrawerScreen(
                 iconSize = uiState.drawerIconSizeDp.dp,
                 wallpaper = wallpaper,
                 wallpaperRevision = uiState.wallpaperRevision,
+                showHeaderIcon = uiState.drawerStyle != AppDrawerStyle.FOLDERS,
+                minimalMode = uiState.minimalMode,
+                transparencyPercent = uiState.drawerTransparencyPercent,
+                containerPaddingDp = uiState.spacingConfig.folder.containerPaddingDp.dp,
+                gridSpacingDp = uiState.spacingConfig.folder.internalGridSpacingDp.dp,
+                iconLabelGapDp = uiState.spacingConfig.folder.iconLabelGapDp.dp,
                 selectedPackages = selectedPackages,
                 isSelectionMode = isSelectionMode,
                 hiddenForDrag = isHidingOpenFolderForDrag,
@@ -1366,6 +1529,149 @@ fun AppDrawerScreen(
                     activeDrag = activeDrag?.copy(pointerInRoot = rootPos)
                 },
                 onDragEnd = finishDrawerDrag
+            )
+        } else if (openedDrawerFolder != null) {
+            val isWorkFolder = openedDrawerFolder.id == "__work_profile_folder__"
+            val folderApps = if (isWorkFolder) {
+                uiState.workProfileApps
+            } else {
+                val byPkg = uiState.visibleApps.associateBy { it.packageName }
+                openedDrawerFolder.packages.mapNotNull { byPkg[it] }
+            }
+            OpenedFolderOverlay(
+                category = AppCategory(id = openedDrawerFolder.id, name = openedDrawerFolder.name),
+                apps = folderApps,
+                columns = if (uiState.drawerIconSizeDp >= 72) 3 else 4,
+                iconSize = uiState.drawerIconSizeDp.dp,
+                wallpaper = wallpaper,
+                wallpaperRevision = uiState.wallpaperRevision,
+                showHeaderIcon = true,
+                minimalMode = uiState.minimalMode,
+                transparencyPercent = uiState.drawerTransparencyPercent,
+                containerPaddingDp = uiState.spacingConfig.folder.containerPaddingDp.dp,
+                gridSpacingDp = uiState.spacingConfig.folder.internalGridSpacingDp.dp,
+                iconLabelGapDp = uiState.spacingConfig.folder.iconLabelGapDp.dp,
+                selectedPackages = selectedPackages,
+                isSelectionMode = isSelectionMode,
+                hiddenForDrag = isHidingOpenFolderForDrag,
+                onCardBoundsChanged = { openFolderCardBounds = it },
+                onDismiss = { openedDrawerFolderId = null },
+                onAddAppsToFolder = {
+                    if (!isWorkFolder) drawerFolderToRename = openedDrawerFolder
+                },
+                onLongClickTitle = {
+                    if (!isWorkFolder) drawerFolderToRename = openedDrawerFolder
+                },
+                onTapApp = { app ->
+                    if (isSelectionMode) {
+                        handleAppTap(app)
+                    } else {
+                        openedDrawerFolderId = null
+                        onLaunchApp(app)
+                    }
+                },
+                onSelectApp = handleSelectApp,
+                onDragStart = handleStartDrag,
+                onDragMove = { rootPos ->
+                    activeDrag = activeDrag?.copy(pointerInRoot = rootPos)
+                },
+                onDragEnd = finishDrawerDrag
+            )
+        }
+
+        if (showCreateDrawerFolderDialog) {
+            var newFolderName by remember { mutableStateOf("") }
+            val chosen = remember { mutableStateOf(setOf<String>()) }
+            AlertDialog(
+                onDismissRequest = { showCreateDrawerFolderDialog = false },
+                containerColor = SurfaceDark,
+                title = { Text("Create Drawer Folder") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        OutlinedTextField(
+                            value = newFolderName,
+                            onValueChange = { newFolderName = it },
+                            singleLine = true,
+                            placeholder = { Text("Folder name") },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        LazyColumn(modifier = Modifier.height(220.dp)) {
+                            items(uiState.personalApps, key = { it.packageName }) { app ->
+                                val checked = app.packageName in chosen.value
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            chosen.value = if (checked) chosen.value - app.packageName else chosen.value + app.packageName
+                                        }
+                                        .padding(vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(text = app.label, modifier = Modifier.weight(1f), color = TextPrimary)
+                                    if (checked) {
+                                        Icon(Icons.Outlined.Check, contentDescription = null, tint = AccentWhite)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        if (newFolderName.isNotBlank()) {
+                            onCreateDrawerFolder(newFolderName, chosen.value)
+                            showCreateDrawerFolderDialog = false
+                        }
+                    }) {
+                        Text("Create", color = AccentWhite)
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showCreateDrawerFolderDialog = false }) {
+                        Text("Cancel", color = TextMuted)
+                    }
+                }
+            )
+        }
+
+        drawerFolderToRename?.let { folder ->
+            var renamed by remember(folder.id) { mutableStateOf(folder.name) }
+            AlertDialog(
+                onDismissRequest = { drawerFolderToRename = null },
+                containerColor = SurfaceDark,
+                title = { Text("Edit Drawer Folder") },
+                text = {
+                    OutlinedTextField(
+                        value = renamed,
+                        onValueChange = { renamed = it },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        if (renamed.isNotBlank()) {
+                            onRenameDrawerFolder(folder.id, renamed)
+                            drawerFolderToRename = null
+                        }
+                    }) {
+                        Text("Save", color = AccentWhite)
+                    }
+                },
+                dismissButton = {
+                    Row {
+                        TextButton(onClick = {
+                            onDeleteDrawerFolder(folder.id)
+                            openedDrawerFolderId = null
+                            drawerFolderToRename = null
+                        }) {
+                            Text("Delete", color = TextSecondary)
+                        }
+                        TextButton(onClick = { drawerFolderToRename = null }) {
+                            Text("Cancel", color = TextMuted)
+                        }
+                    }
+                }
             )
         }
 
@@ -1687,6 +1993,16 @@ fun AppDrawerScreen(
                 onUninstallApp = {
                     onUninstallApp(popupState.app.packageName)
                     appPopupMenu = null
+                },
+                clonedCount = uiState.clonedApps.size,
+                onCloneApp = {
+                    onCloneApp(popupState.app)
+                    appPopupMenu = null
+                },
+                onRemoveClone = {
+                    val cloneId = popupState.app.packageName.substringAfter("#clone_", "")
+                    if (cloneId.isNotEmpty()) onRemoveClonedApp(cloneId)
+                    appPopupMenu = null
                 }
             )
         }
@@ -1927,13 +2243,15 @@ fun AppDrawerScreen(
                     .padding(horizontal = 20.dp, vertical = 12.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = CategoryIcons.iconFor(folder),
-                        contentDescription = folder.name,
-                        tint = AccentWhite,
-                        modifier = Modifier.size(28.dp)
-                    )
-                    Spacer(modifier = Modifier.width(12.dp))
+                    if (uiState.drawerStyle != AppDrawerStyle.FOLDERS) {
+                        Icon(
+                            imageVector = CategoryIcons.iconFor(folder),
+                            contentDescription = folder.name,
+                            tint = AccentWhite,
+                            modifier = Modifier.size(28.dp)
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                    }
                     Column {
                         Text(text = folder.name, style = MaterialTheme.typography.titleMedium)
                         Text(
@@ -2404,6 +2722,12 @@ private fun OpenedFolderOverlay(
     iconSize: Dp,
     wallpaper: LauncherWallpaper,
     wallpaperRevision: Int,
+    showHeaderIcon: Boolean = true,
+    minimalMode: Boolean = false,
+    transparencyPercent: Int = 20,
+    containerPaddingDp: Dp = 20.dp,
+    gridSpacingDp: Dp = 8.dp,
+    iconLabelGapDp: Dp = 6.dp,
     selectedPackages: Set<String>,
     isSelectionMode: Boolean,
     hiddenForDrag: Boolean,
@@ -2419,10 +2743,11 @@ private fun OpenedFolderOverlay(
 ) {
     val haptic = LocalHapticFeedback.current
     val isDarkTheme = LocalLauncherIsDark.current
+    val overlayAlpha = ((100 - transparencyPercent.coerceIn(0, 100)) / 100f).coerceIn(0.18f, 0.94f)
     val backdropColor = when {
         hiddenForDrag -> Color.Transparent
-        isDarkTheme -> Color.Black.copy(alpha = 0.24f)
-        else -> Color(0xFFF5F5F7).copy(alpha = 0.42f)
+        isDarkTheme -> Color.Black.copy(alpha = overlayAlpha)
+        else -> Color(0xFFF5F5F7).copy(alpha = overlayAlpha)
     }
     Box(
         modifier = Modifier
@@ -2442,9 +2767,9 @@ private fun OpenedFolderOverlay(
                 }
             )
             .padding(
-                start = 20.dp,
-                end = 20.dp,
-                top = 20.dp,
+                start = containerPaddingDp,
+                end = containerPaddingDp,
+                top = containerPaddingDp,
                 bottom = if (isSelectionMode && !hiddenForDrag) 96.dp else 28.dp
             )
     ) {
@@ -2461,16 +2786,21 @@ private fun OpenedFolderOverlay(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.Center
                 ) {
-                    Icon(
-                        imageVector = CategoryIcons.iconFor(category),
-                        contentDescription = category.name,
-                        tint = AccentWhite,
-                        modifier = Modifier.size(26.dp)
-                    )
-                    Spacer(modifier = Modifier.width(10.dp))
+                    if (showHeaderIcon) {
+                        Icon(
+                            imageVector = CategoryIcons.iconFor(category),
+                            contentDescription = category.name,
+                            tint = AccentWhite,
+                            modifier = Modifier.size(26.dp)
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                    }
                     Text(
                         text = category.name,
-                        style = MaterialTheme.typography.headlineMedium,
+                        style = MaterialTheme.typography.headlineLarge.copy(
+                            fontSize = 26.sp,
+                            fontWeight = FontWeight.SemiBold
+                        ),
                         color = TextPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -2510,7 +2840,7 @@ private fun OpenedFolderOverlay(
                         items(apps.chunked(effectiveColumns)) { rowApps ->
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                horizontalArrangement = Arrangement.spacedBy(gridSpacingDp)
                             ) {
                                 for (i in 0 until effectiveColumns) {
                                     val app = rowApps.getOrNull(i)
@@ -2529,29 +2859,57 @@ private fun OpenedFolderOverlay(
                                             Column(
                                                 modifier = Modifier
                                                     .fillMaxWidth()
-                                                    .padding(vertical = 6.dp, horizontal = 4.dp),
+                                                    .padding(vertical = 6.dp, horizontal = 4.dp)
+                                                    .semantics { contentDescription = app.label },
                                                 horizontalAlignment = Alignment.CenterHorizontally
                                             ) {
-                                                Box {
-                                                    AppIconImage(
-                                                        drawable = app.icon,
-                                                        contentDescription = app.label,
-                                                        size = overlayIconSize,
-                                                        cacheKey = app.packageName
-                                                    )
-                                                    if (isSelected) {
-                                                        SelectionCheckBadge(modifier = Modifier.align(Alignment.TopEnd))
+                                                if (minimalMode) {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .height(48.dp),
+                                                        contentAlignment = Alignment.Center
+                                                    ) {
+                                                        Text(
+                                                            text = app.label,
+                                                            style = MaterialTheme.typography.bodyMedium.copy(
+                                                                fontSize = 14.sp,
+                                                                fontWeight = FontWeight.Medium
+                                                            ),
+                                                            color = TextPrimary,
+                                                            maxLines = 2,
+                                                            overflow = TextOverflow.Ellipsis,
+                                                            textAlign = TextAlign.Center
+                                                        )
+                                                        if (isSelected) {
+                                                            SelectionCheckBadge(modifier = Modifier.align(Alignment.TopEnd))
+                                                        }
                                                     }
+                                                } else {
+                                                    Box {
+                                                        AppIconImage(
+                                                            drawable = app.icon,
+                                                            contentDescription = app.label,
+                                                            size = overlayIconSize,
+                                                            cacheKey = app.packageName
+                                                        )
+                                                        if (isSelected) {
+                                                            SelectionCheckBadge(modifier = Modifier.align(Alignment.TopEnd))
+                                                        }
+                                                    }
+                                                    Spacer(modifier = Modifier.height(iconLabelGapDp))
+                                                    Text(
+                                                        text = app.label,
+                                                        style = MaterialTheme.typography.bodyMedium.copy(
+                                                            fontSize = 14.sp,
+                                                            fontWeight = FontWeight.Medium
+                                                        ),
+                                                        color = TextPrimary,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                        textAlign = TextAlign.Center
+                                                    )
                                                 }
-                                                Spacer(modifier = Modifier.height(6.dp))
-                                                Text(
-                                                    text = app.label,
-                                                    style = MaterialTheme.typography.labelMedium,
-                                                    color = TextPrimary,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                    textAlign = TextAlign.Center
-                                                )
                                             }
                                         }
                                     } else {
@@ -2583,7 +2941,10 @@ private fun AppPopupMenuOverlay(
     onMoveFolder: () -> Unit,
     onHideApp: () -> Unit,
     onOpenAppInfo: () -> Unit,
-    onUninstallApp: () -> Unit
+    onUninstallApp: () -> Unit,
+    clonedCount: Int = 0,
+    onCloneApp: () -> Unit = {},
+    onRemoveClone: () -> Unit = {}
 ) {
     val density = LocalDensity.current
     var measuredHeightPx by remember(popupState.app.packageName) { mutableStateOf(0f) }
@@ -2686,6 +3047,19 @@ private fun AppPopupMenuOverlay(
                         icon = Icons.Outlined.FolderOpen,
                         label = "Move to category",
                         onClick = onMoveFolder
+                    )
+                }
+                if (popupState.app.cloneIndex > 0) {
+                    PopupMenuRow(
+                        icon = Icons.Outlined.Close,
+                        label = "Remove clone",
+                        onClick = onRemoveClone
+                    )
+                } else if (!isSelf && !popupState.app.isWorkProfile && clonedCount < MAX_CLONES) {
+                    PopupMenuRow(
+                        icon = Icons.Outlined.Add,
+                        label = "Clone app ($clonedCount/$MAX_CLONES)",
+                        onClick = onCloneApp
                     )
                 }
                 if (!isSelf) {
@@ -3194,6 +3568,8 @@ private fun AppGridRow(
     columns: Int = 4,
     iconSize: Dp = 44.dp,
     rowHeight: Dp? = null,
+    minimalMode: Boolean = false,
+    colSpacingDp: Dp = 8.dp,
     selectedPackages: Set<String> = emptySet(),
     isSelectionMode: Boolean = false,
     onTapApp: (InstalledApp) -> Unit,
@@ -3206,7 +3582,7 @@ private fun AppGridRow(
         modifier = Modifier
             .fillMaxWidth()
             .then(if (rowHeight != null) Modifier.height(rowHeight) else Modifier),
-        horizontalArrangement = Arrangement.spacedBy(if (rowHeight != null) 0.dp else 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(if (rowHeight != null) 0.dp else colSpacingDp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         for (i in 0 until columns) {
@@ -3218,7 +3594,8 @@ private fun AppGridRow(
                     isSelectionMode = isSelectionMode,
                     modifier = Modifier
                         .weight(1f)
-                        .then(if (rowHeight != null) Modifier.fillMaxHeight() else Modifier),
+                        .then(if (rowHeight != null) Modifier.fillMaxHeight() else Modifier)
+                        .semantics { contentDescription = app.label },
                     onTapApp = onTapApp,
                     onSelectApp = onSelectApp,
                     onDragStart = onDragStart,
@@ -3240,26 +3617,48 @@ private fun AppGridRow(
                         verticalArrangement = Arrangement.Center,
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Box {
-                            AppIconImage(
-                                drawable = app.icon,
-                                contentDescription = app.label,
-                                size = iconSize,
-                                cacheKey = app.packageName
-                            )
-                            if (isSelected) {
-                                SelectionCheckBadge(modifier = Modifier.align(Alignment.TopEnd))
+                        if (minimalMode) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                                    .padding(horizontal = 4.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = app.label,
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                                    color = TextPrimary,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    textAlign = TextAlign.Center
+                                )
+                                if (isSelected) {
+                                    SelectionCheckBadge(modifier = Modifier.align(Alignment.TopEnd))
+                                }
                             }
+                        } else {
+                            Box {
+                                AppIconImage(
+                                    drawable = app.icon,
+                                    contentDescription = app.label,
+                                    size = iconSize,
+                                    cacheKey = app.packageName
+                                )
+                                if (isSelected) {
+                                    SelectionCheckBadge(modifier = Modifier.align(Alignment.TopEnd))
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(if (rowHeight != null && rowHeight < 64.dp) 2.dp else 6.dp))
+                            Text(
+                                text = app.label,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = TextPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                textAlign = TextAlign.Center
+                            )
                         }
-                        Spacer(modifier = Modifier.height(if (rowHeight != null && rowHeight < 64.dp) 2.dp else 6.dp))
-                        Text(
-                            text = app.label,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = TextPrimary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            textAlign = TextAlign.Center
-                        )
                     }
                 }
             } else {
@@ -3380,3 +3779,46 @@ private fun MoveCategoryDialog(
 }
 
 private const val UNCATEGORIZED_ID = "__uncategorized__"
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun DrawerFolderStrip(
+    folders: List<DrawerFolderItem>,
+    onOpenFolder: (DrawerFolderItem) -> Unit,
+    onLongPressFolder: (DrawerFolderItem) -> Unit
+) {
+    LazyRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        items(folders, key = { it.id }) { folder ->
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = SurfaceDark.copy(alpha = 0.85f),
+                border = BorderStroke(1.dp, HairlineBorder),
+                modifier = Modifier.combinedClickable(
+                    onClick = { onOpenFolder(folder) },
+                    onLongClick = { onLongPressFolder(folder) }
+                )
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.FolderOpen,
+                        contentDescription = folder.name,
+                        tint = AccentWhite,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "${folder.name} (${folder.packages.size})",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = TextPrimary
+                    )
+                }
+            }
+        }
+    }
+}

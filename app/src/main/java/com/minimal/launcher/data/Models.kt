@@ -20,7 +20,10 @@ data class InstalledApp(
     val label: String,
     val androidCategory: Int,
     val isSystemApp: Boolean,
-    val icon: Drawable? = null
+    val icon: Drawable? = null,
+    val userHandleSerial: Long? = null,
+    val isWorkProfile: Boolean = false,
+    val cloneIndex: Int = 0
 )
 
 /**
@@ -84,6 +87,8 @@ enum class GestureAction(val id: String, val label: String) {
     OPEN_NOTIFICATIONS("open_notifications", "Expand Notifications"),
     OPEN_SETTINGS("open_settings", "Open Settings"),
     EDIT_HOME("edit_home", "Edit Home Screen"),
+    TOGGLE_MINIMAL_MODE("toggle_minimal_mode", "Toggle Minimal Mode"),
+    LAUNCH_APP("launch_app", "Launch Selected App"),
     NONE("none", "None");
 
     companion object {
@@ -135,6 +140,70 @@ data class HomeAppPosition(
     val yFraction: Float
 )
 
+enum class HomeFolderStyle(val id: String, val title: String, val subtitle: String) {
+    TRADITIONAL("traditional", "Traditional Folder", "Compact 2x2 preview grid icon"),
+    LARGE("large", "Large Folder", "Expanded multi-icon container on Home");
+
+    companion object {
+        fun fromId(id: String?): HomeFolderStyle =
+            entries.firstOrNull { it.id == id } ?: TRADITIONAL
+    }
+}
+
+enum class WorkProfileDisplayMode(val id: String, val title: String, val subtitle: String) {
+    TAB("tab", "Dedicated Work Tab", "Show work profile apps in a separate tab"),
+    FOLDER("folder", "Work Folder", "Pin work profile apps in a Work folder");
+
+    companion object {
+        fun fromId(id: String?): WorkProfileDisplayMode =
+            entries.firstOrNull { it.id == id } ?: TAB
+    }
+}
+
+data class HomeSpacingConfig(
+    val horizontalMarginDp: Int = 16,
+    val verticalMarginDp: Int = 12,
+    val cellSpacingDp: Int = 6,
+    val dockTopMarginDp: Int = 12,
+    val dockBottomMarginDp: Int = 4,
+    val iconLabelGapDp: Int = 4
+)
+
+data class FolderSpacingConfig(
+    val internalGridSpacingDp: Int = 8,
+    val containerPaddingDp: Int = 16,
+    val iconLabelGapDp: Int = 6
+)
+
+data class DrawerSpacingConfig(
+    val horizontalMarginDp: Int = 16,
+    val verticalMarginDp: Int = 12,
+    val itemRowSpacingDp: Int = 10,
+    val itemColSpacingDp: Int = 8,
+    val topBarClearanceDp: Int = 8
+)
+
+data class LauncherSpacingConfig(
+    val home: HomeSpacingConfig = HomeSpacingConfig(),
+    val folder: FolderSpacingConfig = FolderSpacingConfig(),
+    val drawer: DrawerSpacingConfig = DrawerSpacingConfig()
+)
+
+data class DrawerFolderItem(
+    val id: String,
+    val name: String,
+    val packages: List<String> = emptyList()
+)
+
+data class ClonedAppEntry(
+    val id: String,
+    val packageName: String,
+    val label: String,
+    val profileIndex: Int
+)
+
+const val MAX_CLONES = 5
+
 /**
  * A folder placed on a specific Home screen page.
  */
@@ -144,7 +213,8 @@ data class HomeFolderItem(
     val pageIndex: Int,
     val packages: List<String>,
     val xFraction: Float = 0.5f,
-    val yFraction: Float = 0.5f
+    val yFraction: Float = 0.5f,
+    val style: HomeFolderStyle = HomeFolderStyle.TRADITIONAL
 )
 
 /**
@@ -156,7 +226,9 @@ data class HomeWidgetItem(
     val col: Int = 0,
     val row: Int = 0,
     val colSpan: Int = 4,
-    val rowSpan: Int = 2
+    val rowSpan: Int = 2,
+    val isPlaceholder: Boolean = false,
+    val placeholderLabel: String = ""
 )
 
 /**
@@ -190,6 +262,9 @@ data class LauncherStateData(
     val doubleTapAction: GestureAction = GestureAction.OPEN_SEARCH,
     val pinchInAction: GestureAction = GestureAction.EDIT_HOME,
     val pinchOutAction: GestureAction = GestureAction.EDIT_HOME,
+    val twoFingerSwipeUpAction: GestureAction = GestureAction.OPEN_SETTINGS,
+    val twoFingerSwipeDownAction: GestureAction = GestureAction.TOGGLE_MINIMAL_MODE,
+    val gestureAppTargets: Map<String, String> = emptyMap(),
     val homePageCount: Int = 1,
     val homeAppPages: Map<String, Int> = emptyMap(),
     val homeWidgets: List<HomeWidgetItem> = emptyList(),
@@ -207,5 +282,12 @@ data class LauncherStateData(
     val dockGridCols: Int = 5,
     val dockGridRows: Int = 1,
     val drawerStyle: AppDrawerStyle = AppDrawerStyle.VERTICAL_GRID,
-    val useDrawerFolders: Boolean = false
+    val useDrawerFolders: Boolean = false,
+    val minimalMode: Boolean = false,
+    val enableBlurBehindOverlays: Boolean = true,
+    val workProfileMode: WorkProfileDisplayMode = WorkProfileDisplayMode.TAB,
+    val spacingConfig: LauncherSpacingConfig = LauncherSpacingConfig(),
+    val drawerFolders: List<DrawerFolderItem> = emptyList(),
+    val clonedApps: List<ClonedAppEntry> = emptyList(),
+    val lastSeenChangelogVersionCode: Int = 0
 )

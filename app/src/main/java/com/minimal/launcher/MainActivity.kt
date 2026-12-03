@@ -22,10 +22,19 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -38,6 +47,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.unit.dp
+import com.minimal.launcher.data.AppDrawerStyle
+import com.minimal.launcher.data.ChangelogCatalog
 import com.minimal.launcher.data.GestureAction
 import com.minimal.launcher.data.InstalledApp
 import com.minimal.launcher.ui.AppDrawerScreen
@@ -71,6 +83,7 @@ class MainActivity : ComponentActivity() {
     private var pendingWidgetId: Int = AppWidgetManager.INVALID_APPWIDGET_ID
     private var pendingWidgetPage: Int = 0
     private var pendingWidgetInfo: AppWidgetProviderInfo? = null
+    private var pendingPlaceholderWidgetId: Int? = null
 
     private val bindWidgetLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -326,10 +339,6 @@ class MainActivity : ComponentActivity() {
                                     onOpenHomeSettings = openHomeSettings,
                                     onSelectWallpaper = viewModel::setWallpaperId,
                                     onPickCustomWallpaperImage = { customWallpaperPicker.launch("image/*") },
-                                    onCustomWallpaperGenerated = {
-                                        viewModel.setWallpaperId(LauncherWallpaper.CUSTOM_IMAGE.id)
-                                        viewModel.bumpWallpaperRevision()
-                                    },
                                     onOpenSystemWallpaperPicker = {
                                         startActivity(WallpaperStorage.createSystemWallpaperPickerIntent())
                                     },
@@ -349,15 +358,27 @@ class MainActivity : ComponentActivity() {
                                     onRemoveAppFromHomeFolder = viewModel::removeAppFromHomeFolder,
                                     onMoveHomeFolderPosition = viewModel::moveHomeFolderPosition,
                                     onRenameHomeFolder = viewModel::renameHomeFolder,
+                                    onSetHomeFolderStyle = viewModel::setHomeFolderStyle,
                                     onDeleteHomeFolder = viewModel::deleteHomeFolder,
                                     onToggleDockApp = viewModel::toggleDockApp,
                                     onAddAppsToDock = viewModel::addAppsToDock,
+                                    onInsertAppsToDock = viewModel::insertAppsToDock,
                                     onRemoveDockApp = viewModel::removeDockApp,
                                     onMoveDockApp = viewModel::moveDockApp,
                                     onToggleShowDock = viewModel::setShowDock,
+                                    onToggleMinimalMode = viewModel::setMinimalMode,
+                                    onCycleDrawerStyle = {
+                                        val entries = AppDrawerStyle.entries
+                                        val next = entries[(entries.indexOf(uiState.drawerStyle) + 1) % entries.size]
+                                        viewModel.setDrawerStyle(next)
+                                    },
                                     onMoveWidgetToPage = viewModel::moveHomeWidgetToPage,
                                     onMoveHomeWidgetGrid = viewModel::moveHomeWidgetGrid,
                                     onAddWidgetForPage = { page -> widgetPickerTargetPage = page },
+                                    onBindWidgetPlaceholder = { placeholder ->
+                                        pendingPlaceholderWidgetId = placeholder.appWidgetId
+                                        widgetPickerTargetPage = placeholder.pageIndex
+                                    },
                                     onRemoveWidget = { id ->
                                         appWidgetHost.deleteAppWidgetId(id)
                                         viewModel.removeHomeWidget(id)
@@ -378,6 +399,12 @@ class MainActivity : ComponentActivity() {
                                             GestureAction.OPEN_NOTIFICATIONS -> expandNotificationsPanel()
                                             GestureAction.OPEN_SETTINGS -> openSettings()
                                             GestureAction.EDIT_HOME -> homeEditTrigger += 1
+                                            GestureAction.TOGGLE_MINIMAL_MODE -> viewModel.setMinimalMode(!uiState.minimalMode)
+                                            GestureAction.LAUNCH_APP -> {
+                                                val targetPkg = uiState.gestureAppTargets.values.firstOrNull()
+                                                val targetApp = uiState.visibleApps.firstOrNull { it.packageName == targetPkg }
+                                                if (targetApp != null) handleAppLaunch(targetApp)
+                                            }
                                             GestureAction.NONE -> Unit
                                         }
                                     }
@@ -420,17 +447,59 @@ class MainActivity : ComponentActivity() {
                                     },
                                     onHideApp = viewModel::hideApp,
                                     onOpenAppInfo = viewModel::openAppInfo,
-                                    onUninstallApp = viewModel::requestUninstall
+                                    onUninstallApp = viewModel::requestUninstall,
+                                    onCycleDrawerStyle = {
+                                        val entries = AppDrawerStyle.entries
+                                        val next = entries[(entries.indexOf(uiState.drawerStyle) + 1) % entries.size]
+                                        viewModel.setDrawerStyle(next)
+                                    },
+                                    onToggleMinimalMode = viewModel::setMinimalMode,
+                                    onCreateDrawerFolder = viewModel::createDrawerFolder,
+                                    onRenameDrawerFolder = viewModel::renameDrawerFolder,
+                                    onDeleteDrawerFolder = viewModel::deleteDrawerFolder,
+                                    onAddAppsToDrawerFolder = viewModel::addAppsToDrawerFolder,
+                                    onRemoveAppFromDrawerFolder = viewModel::removeAppFromDrawerFolder,
+                                    onCloneApp = viewModel::cloneApp,
+                                    onRemoveClonedApp = viewModel::removeClonedApp
                                 )
                             }
                         }
 
                         widgetPickerTargetPage?.let { targetPage ->
                             WidgetPickerDialog(
-                                onDismiss = { widgetPickerTargetPage = null },
+                                onDismiss = {
+                                    widgetPickerTargetPage = null
+                                    pendingPlaceholderWidgetId = null
+                                },
                                 onSelectProvider = { info ->
                                     widgetPickerTargetPage = null
                                     startAddWidgetFlow(info, targetPage)
+                                }
+                            )
+                        }
+
+                        if (uiState.setupCompleted && uiState.lastSeenChangelogVersionCode < uiState.currentVersionCode) {
+                            val latest = ChangelogCatalog.latest()
+                            AlertDialog(
+                                onDismissRequest = { viewModel.markChangelogSeen(uiState.currentVersionCode) },
+                                title = { Text("What's New in v${uiState.currentVersionName}") },
+                                text = {
+                                    LazyColumn(
+                                        modifier = Modifier.heightIn(max = 300.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        items(latest.highlights) { bullet ->
+                                            Text(
+                                                text = "• $bullet",
+                                                style = MaterialTheme.typography.bodyMedium
+                                            )
+                                        }
+                                    }
+                                },
+                                confirmButton = {
+                                    TextButton(onClick = { viewModel.markChangelogSeen(uiState.currentVersionCode) }) {
+                                        Text("Got it")
+                                    }
                                 }
                             )
                         }
@@ -504,8 +573,14 @@ class MainActivity : ComponentActivity() {
             } catch (_: Exception) {
             }
         }
-        val (colSpan, rowSpan) = inferWidgetGridSpan(info)
-        viewModel.addHomeWidget(widgetId, pageIndex, colSpan, rowSpan)
+        val placeholderId = pendingPlaceholderWidgetId
+        if (placeholderId != null) {
+            viewModel.replaceWidgetPlaceholder(placeholderId, widgetId)
+            pendingPlaceholderWidgetId = null
+        } else {
+            val (colSpan, rowSpan) = inferWidgetGridSpan(info)
+            viewModel.addHomeWidget(widgetId, pageIndex, colSpan, rowSpan)
+        }
         pendingWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID
         pendingWidgetInfo = null
     }

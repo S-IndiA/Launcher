@@ -2,26 +2,38 @@ package com.minimal.launcher.ui
 
 import android.app.Application
 import android.content.Intent
+import android.net.Uri
 import com.minimal.launcher.data.AppCategorizer
 import com.minimal.launcher.data.AppCategory
 import com.minimal.launcher.data.AppDrawerStyle
 import com.minimal.launcher.data.AppRepository
 import com.minimal.launcher.data.AppUpdater
+import com.minimal.launcher.data.ClonedAppEntry
 import com.minimal.launcher.data.DefaultCategories
 import com.minimal.launcher.data.DrawerBackgroundMode
+import com.minimal.launcher.data.DrawerFolderItem
+import com.minimal.launcher.data.DrawerSpacingConfig
 import com.minimal.launcher.data.FolderSortMode
+import com.minimal.launcher.data.FolderSpacingConfig
 import com.minimal.launcher.data.GestureAction
 import com.minimal.launcher.data.HomeAppPosition
 import com.minimal.launcher.data.HomeFolderItem
+import com.minimal.launcher.data.HomeFolderStyle
+import com.minimal.launcher.data.HomeSpacingConfig
 import com.minimal.launcher.data.HomeWidgetItem
 import com.minimal.launcher.data.IconPackManager
 import com.minimal.launcher.data.IconPackMode
 import com.minimal.launcher.data.InstalledApp
+import com.minimal.launcher.data.LauncherBackupManager
+import com.minimal.launcher.data.LauncherHandoverImporter
+import com.minimal.launcher.data.LauncherSpacingConfig
 import com.minimal.launcher.data.LauncherStateData
 import com.minimal.launcher.data.LauncherStorage
 import com.minimal.launcher.data.LauncherThemeMode
+import com.minimal.launcher.data.MAX_CLONES
 import com.minimal.launcher.data.ThirdPartyIconPack
 import com.minimal.launcher.data.UpdateCheckResult
+import com.minimal.launcher.data.WorkProfileDisplayMode
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -84,6 +96,9 @@ data class LauncherUiState(
     val doubleTapAction: GestureAction = GestureAction.OPEN_SEARCH,
     val pinchInAction: GestureAction = GestureAction.EDIT_HOME,
     val pinchOutAction: GestureAction = GestureAction.EDIT_HOME,
+    val twoFingerSwipeUpAction: GestureAction = GestureAction.OPEN_SETTINGS,
+    val twoFingerSwipeDownAction: GestureAction = GestureAction.TOGGLE_MINIMAL_MODE,
+    val gestureAppTargets: Map<String, String> = emptyMap(),
     val homePageCount: Int = 1,
     val homeAppPages: Map<String, Int> = emptyMap(),
     val homeWidgets: List<HomeWidgetItem> = emptyList(),
@@ -102,14 +117,41 @@ data class LauncherUiState(
     val dockGridRows: Int = 1,
     val drawerStyle: AppDrawerStyle = AppDrawerStyle.VERTICAL_GRID,
     val useDrawerFolders: Boolean = false,
-    val currentVersionName: String = "0.0.42-beta",
+    val minimalMode: Boolean = false,
+    val enableBlurBehindOverlays: Boolean = true,
+    val workProfileMode: WorkProfileDisplayMode = WorkProfileDisplayMode.TAB,
+    val spacingConfig: LauncherSpacingConfig = LauncherSpacingConfig(),
+    val drawerFolders: List<DrawerFolderItem> = emptyList(),
+    val clonedApps: List<ClonedAppEntry> = emptyList(),
+    val lastSeenChangelogVersionCode: Int = 0,
+    val currentVersionCode: Int = 43,
+    val currentVersionName: String = "0.0.43-beta",
     val updateStatus: UpdateUiStatus = UpdateUiStatus.Idle,
     val isDefaultLauncher: Boolean = false,
     val searchQuery: String = "",
     val expandedCategoryId: String? = null
 ) {
     val visibleApps: List<InstalledApp>
-        get() = installedApps.filter { it.packageName !in hiddenPackages }
+        get() {
+            val baseVisible = installedApps.filter { it.packageName !in hiddenPackages }
+            if (clonedApps.isEmpty()) return baseVisible
+            val byPkg = baseVisible.associateBy { it.packageName }
+            val cloneInstances = clonedApps.take(MAX_CLONES).mapNotNull { clone ->
+                val source = byPkg[clone.packageName] ?: return@mapNotNull null
+                source.copy(
+                    packageName = "${clone.packageName}#clone_${clone.id}",
+                    label = clone.label,
+                    cloneIndex = clone.profileIndex
+                )
+            }
+            return (baseVisible + cloneInstances).sortedBy { it.label.lowercase() }
+        }
+
+    val personalApps: List<InstalledApp>
+        get() = visibleApps.filter { !it.isWorkProfile }
+
+    val workProfileApps: List<InstalledApp>
+        get() = visibleApps.filter { it.isWorkProfile }
 
     val uncategorizedApps: List<InstalledApp>
         get() {
@@ -346,6 +388,9 @@ class LauncherController private constructor(private val appContext: Application
                     doubleTapAction = saved.doubleTapAction,
                     pinchInAction = saved.pinchInAction,
                     pinchOutAction = saved.pinchOutAction,
+                    twoFingerSwipeUpAction = saved.twoFingerSwipeUpAction,
+                    twoFingerSwipeDownAction = saved.twoFingerSwipeDownAction,
+                    gestureAppTargets = saved.gestureAppTargets,
                     homePageCount = saved.homePageCount,
                     homeAppPages = saved.homeAppPages,
                     homeWidgets = saved.homeWidgets,
@@ -364,6 +409,13 @@ class LauncherController private constructor(private val appContext: Application
                     dockGridRows = saved.dockGridRows,
                     drawerStyle = saved.drawerStyle,
                     useDrawerFolders = saved.useDrawerFolders,
+                    minimalMode = saved.minimalMode,
+                    enableBlurBehindOverlays = saved.enableBlurBehindOverlays,
+                    workProfileMode = saved.workProfileMode,
+                    spacingConfig = saved.spacingConfig,
+                    drawerFolders = saved.drawerFolders,
+                    clonedApps = saved.clonedApps,
+                    lastSeenChangelogVersionCode = saved.lastSeenChangelogVersionCode,
                     currentVersionName = updater.currentVersionName(),
                     isDefaultLauncher = isDefault
                 )
@@ -698,12 +750,24 @@ class LauncherController private constructor(private val appContext: Application
     }
 
     fun setDrawerTransparencyPercent(percent: Int) {
-        _uiState.update { it.copy(drawerTransparencyPercent = percent.coerceIn(0, 100)) }
+        val clamped = percent.coerceIn(0, 100)
+        _uiState.update {
+            it.copy(
+                drawerTransparencyPercent = clamped,
+                folderTransparencyPercent = clamped
+            )
+        }
         persistCurrentState()
     }
 
     fun setFolderTransparencyPercent(percent: Int) {
-        _uiState.update { it.copy(folderTransparencyPercent = percent.coerceIn(0, 100)) }
+        val clamped = percent.coerceIn(0, 100)
+        _uiState.update {
+            it.copy(
+                drawerTransparencyPercent = clamped,
+                folderTransparencyPercent = clamped
+            )
+        }
         persistCurrentState()
     }
 
@@ -909,6 +973,28 @@ class LauncherController private constructor(private val appContext: Application
         persistCurrentState()
     }
 
+    fun insertAppsToDock(packages: Collection<String>, targetIndex: Int) {
+        if (packages.isEmpty()) return
+        _uiState.update { state ->
+            val maxAllowed = state.maxDockApps
+            val current = state.dockPackages.take(maxAllowed).toMutableList()
+            var insertAt = targetIndex.coerceIn(0, current.size)
+            for (pkg in packages) {
+                val existingIdx = current.indexOf(pkg)
+                if (existingIdx >= 0) {
+                    if (existingIdx < insertAt) insertAt = (insertAt - 1).coerceAtLeast(0)
+                    current.removeAt(existingIdx)
+                }
+                if (current.size < maxAllowed) {
+                    current.add(insertAt.coerceIn(0, current.size), pkg)
+                    insertAt++
+                }
+            }
+            state.copy(dockPackages = current)
+        }
+        persistCurrentState()
+    }
+
     fun removeDockApp(packageName: String) {
         _uiState.update { state ->
             state.copy(dockPackages = state.dockPackages - packageName)
@@ -1021,7 +1107,8 @@ class LauncherController private constructor(private val appContext: Application
         pageIndex: Int,
         packageNames: Set<String>,
         xFraction: Float,
-        yFraction: Float
+        yFraction: Float,
+        style: HomeFolderStyle = HomeFolderStyle.TRADITIONAL
     ) {
         val cleanName = name.trim()
         if (cleanName.isEmpty() || packageNames.isEmpty()) return
@@ -1031,7 +1118,8 @@ class LauncherController private constructor(private val appContext: Application
             pageIndex = pageIndex.coerceAtLeast(0),
             packages = packageNames.toList(),
             xFraction = xFraction.coerceIn(0f, 1f),
-            yFraction = yFraction.coerceIn(0f, 1f)
+            yFraction = yFraction.coerceIn(0f, 1f),
+            style = style
         )
         _uiState.update { state ->
             val cleanedExisting = state.homeFolders.mapNotNull { existing ->
@@ -1296,8 +1384,337 @@ class LauncherController private constructor(private val appContext: Application
                 "double_tap" -> state.copy(doubleTapAction = action)
                 "pinch_in" -> state.copy(pinchInAction = action)
                 "pinch_out" -> state.copy(pinchOutAction = action)
+                "two_finger_swipe_up" -> state.copy(twoFingerSwipeUpAction = action)
+                "two_finger_swipe_down" -> state.copy(twoFingerSwipeDownAction = action)
                 else -> state
             }
+        }
+        persistCurrentState()
+    }
+
+    fun setGestureAppTarget(slot: String, packageName: String?) {
+        _uiState.update { state ->
+            val updated = state.gestureAppTargets.toMutableMap()
+            if (packageName.isNullOrBlank()) {
+                updated.remove(slot)
+            } else {
+                updated[slot] = packageName
+            }
+            state.copy(gestureAppTargets = updated)
+        }
+        persistCurrentState()
+    }
+
+    fun setMinimalMode(enabled: Boolean) {
+        _uiState.update { it.copy(minimalMode = enabled) }
+        persistCurrentState()
+    }
+
+    fun setEnableBlurBehindOverlays(enabled: Boolean) {
+        _uiState.update { it.copy(enableBlurBehindOverlays = enabled) }
+        persistCurrentState()
+    }
+
+    fun setWorkProfileMode(mode: WorkProfileDisplayMode) {
+        _uiState.update { it.copy(workProfileMode = mode) }
+        persistCurrentState()
+    }
+
+    fun updateHomeSpacing(transform: (HomeSpacingConfig) -> HomeSpacingConfig) {
+        _uiState.update { state ->
+            state.copy(spacingConfig = state.spacingConfig.copy(home = transform(state.spacingConfig.home)))
+        }
+        persistCurrentState()
+    }
+
+    fun resetHomeSpacing() {
+        _uiState.update { state ->
+            state.copy(spacingConfig = state.spacingConfig.copy(home = HomeSpacingConfig()))
+        }
+        persistCurrentState()
+    }
+
+    fun updateFolderSpacing(transform: (FolderSpacingConfig) -> FolderSpacingConfig) {
+        _uiState.update { state ->
+            state.copy(spacingConfig = state.spacingConfig.copy(folder = transform(state.spacingConfig.folder)))
+        }
+        persistCurrentState()
+    }
+
+    fun resetFolderSpacing() {
+        _uiState.update { state ->
+            state.copy(spacingConfig = state.spacingConfig.copy(folder = FolderSpacingConfig()))
+        }
+        persistCurrentState()
+    }
+
+    fun updateDrawerSpacing(transform: (DrawerSpacingConfig) -> DrawerSpacingConfig) {
+        _uiState.update { state ->
+            state.copy(spacingConfig = state.spacingConfig.copy(drawer = transform(state.spacingConfig.drawer)))
+        }
+        persistCurrentState()
+    }
+
+    fun resetDrawerSpacing() {
+        _uiState.update { state ->
+            state.copy(spacingConfig = state.spacingConfig.copy(drawer = DrawerSpacingConfig()))
+        }
+        persistCurrentState()
+    }
+
+    fun setHomeFolderStyle(folderId: String, style: HomeFolderStyle) {
+        _uiState.update { state ->
+            state.copy(
+                homeFolders = state.homeFolders.map {
+                    if (it.id == folderId) it.copy(style = style) else it
+                }
+            )
+        }
+        persistCurrentState()
+    }
+
+    fun createDrawerFolder(name: String, packages: Set<String> = emptySet()) {
+        val clean = name.trim()
+        if (clean.isEmpty()) return
+        val folder = DrawerFolderItem(
+            id = "df_${UUID.randomUUID().toString().take(8)}",
+            name = clean,
+            packages = packages.toList()
+        )
+        _uiState.update { state ->
+            state.copy(drawerFolders = state.drawerFolders + folder)
+        }
+        persistCurrentState()
+    }
+
+    fun renameDrawerFolder(folderId: String, newName: String) {
+        val clean = newName.trim()
+        if (clean.isEmpty()) return
+        _uiState.update { state ->
+            state.copy(
+                drawerFolders = state.drawerFolders.map {
+                    if (it.id == folderId) it.copy(name = clean) else it
+                }
+            )
+        }
+        persistCurrentState()
+    }
+
+    fun deleteDrawerFolder(folderId: String) {
+        _uiState.update { state ->
+            state.copy(drawerFolders = state.drawerFolders.filterNot { it.id == folderId })
+        }
+        persistCurrentState()
+    }
+
+    fun addAppsToDrawerFolder(folderId: String, packages: Set<String>) {
+        if (packages.isEmpty()) return
+        _uiState.update { state ->
+            state.copy(
+                drawerFolders = state.drawerFolders.map { folder ->
+                    if (folder.id == folderId) {
+                        folder.copy(packages = (folder.packages + packages).distinct())
+                    } else {
+                        folder
+                    }
+                }
+            )
+        }
+        persistCurrentState()
+    }
+
+    fun removeAppFromDrawerFolder(folderId: String, packageName: String) {
+        _uiState.update { state ->
+            state.copy(
+                drawerFolders = state.drawerFolders.map { folder ->
+                    if (folder.id == folderId) {
+                        folder.copy(packages = folder.packages.filterNot { it == packageName })
+                    } else {
+                        folder
+                    }
+                }
+            )
+        }
+        persistCurrentState()
+    }
+
+    fun cloneApp(app: InstalledApp): Boolean {
+        val current = _uiState.value.clonedApps
+        if (current.size >= MAX_CLONES) return false
+        val basePackage = app.packageName.substringBefore("#")
+        val nextIndex = (current.count { it.packageName == basePackage } + 2).coerceAtLeast(2)
+        val entry = ClonedAppEntry(
+            id = UUID.randomUUID().toString().take(8),
+            packageName = basePackage,
+            label = "${app.label} ($nextIndex)",
+            profileIndex = nextIndex
+        )
+        _uiState.update { state ->
+            if (state.clonedApps.size >= MAX_CLONES) state
+            else state.copy(clonedApps = (state.clonedApps + entry).take(MAX_CLONES))
+        }
+        persistCurrentState()
+        return true
+    }
+
+    fun removeClonedApp(cloneId: String) {
+        _uiState.update { state ->
+            val targetPkgSuffix = "#clone_$cloneId"
+            state.copy(
+                clonedApps = state.clonedApps.filterNot { it.id == cloneId },
+                pinnedPackages = state.pinnedPackages.filterNot { it.endsWith(targetPkgSuffix) },
+                dockPackages = state.dockPackages.filterNot { it.endsWith(targetPkgSuffix) }
+            )
+        }
+        persistCurrentState()
+    }
+
+    fun markChangelogSeen(versionCode: Int) {
+        _uiState.update { it.copy(lastSeenChangelogVersionCode = versionCode) }
+        persistCurrentState()
+    }
+
+    fun replaceWidgetPlaceholder(placeholderId: Int, realAppWidgetId: Int) {
+        _uiState.update { state ->
+            state.copy(
+                homeWidgets = state.homeWidgets.map { widget ->
+                    if (widget.appWidgetId == placeholderId) {
+                        widget.copy(
+                            appWidgetId = realAppWidgetId,
+                            isPlaceholder = false,
+                            placeholderLabel = ""
+                        )
+                    } else {
+                        widget
+                    }
+                }
+            )
+        }
+        persistCurrentState()
+    }
+
+    fun exportBackupToUri(uri: Uri, asZip: Boolean, versionCode: Int, onResult: (Result<Unit>) -> Unit) {
+        val data = buildStateData(_uiState.value)
+        controllerScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    LauncherBackupManager.writeBackupToUri(appContext, uri, data, versionCode, asZip)
+                }
+            }
+            onResult(result)
+        }
+    }
+
+    fun importBackupFromUri(uri: Uri, onResult: (Result<Int>) -> Unit) {
+        controllerScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    LauncherBackupManager.readBackupFromUri(appContext, uri)
+                }
+            }
+            result.onSuccess { imported ->
+                val data = imported.stateData
+                withContext(Dispatchers.IO) { storage.save(data) }
+                _uiState.update { current ->
+                    current.copy(
+                        setupCompleted = data.setupCompleted,
+                        categories = data.categories,
+                        assignments = data.assignments,
+                        pinnedPackages = data.pinnedPackages,
+                        dockPackages = data.dockPackages,
+                        hiddenPackages = data.hiddenPackages,
+                        bottomAlignedApps = data.bottomAlignedApps,
+                        drawerTransparencyPercent = data.drawerTransparencyPercent,
+                        folderTransparencyPercent = data.drawerTransparencyPercent,
+                        folderSortMode = data.folderSortMode,
+                        themeMode = data.themeMode,
+                        drawerBackgroundMode = data.drawerBackgroundMode,
+                        iconPackMode = data.iconPackMode,
+                        iconPackTonePercent = data.iconPackTonePercent,
+                        iconPackUseMaterialYou = data.iconPackUseMaterialYou,
+                        thirdPartyIconPackPackage = data.thirdPartyIconPackPackage,
+                        dockIconSizeDp = data.dockIconSizeDp,
+                        homeIconSizeDp = data.homeIconSizeDp,
+                        drawerIconSizeDp = data.drawerIconSizeDp,
+                        showDock = data.showDock,
+                        wallpaperId = data.wallpaperId,
+                        swipeUpAction = data.swipeUpAction,
+                        swipeDownAction = data.swipeDownAction,
+                        doubleTapAction = data.doubleTapAction,
+                        pinchInAction = data.pinchInAction,
+                        pinchOutAction = data.pinchOutAction,
+                        twoFingerSwipeUpAction = data.twoFingerSwipeUpAction,
+                        twoFingerSwipeDownAction = data.twoFingerSwipeDownAction,
+                        gestureAppTargets = data.gestureAppTargets,
+                        homePageCount = data.homePageCount,
+                        homeAppPages = data.homeAppPages,
+                        homeWidgets = data.homeWidgets,
+                        showHomeApps = data.showHomeApps,
+                        useHomeSubgrid = data.useHomeSubgrid,
+                        allowHomeOverlap = data.allowHomeOverlap,
+                        autoAddNewAppsToHome = data.autoAddNewAppsToHome,
+                        homeFreeMode = data.homeFreeMode,
+                        homeAppPositions = data.homeAppPositions,
+                        homeFolders = data.homeFolders,
+                        homeGridCols = data.homeGridCols,
+                        homeGridRows = data.homeGridRows,
+                        drawerGridCols = data.drawerGridCols,
+                        drawerGridRows = data.drawerGridRows,
+                        dockGridCols = data.dockGridCols,
+                        dockGridRows = data.dockGridRows,
+                        drawerStyle = data.drawerStyle,
+                        useDrawerFolders = data.useDrawerFolders,
+                        minimalMode = data.minimalMode,
+                        enableBlurBehindOverlays = data.enableBlurBehindOverlays,
+                        workProfileMode = data.workProfileMode,
+                        spacingConfig = data.spacingConfig,
+                        drawerFolders = data.drawerFolders,
+                        clonedApps = data.clonedApps,
+                        lastSeenChangelogVersionCode = data.lastSeenChangelogVersionCode
+                    )
+                }
+                onResult(Result.success(imported.schemaVersion))
+            }.onFailure { err ->
+                onResult(Result.failure(err))
+            }
+        }
+    }
+
+    fun previewHandoverFromUri(uri: Uri, onResult: (Result<LauncherHandoverImporter.ImportedLayoutPreview>) -> Unit) {
+        val installed = _uiState.value.installedApps.map { it.packageName.substringBefore("#") }.toSet()
+        controllerScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    LauncherHandoverImporter.parseFromUri(appContext, uri, installed)
+                }
+            }
+            onResult(result)
+        }
+    }
+
+    fun applyHandoverPreview(preview: LauncherHandoverImporter.ImportedLayoutPreview) {
+        _uiState.update { state ->
+            val cols = preview.gridCols.coerceIn(MIN_HOME_GRID_COLS, MAX_HOME_GRID_COLS)
+            val rows = preview.gridRows.coerceIn(MIN_HOME_GRID_ROWS, MAX_HOME_GRID_ROWS)
+            val pinned = preview.homeApps.map { it.packageName }.distinct()
+            val pages = preview.homeApps.associate { it.packageName to it.pageIndex }
+            val positions = preview.homeApps.associate { item ->
+                val x = (item.col.toFloat() / (cols - 1).coerceAtLeast(1)).coerceIn(0f, 1f)
+                val y = (item.row.toFloat() / (rows - 1).coerceAtLeast(1)).coerceIn(0f, 1f)
+                item.packageName to HomeAppPosition(xFraction = x, yFraction = y)
+            }
+            state.copy(
+                setupCompleted = true,
+                homePageCount = preview.pageCount.coerceAtLeast(1),
+                homeGridCols = cols,
+                homeGridRows = rows,
+                pinnedPackages = pinned,
+                homeAppPages = pages,
+                homeAppPositions = positions,
+                dockPackages = preview.dockPackages.take(state.maxDockApps),
+                homeFolders = preview.folders,
+                homeWidgets = preview.widgetPlaceholders
+            )
         }
         persistCurrentState()
     }
@@ -1412,55 +1829,66 @@ class LauncherController private constructor(private val appContext: Application
 
     fun createSetDefaultLauncherIntent(): Intent = repository.createSetDefaultLauncherIntent()
 
+    private fun buildStateData(s: LauncherUiState): LauncherStateData = LauncherStateData(
+        setupCompleted = s.setupCompleted,
+        categories = s.categories,
+        assignments = s.assignments,
+        pinnedPackages = s.pinnedPackages,
+        dockPackages = s.dockPackages,
+        hiddenPackages = s.hiddenPackages,
+        bottomAlignedApps = s.bottomAlignedApps,
+        folderMatrixSize = s.folderMatrixSize,
+        drawerTransparencyPercent = s.drawerTransparencyPercent,
+        folderTransparencyPercent = s.drawerTransparencyPercent,
+        folderSortMode = s.folderSortMode,
+        themeMode = s.themeMode,
+        drawerBackgroundMode = s.drawerBackgroundMode,
+        iconPackMode = s.iconPackMode,
+        iconPackTonePercent = s.iconPackTonePercent,
+        iconPackUseMaterialYou = s.iconPackUseMaterialYou,
+        thirdPartyIconPackPackage = s.thirdPartyIconPackPackage,
+        dockIconSizeDp = s.dockIconSizeDp,
+        homeIconSizeDp = s.homeIconSizeDp,
+        drawerIconSizeDp = s.drawerIconSizeDp,
+        showDock = s.showDock,
+        wallpaperId = s.wallpaperId,
+        swipeUpAction = s.swipeUpAction,
+        swipeDownAction = s.swipeDownAction,
+        doubleTapAction = s.doubleTapAction,
+        pinchInAction = s.pinchInAction,
+        pinchOutAction = s.pinchOutAction,
+        twoFingerSwipeUpAction = s.twoFingerSwipeUpAction,
+        twoFingerSwipeDownAction = s.twoFingerSwipeDownAction,
+        gestureAppTargets = s.gestureAppTargets,
+        homePageCount = s.homePageCount,
+        homeAppPages = s.homeAppPages,
+        homeWidgets = s.homeWidgets,
+        showHomeApps = s.showHomeApps,
+        useHomeSubgrid = s.useHomeSubgrid,
+        allowHomeOverlap = s.allowHomeOverlap,
+        autoAddNewAppsToHome = s.autoAddNewAppsToHome,
+        homeFreeMode = s.homeFreeMode,
+        homeAppPositions = s.homeAppPositions,
+        homeFolders = s.homeFolders,
+        homeGridCols = s.homeGridCols,
+        homeGridRows = s.homeGridRows,
+        drawerGridCols = s.drawerGridCols,
+        drawerGridRows = s.drawerGridRows,
+        dockGridCols = s.dockGridCols,
+        dockGridRows = s.dockGridRows,
+        drawerStyle = s.drawerStyle,
+        useDrawerFolders = s.drawerStyle == AppDrawerStyle.FOLDERS,
+        minimalMode = s.minimalMode,
+        enableBlurBehindOverlays = s.enableBlurBehindOverlays,
+        workProfileMode = s.workProfileMode,
+        spacingConfig = s.spacingConfig,
+        drawerFolders = s.drawerFolders,
+        clonedApps = s.clonedApps,
+        lastSeenChangelogVersionCode = s.lastSeenChangelogVersionCode
+    )
+
     private fun persistCurrentState() {
-        val s = _uiState.value
-        val data = LauncherStateData(
-            setupCompleted = s.setupCompleted,
-            categories = s.categories,
-            assignments = s.assignments,
-            pinnedPackages = s.pinnedPackages,
-            dockPackages = s.dockPackages,
-            hiddenPackages = s.hiddenPackages,
-            bottomAlignedApps = s.bottomAlignedApps,
-            folderMatrixSize = s.folderMatrixSize,
-            drawerTransparencyPercent = s.drawerTransparencyPercent,
-            folderTransparencyPercent = s.folderTransparencyPercent,
-            folderSortMode = s.folderSortMode,
-            themeMode = s.themeMode,
-            drawerBackgroundMode = s.drawerBackgroundMode,
-            iconPackMode = s.iconPackMode,
-            iconPackTonePercent = s.iconPackTonePercent,
-            iconPackUseMaterialYou = s.iconPackUseMaterialYou,
-            thirdPartyIconPackPackage = s.thirdPartyIconPackPackage,
-            dockIconSizeDp = s.dockIconSizeDp,
-            homeIconSizeDp = s.homeIconSizeDp,
-            drawerIconSizeDp = s.drawerIconSizeDp,
-            showDock = s.showDock,
-            wallpaperId = s.wallpaperId,
-            swipeUpAction = s.swipeUpAction,
-            swipeDownAction = s.swipeDownAction,
-            doubleTapAction = s.doubleTapAction,
-            pinchInAction = s.pinchInAction,
-            pinchOutAction = s.pinchOutAction,
-            homePageCount = s.homePageCount,
-            homeAppPages = s.homeAppPages,
-            homeWidgets = s.homeWidgets,
-            showHomeApps = s.showHomeApps,
-            useHomeSubgrid = s.useHomeSubgrid,
-            allowHomeOverlap = s.allowHomeOverlap,
-            autoAddNewAppsToHome = s.autoAddNewAppsToHome,
-            homeFreeMode = s.homeFreeMode,
-            homeAppPositions = s.homeAppPositions,
-            homeFolders = s.homeFolders,
-            homeGridCols = s.homeGridCols,
-            homeGridRows = s.homeGridRows,
-            drawerGridCols = s.drawerGridCols,
-            drawerGridRows = s.drawerGridRows,
-            dockGridCols = s.dockGridCols,
-            dockGridRows = s.dockGridRows,
-            drawerStyle = s.drawerStyle,
-            useDrawerFolders = s.drawerStyle == AppDrawerStyle.FOLDERS
-        )
+        val data = buildStateData(_uiState.value)
         controllerScope.launch(Dispatchers.IO) {
             storage.save(data)
         }
